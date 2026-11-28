@@ -1,0 +1,527 @@
+"use client";
+
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import type { MathfieldElement } from "mathlive";
+import type { Language } from "@/types/solver";
+import { UI_STRINGS } from "@/lib/i18n";
+import { MathDisplay } from "@/components/MathDisplay";
+
+export interface MathInputPadHandle {
+  insertLatex: (latex: string) => void;
+}
+
+interface MathInputPadProps {
+  language: Language;
+  value: string;
+  onChange: (latex: string) => void;
+  onSolve: (latex: string) => void;
+  isSolving?: boolean;
+  errorMessage?: string | null;
+}
+
+type KeypadTab = "numbers" | "functions" | "calculus";
+
+interface KeyButton {
+  id: string;
+  label?: string;
+  latexLabel?: string;
+  insert?: string;
+  isClear?: boolean;
+  ariaLabel: string;
+  compact?: boolean;
+}
+
+/**
+ * 3-tab, 4-column × 5-row keypad (20 keys per tab).
+ * Every existing LaTeX command is preserved intact.
+ * Clicking `=` strictly inserts `=` into MathLive (never triggers solve).
+ */
+const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
+  numbers: [
+    // Row 1
+    { id: "n-clear", label: "C", isClear: true, ariaLabel: "Clear all" },
+    { id: "n-paren", label: "( )", insert: "(#0)", ariaLabel: "Parentheses", compact: true },
+    { id: "n-frac", latexLabel: "\\frac{\\square}{\\square}", insert: "\\frac{#0}{#?}", ariaLabel: "Fraction" },
+    { id: "n-div", label: "÷", insert: "\\div ", ariaLabel: "Divide" },
+    // Row 2
+    { id: "n-7", label: "7", insert: "7", ariaLabel: "7" },
+    { id: "n-8", label: "8", insert: "8", ariaLabel: "8" },
+    { id: "n-9", label: "9", insert: "9", ariaLabel: "9" },
+    { id: "n-mul", label: "×", insert: "\\times ", ariaLabel: "Multiply" },
+    // Row 3
+    { id: "n-4", label: "4", insert: "4", ariaLabel: "4" },
+    { id: "n-5", label: "5", insert: "5", ariaLabel: "5" },
+    { id: "n-6", label: "6", insert: "6", ariaLabel: "6" },
+    { id: "n-sub", label: "−", insert: "-", ariaLabel: "Minus" },
+    // Row 4
+    { id: "n-1", label: "1", insert: "1", ariaLabel: "1" },
+    { id: "n-2", label: "2", insert: "2", ariaLabel: "2" },
+    { id: "n-3", label: "3", insert: "3", ariaLabel: "3" },
+    { id: "n-add", label: "+", insert: "+", ariaLabel: "Plus" },
+    // Row 5
+    { id: "n-x", latexLabel: "x", insert: "x", ariaLabel: "Variable x" },
+    { id: "n-0", label: "0", insert: "0", ariaLabel: "0" },
+    { id: "n-dot", label: ".", insert: ".", ariaLabel: "Decimal point" },
+    { id: "n-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+  ],
+  functions: [
+    // Row 1
+    { id: "f-clear", label: "C", isClear: true, ariaLabel: "Clear all" },
+    { id: "f-tan", label: "tan", insert: "\\tan(#0)", ariaLabel: "Tangent", compact: true },
+    { id: "f-sin", label: "sin", insert: "\\sin(#0)", ariaLabel: "Sine", compact: true },
+    { id: "f-cos", label: "cos", insert: "\\cos(#0)", ariaLabel: "Cosine", compact: true },
+    // Row 2
+    { id: "f-sqrt", latexLabel: "\\sqrt{\\square}", insert: "\\sqrt{#0}", ariaLabel: "Square root" },
+    { id: "f-sq", latexLabel: "\\square^2", insert: "#0^2", ariaLabel: "Squared" },
+    { id: "f-pow", latexLabel: "\\square^{\\square}", insert: "#0^{#?}", ariaLabel: "Power" },
+    { id: "f-ln", label: "ln", insert: "\\ln(#0)", ariaLabel: "Natural log", compact: true },
+    // Row 3
+    { id: "f-ex", latexLabel: "e^{\\square}", insert: "e^{#0}", ariaLabel: "Exponential e to the power" },
+    { id: "f-y", latexLabel: "y", insert: "y", ariaLabel: "Variable y" },
+    { id: "f-i", latexLabel: "i", insert: "i", ariaLabel: "Imaginary unit i" },
+    { id: "f-log", latexLabel: "\\log_{\\square}", insert: "\\log_{#0}(#?)", ariaLabel: "Logarithm base a", compact: true },
+    // Row 4
+    { id: "f-lt", label: "<", insert: "<", ariaLabel: "Less than" },
+    { id: "f-gt", label: ">", insert: ">", ariaLabel: "Greater than" },
+    { id: "f-le", latexLabel: "\\le", insert: "\\le ", ariaLabel: "Less than or equal" },
+    { id: "f-ge", latexLabel: "\\ge", insert: "\\ge ", ariaLabel: "Greater than or equal" },
+    // Row 5
+    { id: "f-cases", latexLabel: "\\begin{cases}\\square\\\\\\square\\end{cases}", insert: "\\begin{cases} #0 \\\\ #? \\end{cases}", ariaLabel: "System of 2 equations", compact: true },
+    { id: "f-gcd", label: "gcd", insert: "\\gcd(#0, #?)", ariaLabel: "Greatest common divisor", compact: true },
+    { id: "f-lcm", label: "lcm", insert: "\\text{lcm}(#0, #?)", ariaLabel: "Least common multiple", compact: true },
+    { id: "f-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+  ],
+  calculus: [
+    // Row 1
+    { id: "c-clear", label: "C", isClear: true, ariaLabel: "Clear all" },
+    { id: "c-lim", latexLabel: "\\lim_{x\\to\\square}", insert: "\\lim_{x \\to #0} #?", ariaLabel: "Limit as x approaches" },
+    { id: "c-limp-inf", latexLabel: "\\lim_{x\\to+\\infty}", insert: "\\lim_{x \\to +\\infty} #0", ariaLabel: "Limit to positive infinity" },
+    { id: "c-limn-inf", latexLabel: "\\lim_{x\\to-\\infty}", insert: "\\lim_{x \\to -\\infty} #0", ariaLabel: "Limit to negative infinity" },
+    // Row 2
+    { id: "c-lim-r", latexLabel: "\\lim_{x\\to\\square^+}", insert: "\\lim_{x \\to #0^+} #?", ariaLabel: "Right-hand limit" },
+    { id: "c-lim-l", latexLabel: "\\lim_{x\\to\\square^-}", insert: "\\lim_{x \\to #0^-} #?", ariaLabel: "Left-hand limit" },
+    { id: "c-pinf", latexLabel: "+\\infty", insert: "+\\infty", ariaLabel: "Positive infinity" },
+    { id: "c-ninf", latexLabel: "-\\infty", insert: "-\\infty", ariaLabel: "Negative infinity" },
+    // Row 3
+    { id: "c-ddx", latexLabel: "\\frac{d}{dx}", insert: "\\frac{d}{dx}(#0)", ariaLabel: "Derivative d/dx" },
+    { id: "c-int", latexLabel: "\\int\\square\\,dx", insert: "\\int #0 \\, dx", ariaLabel: "Indefinite integral" },
+    { id: "c-defint", latexLabel: "\\int_{\\square}^{\\square}", insert: "\\int_{#0}^{#?} #? \\, dx", ariaLabel: "Definite integral" },
+    { id: "c-pi", latexLabel: "\\pi", insert: "\\pi", ariaLabel: "Pi" },
+    // Row 4
+    { id: "c-yp", latexLabel: "y'", insert: "y'", ariaLabel: "First derivative y prime" },
+    { id: "c-ypp", latexLabel: "y''", insert: "y''", ariaLabel: "Second derivative y double prime" },
+    { id: "c-z", latexLabel: "z", insert: "z", ariaLabel: "Complex variable z" },
+    { id: "c-dx", latexLabel: "dx", insert: "dx", ariaLabel: "dx" },
+    // Row 5
+    { id: "c-abs", latexLabel: "|\\square|", insert: "|#0|", ariaLabel: "Absolute value or modulus" },
+    { id: "c-d2dx2", latexLabel: "\\frac{d^2}{dx^2}", insert: "\\frac{d^2}{dx^2}(#0)", ariaLabel: "Second derivative" },
+    { id: "c-comma", label: ",", insert: ",", ariaLabel: "Comma" },
+    { id: "c-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+  ],
+};
+
+export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
+  function MathInputPad(
+    { language, value, onChange, onSolve, isSolving = false, errorMessage },
+    ref
+  ) {
+    const t = UI_STRINGS[language];
+    const mathFieldRef = useRef<MathfieldElement | null>(null);
+    const lastExternalValueRef = useRef<string>(value);
+    const [activeTab, setActiveTab] = useState<KeypadTab>("numbers");
+    const [isMathLiveReady, setIsMathLiveReady] = useState(false);
+    const [copied, setCopied] = useState(false);
+
+    // Load MathLive web component on client only (avoids SSR window errors).
+    useEffect(() => {
+      let active = true;
+      void import("mathlive").then(() => {
+        if (active) {
+          setIsMathLiveReady(true);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, []);
+
+    // Configure MathLive: disable built-in virtual keyboard & popup menu completely.
+    useEffect(() => {
+      const mf = mathFieldRef.current;
+      if (!mf || !isMathLiveReady) return;
+
+      mf.mathVirtualKeyboardPolicy = "manual";
+      mf.menuItems = [];
+      mf.smartFence = true;
+
+      if (
+        lastExternalValueRef.current &&
+        mf.value !== lastExternalValueRef.current
+      ) {
+        mf.setValue(lastExternalValueRef.current, {
+          silenceNotifications: true,
+        });
+      }
+
+      const handleInput = () => {
+        const next = mf.value;
+        lastExternalValueRef.current = next;
+        onChange(next);
+      };
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onSolve(mf.value);
+        }
+      };
+
+      mf.addEventListener("input", handleInput);
+      mf.addEventListener("keydown", handleKeyDown);
+
+      return () => {
+        mf.removeEventListener("input", handleInput);
+        mf.removeEventListener("keydown", handleKeyDown);
+      };
+    }, [isMathLiveReady, onChange, onSolve]);
+
+    // Sync MathLive ONLY when `value` changes externally.
+    useEffect(() => {
+      const mf = mathFieldRef.current;
+      if (!mf || !isMathLiveReady) return;
+
+      if (value !== lastExternalValueRef.current) {
+        lastExternalValueRef.current = value;
+        mf.setValue(value, { silenceNotifications: true });
+      }
+    }, [value, isMathLiveReady]);
+
+    function handleInsert(latexTemplate: string) {
+      const mf = mathFieldRef.current;
+      if (!mf) {
+        const next = value + latexTemplate;
+        lastExternalValueRef.current = next;
+        onChange(next);
+        return;
+      }
+
+      mf.focus();
+      mf.insert(latexTemplate, {
+        selectionMode: "placeholder",
+        focus: true,
+        feedback: false,
+      });
+      const next = mf.value;
+      lastExternalValueRef.current = next;
+      onChange(next);
+    }
+
+    // Expose direct insertion so the Formulas drawer's clickable symbols insert cleanly.
+    useImperativeHandle(ref, () => ({
+      insertLatex: (latex: string) => {
+        handleInsert(latex);
+      },
+    }));
+
+    function handleCommand(
+      command: "moveToPreviousChar" | "moveToNextChar" | "deleteBackward"
+    ) {
+      const mf = mathFieldRef.current;
+      if (!mf) return;
+
+      mf.focus();
+      mf.executeCommand(command);
+      const next = mf.value;
+      lastExternalValueRef.current = next;
+      onChange(next);
+    }
+
+    function handleClearAll() {
+      const mf = mathFieldRef.current;
+      if (mf) {
+        mf.setValue("", { silenceNotifications: true });
+        mf.focus();
+      }
+      lastExternalValueRef.current = "";
+      onChange("");
+    }
+
+    async function handleCopyLatex() {
+      const trimmed = value.trim();
+      if (!trimmed) return;
+      try {
+        await navigator.clipboard.writeText(trimmed);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      } catch {
+        // Ignore clipboard failures on non-HTTPS origins
+      }
+    }
+
+    const hasContent = value.trim().length > 0;
+
+    return (
+      <div className="flex flex-col gap-3">
+        {/* 1. Clutter-Free MathLive Input Card */}
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:border-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none dark:focus-within:border-[#71717A]">
+          <div className="flex items-center gap-2">
+            <div className="relative flex min-h-[56px] min-w-0 flex-1 items-center">
+              {isMathLiveReady ? (
+                <math-field
+                  ref={mathFieldRef}
+                  math-virtual-keyboard-policy="manual"
+                  aria-label={t.inputLabel}
+                  className="block w-full bg-transparent focus:outline-none"
+                />
+              ) : (
+                <div
+                  aria-label={t.inputLabel}
+                  className="flex min-h-[52px] w-full items-center overflow-x-auto px-1 py-1.5"
+                >
+                  {hasContent && (
+                    <MathDisplay
+                      latex={value}
+                      className="text-xl text-[#0F172A] dark:text-[#FAFAFA]"
+                    />
+                  )}
+                </div>
+              )}
+              {!hasContent && (
+                <span
+                  aria-hidden="true"
+                  className="khmer-safe pointer-events-none absolute top-1/2 left-1 right-1 -translate-y-1/2 truncate text-sm text-[#64748B] dark:text-[#71717A]"
+                >
+                  {t.inputPlaceholder}
+                </span>
+              )}
+            </div>
+
+            {/* Subtle Copy LaTeX & Clear (×) Actions */}
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void handleCopyLatex()}
+                disabled={!hasContent}
+                aria-label={copied ? t.copiedLabel : t.copyLatexLabel}
+                title={copied ? t.copiedLabel : t.copyLatexLabel}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] disabled:opacity-35 dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+              >
+                {copied ? (
+                  <svg
+                    className="h-4 w-4 text-[#059669] dark:text-[#10B981]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                ) : (
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleClearAll}
+                disabled={!hasContent}
+                aria-label={t.clearButton}
+                title={t.clearButton}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-35 dark:text-[#71717A] dark:hover:border-[#3F2024] dark:hover:bg-[#26181A] dark:hover:text-[#F87171]"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <p className="khmer-safe mt-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#DC2626] dark:border-[#3F2024] dark:bg-[#26181A] dark:text-[#F87171]">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+
+        {/* 2. Dedicated Flat Primary Solve Button (Directly Between Input Card & Keypad) */}
+        <button
+          type="button"
+          disabled={isSolving}
+          onClick={() => onSolve(value)}
+          className="khmer-safe flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0A84FF] px-5 py-3.5 text-base font-bold text-[#FFFFFF] transition-colors hover:bg-[#0070E0] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 dark:bg-[#F4F4F5] dark:text-[#09090B] dark:hover:bg-[#FFFFFF]"
+        >
+          {isSolving ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="h-4 w-4 animate-spin rounded-full border-2 border-[#FFFFFF]/35 border-t-[#FFFFFF] dark:border-[#09090B]/30 dark:border-t-[#09090B]"
+              />
+              <span>{t.solvingButton}</span>
+            </>
+          ) : (
+            <>
+              <span>{t.solveButton}</span>
+              <span aria-hidden="true" className="text-base leading-none">
+                →
+              </span>
+            </>
+          )}
+        </button>
+
+        {/* 3. Flat Calculator Keypad Card */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none">
+          {/* Top Keypad Toolbar */}
+          <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5 dark:border-[#232327]">
+            {/* Left: Segmented Mode Pill Tabs */}
+            <div
+              role="tablist"
+              aria-label="Math keypad tabs"
+              className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#232327] dark:bg-[#0C0C0E]"
+            >
+              {(
+                [
+                  ["numbers", t.tabs.numbers],
+                  ["functions", t.tabs.functions],
+                  ["calculus", t.tabs.calculus],
+                ] as [KeypadTab, string][]
+              ).map(([tabKey, tabLabel]) => {
+                const isActive = activeTab === tabKey;
+                return (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tabKey)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
+                      isActive
+                        ? "bg-[#0A84FF] text-[#FFFFFF] dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                        : "text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                    }`}
+                  >
+                    {tabLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right: Utility Buttons (←, →, ⌫) styled as Operator/Function keys */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleCommand("moveToPreviousChar")}
+                aria-label="Move cursor left"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleCommand("moveToNextChar")}
+                aria-label="Move cursor right"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+              >
+                →
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleCommand("deleteBackward")}
+                aria-label="Backspace"
+                className="flex h-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+              >
+                ⌫
+              </button>
+            </div>
+          </div>
+
+          {/* 4-Column × 5-Row Responsive Flat Key Grid */}
+          <div className="grid grid-cols-4 gap-2">
+            {KEYPAD_KEYS[activeTab].map((key, index) => {
+              const isClearKey = Boolean(key.isClear);
+              const isOperatorOrFunc =
+                activeTab !== "numbers" || index < 4 || index % 4 === 3;
+              const isNumKey =
+                activeTab === "numbers" && !isClearKey && !isOperatorOrFunc;
+
+              let keyStyle: string;
+              if (isClearKey) {
+                keyStyle =
+                  "border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] font-bold hover:bg-[#FEE2E2] dark:border-[#3F2024] dark:bg-[#26181A] dark:text-[#F87171] dark:hover:bg-[#331C1F]";
+              } else if (isNumKey) {
+                keyStyle =
+                  "border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] font-medium hover:border-[#CBD5E1] hover:bg-[#F1F5F9] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#F4F4F5] dark:hover:bg-[#222226]";
+              } else {
+                // Operator & Function keys (includes `=`, `÷`, `×`, `−`, `+`, `()`, fraction, f(x), lim/∫)
+                keyStyle =
+                  "border border-[#DBEAFE] bg-[#EFF6FF] text-[#0A84FF] font-semibold hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]";
+              }
+
+              const textStyle = key.compact
+                ? "text-xs sm:text-sm font-semibold"
+                : "text-base sm:text-lg";
+
+              return (
+                <button
+                  key={key.id}
+                  type="button"
+                  aria-label={key.ariaLabel}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    if (key.isClear) {
+                      handleClearAll();
+                    } else if (key.insert !== undefined) {
+                      handleInsert(key.insert);
+                    }
+                  }}
+                  className={`${keyStyle} ${textStyle} keypad-katex flex h-12 w-full items-center justify-center overflow-hidden rounded-xl transition-colors active:scale-95 select-none`}
+                >
+                  {key.latexLabel ? (
+                    <MathDisplay latex={key.latexLabel} />
+                  ) : (
+                    <span>{key.label}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+);

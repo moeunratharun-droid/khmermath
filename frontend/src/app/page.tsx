@@ -1,0 +1,226 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Language, SolveResponse } from "@/types/solver";
+import { UI_STRINGS } from "@/lib/i18n";
+import { solveProblemApi } from "@/lib/api";
+import { QUICK_EXAMPLES } from "@/data/mockSolutions";
+import { Header, type ThemeMode } from "@/components/Header";
+import { FormulaDrawer } from "@/components/FormulaDrawer";
+import {
+  MathInputPad,
+  type MathInputPadHandle,
+} from "@/components/MathInputPad";
+import { FormalSolution } from "@/components/FormalSolution";
+import { FinalAnswerBox } from "@/components/FinalAnswerBox";
+import { UnsupportedCard } from "@/components/UnsupportedCard";
+
+const THEME_STORAGE_KEY = "khmermath-theme";
+const THEME_EVENT = "khmermath-theme-change";
+
+function subscribeTheme(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(THEME_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(THEME_EVENT, callback);
+  };
+}
+
+function getThemeSnapshot(): ThemeMode {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function getServerThemeSnapshot(): ThemeMode {
+  return "dark";
+}
+
+export default function Home() {
+  const [language, setLanguage] = useState<Language>("km");
+  const [latexInput, setLatexInput] = useState<string>("");
+  const [result, setResult] = useState<SolveResponse | null>(null);
+  const [isSolving, setIsSolving] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isFormulasOpen, setIsFormulasOpen] = useState<boolean>(false);
+  const mathPadRef = useRef<MathInputPadHandle | null>(null);
+
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
+
+  // Sync Tailwind dark class on <html> whenever theme changes.
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    const next: ThemeMode = theme === "dark" ? "light" : "dark";
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors in private browsing
+    }
+    window.dispatchEvent(new Event(THEME_EVENT));
+  }, [theme]);
+
+  const t = UI_STRINGS[language];
+
+  const handleSolve = useCallback(
+    async (latexToSolve: string) => {
+      const trimmed = latexToSolve.trim();
+      if (!trimmed) {
+        setErrorMessage(UI_STRINGS[language].emptyInputError);
+        return;
+      }
+
+      setErrorMessage(null);
+      setIsSolving(true);
+
+      try {
+        const apiResponse = await solveProblemApi(trimmed);
+        setResult(apiResponse);
+      } catch {
+        setErrorMessage(UI_STRINGS[language].networkError);
+      } finally {
+        setIsSolving(false);
+      }
+    },
+    [language]
+  );
+
+  const handleInputChange = useCallback((nextLatex: string) => {
+    setLatexInput(nextLatex);
+    setErrorMessage(null);
+  }, []);
+
+  const handleInsertSymbolFromDrawer = useCallback((symbolLatex: string) => {
+    setErrorMessage(null);
+    if (mathPadRef.current) {
+      mathPadRef.current.insertLatex(symbolLatex);
+    } else {
+      setLatexInput((prev) => prev + symbolLatex);
+    }
+  }, []);
+
+  function handleResetToInput() {
+    setResult(null);
+    setErrorMessage(null);
+  }
+
+  async function handleTrySupportedExample() {
+    const supportedLatex = QUICK_EXAMPLES[0].latex;
+    setLatexInput(supportedLatex);
+    setResult(null);
+    await handleSolve(supportedLatex);
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#000000] dark:text-[#FAFAFA]">
+      <Header
+        language={language}
+        onLanguageChange={setLanguage}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenFormulas={() => setIsFormulasOpen(true)}
+        onLogoClick={handleResetToInput}
+      />
+
+      {/* Responsive Workspace: single-column stack on mobile (390px+), 2-column split on desktop (lg+) */}
+      <main className="mx-auto w-full max-w-[1120px] flex-1 px-3.5 py-4 sm:px-6 lg:py-6">
+        <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
+          {/* Left Column: Math Input Card + Primary Solve Button + Keypad */}
+          <div
+            className={`lg:col-span-5 ${
+              result !== null ? "hidden lg:block" : "block"
+            }`}
+          >
+            <MathInputPad
+              ref={mathPadRef}
+              language={language}
+              value={latexInput}
+              onChange={handleInputChange}
+              onSolve={(latex) => void handleSolve(latex)}
+              isSolving={isSolving}
+              errorMessage={errorMessage}
+            />
+          </div>
+
+          {/* Right Column: Solution Card / Unsupported Card (or clean desktop empty state) */}
+          <div
+            className={`lg:col-span-7 ${
+              result === null ? "hidden lg:block" : "block"
+            }`}
+          >
+            {result === null ? (
+              <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-8 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] text-xl font-bold text-[#0A84FF] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
+                  Σ
+                </div>
+                <p className="khmer-safe mt-4 text-base font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                  {language === "km"
+                    ? "ដំណោះស្រាយបង្ហាញនៅទីនេះ"
+                    : "Solution appears here"}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3.5">
+                {/* Mobile Back / Edit Button (Desktop already keeps keypad visible on the left) */}
+                <div className="flex items-center justify-between lg:hidden">
+                  <button
+                    type="button"
+                    onClick={handleResetToInput}
+                    className="khmer-safe inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#0A84FF] hover:text-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:text-[#FAFAFA] dark:shadow-none dark:hover:border-[#3F3F46]"
+                  >
+                    <span aria-hidden="true">←</span>
+                    <span>{t.editProblemButton}</span>
+                  </button>
+                </div>
+
+                {result.status === "solved" ? (
+                  <div className="flex flex-col gap-3.5">
+                    <FinalAnswerBox
+                      language={language}
+                      khmerPrefix={result.finalAnswerKhmerPrefix}
+                      answerLatex={result.finalAnswerLatex}
+                      topicLabel={result.topic[language]}
+                    />
+                    <FormalSolution solution={result} language={language} />
+                  </div>
+                ) : (
+                  <UnsupportedCard
+                    response={result}
+                    language={language}
+                    onTrySupportedExample={() =>
+                      void handleTrySupportedExample()
+                    }
+                    onEditProblem={handleResetToInput}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      <FormulaDrawer
+        isOpen={isFormulasOpen}
+        language={language}
+        onClose={() => setIsFormulasOpen(false)}
+        onInsertSymbol={handleInsertSymbolFromDrawer}
+      />
+    </div>
+  );
+}

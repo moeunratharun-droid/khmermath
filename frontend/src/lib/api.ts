@@ -1,0 +1,284 @@
+import type {
+  BilingualText,
+  SolveResponse,
+  SolutionStep,
+} from "@/types/solver";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+/** Raw JSON schema returned by FastAPI `POST /api/solve`. */
+interface ApiSolutionStep {
+  step_number: number;
+  formal_latex: string;
+  formal_khmer_prefix: string;
+  explanation_km: string;
+  explanation_en: string;
+}
+
+interface ApiSolveResponse {
+  status: "solved" | "unsupported";
+  domain: string;
+  problem_latex: string;
+  steps: ApiSolutionStep[];
+  final_answer_latex: string | null;
+  unsupported_reason_km: string | null;
+  unsupported_reason_en: string | null;
+}
+
+const SUPPORTED_TOPICS: BilingualText[] = [
+  {
+    km: "១. លីមីតជំនួសផ្ទាល់ (Direct Substitution)",
+    en: "1. Direct Substitution Limits",
+  },
+  {
+    km: "២. លីមីតរាង 0/0 ដោយដាក់ជាផលគុណកត្តា (0/0 Factoring)",
+    en: "2. 0/0 Polynomial Factoring Limits",
+  },
+  {
+    km: "៣. លីមីតរាង 0/0 ដោយគុណកន្សោមឆ្លាស់ឫសការ៉េ និងឫសគីប",
+    en: "3. 0/0 Square-Root & Cube-Root Conjugates",
+  },
+  {
+    km: "៤. លីមីតប្រភាគពហុធាត្រង់ ±∞ រាង ∞/∞",
+    en: "4. ∞/∞ Rational Limits at ±∞",
+  },
+  {
+    km: "៥. លីមីតមានឫសត្រង់ ±∞ រាង ∞ - ∞ និង ∞/∞ (BacII)",
+    en: "5. Radical Limits at ±∞ (∞ − ∞ & ∞/∞, |x| = ±x)",
+  },
+  {
+    km: "៦. លីមីតម្ខាងត្រង់ a⁺ / a⁻ រាង c/0 (→ ±∞)",
+    en: "6. One-Sided Infinite Limits (c/0± → ±∞)",
+  },
+  {
+    km: "៧. លីមីតត្រីកោណមាត្រ (ត្រង់ 0 និងប្ដូរអថេរ t = x - a)",
+    en: "7. Trigonometric Limits (at 0 & via t = x − a)",
+  },
+  {
+    km: "៨. លីមីតអ៊ិចស្ប៉ូណង់ស្យែល, លោការីត, អឺលែរ 1^∞, 0·∞ និងលីមីតពីរខាង c/0",
+    en: "8. Exp/Log, Euler 1^∞, 0·∞ & Two-Sided c/0 Limits",
+  },
+  {
+    km: "ដេរីវេលំដាប់ទី ១ និងទី ២ (ផលគុណ, ផលចែក, បណ្តាក់, cot, logₐ, ⁿ√u, ln|u|)",
+    en: "1st & 2nd Derivatives (Power, Product, Quotient, Chain, Trig, Exp & Log)",
+  },
+  {
+    km: "អាំងតេក្រាលមិនកំណត់ និងកំណត់ (គោល, ប្ដូរអថេរ u, ដោយផ្នែក, Newton-Leibniz)",
+    en: "Indefinite & Definite Integrals (Basic, u-Sub, By Parts, Newton-Leibniz)",
+  },
+  {
+    km: "សមីការ និងវិសមីការអ៊ិចស្ប៉ូណង់ស្យែល (គោលដូចគ្នា, តាង t = e^x, a > 1 / 0 < a < 1)",
+    en: "Exponential Equations & Inequalities (Same-Base, Quadratic in e^x, Monotonicity)",
+  },
+  {
+    km: "លោការីត៖ គណនា, សមីការ និងវិសមីការលោការីត (លក្ខខណ្ឌ u(x) > 0, តាង t = ln x)",
+    en: "Logarithms: Evaluation, Equations & Inequalities (Domain u(x) > 0, Quadratic in ln x)",
+  },
+  {
+    km: "ចំនួនកុំផ្លិច៖ ទម្រង់ពិជគណិត, ចែកឆ្លាស់, ដឺម័រ, ម៉ូឌុល, អាគុយម៉ង់ និងសមីការក្នុង ℂ",
+    en: "Complex Numbers: Algebraic Form, Conjugates, De Moivre, Modulus, Arg & Equations in ℂ",
+  },
+  {
+    km: "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១ និងទី ២ (y' + ay = b, ay'' + by' + cy = 0)",
+    en: "1st & 2nd-Order Linear Differential Equations (ODEs)",
+  },
+  {
+    km: "វិសមីការដឺក្រេទី ១, ដឺក្រេទី ២ និងវិសមីការប្រភាគពហុធា (<, >, ≤, ≥)",
+    en: "Linear, Quadratic & Rational Inequalities (Interval Notation)",
+  },
+  {
+    km: "សមីការដឺក្រេទី ១, សមីការប្រភាគ, ប្រព័ន្ធសមីការ ២×២, ដឺក្រេទី ២ (Δ, Δ', ℂ) និងដឺក្រេទី ៤",
+    en: "Linear, Rational, 2×2 Systems, Quadratic (Δ, Δ', ℂ) & Biquadratic Equations",
+  },
+  {
+    km: "ពហុធា៖ ពន្លាត និងបង្រួម (អត្តសញ្ញាណគួរចងចាំ), ដាក់ជាផលគុណកត្តា និងសម្រួលប្រភាគពហុធា",
+    en: "Polynomials: Expand (Identities), Factor & Simplify Rational Fractions",
+  },
+  {
+    km: "តួចែករួមធំបំផុត (ត.រ.ធ / GCD), ពហុគុណរួមតូចបំផុត (ព.រ.ត / LCM) និងកត្តាបឋម",
+    en: "GCD (PGCD), LCM (PPCM) & Prime Factorization",
+  },
+  {
+    km: "ប្រមាណវិធីគណិតវិទ្យាមូលដ្ឋាន +, -, ×, ÷ និងប្រភាគ",
+    en: "Basic Arithmetic (+, −, ×, ÷), Fractions, Powers & Roots",
+  },
+];
+
+function getDomainLabel(domain: string): BilingualText {
+  if (domain === "limits") {
+    return {
+      km: "លីមីតនៃអនុគមន៍",
+      en: "Limits",
+    };
+  }
+  if (domain === "integrals") {
+    return {
+      km: "អាំងតេក្រាលនៃអនុគមន៍",
+      en: "Integrals",
+    };
+  }
+  if (domain === "derivatives") {
+    return {
+      km: "ដេរីវេនៃអនុគមន៍",
+      en: "Derivatives",
+    };
+  }
+  if (domain === "diff_eq") {
+    return {
+      km: "សមីការឌីផេរ៉ង់ស្យែល",
+      en: "Differential Equations",
+    };
+  }
+  if (domain === "exponentials") {
+    return {
+      km: "អនុគមន៍អ៊ិចស្ប៉ូណង់ស្យែល",
+      en: "Exponentials",
+    };
+  }
+  if (domain === "logarithms") {
+    return {
+      km: "លោការីត",
+      en: "Logarithms",
+    };
+  }
+  if (domain === "complex_nums") {
+    return {
+      km: "ចំនួនកុំផ្លិច",
+      en: "Complex Numbers",
+    };
+  }
+  if (domain === "inequalities") {
+    return {
+      km: "វិសមីការ",
+      en: "Inequalities",
+    };
+  }
+  if (domain === "equations") {
+    return {
+      km: "សមីការ និងប្រព័ន្ធសមីការ",
+      en: "Equations & Systems",
+    };
+  }
+  if (domain === "polynomials") {
+    return {
+      km: "ពហុធា (ពន្លាត និងដាក់ជាកត្តា)",
+      en: "Polynomials (Expand & Factor)",
+    };
+  }
+  if (domain === "number_theory") {
+    return {
+      km: "ត.រ.ធ, ព.រ.ត និងកត្តាបឋម",
+      en: "GCD, LCM & Primes",
+    };
+  }
+  if (domain === "arithmetic") {
+    return {
+      km: "ប្រមាណវិធីគណិតវិទ្យា",
+      en: "Arithmetic",
+    };
+  }
+  return {
+    km: "គណិតវិទ្យា",
+    en: "Mathematics",
+  };
+}
+
+function getFormalIntroKhmer(domain: string): string {
+  if (domain === "integrals") {
+    return "គណនាអាំងតេក្រាល";
+  }
+  if (domain === "derivatives") {
+    return "គណនាដេរីវេ";
+  }
+  if (domain === "diff_eq") {
+    return "ដោះស្រាយសមីការឌីផេរ៉ង់ស្យែល";
+  }
+  if (domain === "exponentials") {
+    return "ដោះស្រាយអ៊ិចស្ប៉ូណង់ស្យែល";
+  }
+  if (domain === "logarithms") {
+    return "ដោះស្រាយលោការីត";
+  }
+  if (domain === "complex_nums") {
+    return "ដោះស្រាយចំនួនកុំផ្លិច";
+  }
+  if (domain === "inequalities") {
+    return "ដោះស្រាយវិសមីការ";
+  }
+  if (domain === "equations") {
+    return "ដោះស្រាយសមីការ";
+  }
+  if (domain === "polynomials") {
+    return "ពន្លាត ឬដាក់ជាផលគុណកត្តា";
+  }
+  if (domain === "number_theory") {
+    return "គណនាតួចែក ពហុគុណ និងកត្តាបឋម";
+  }
+  if (domain === "arithmetic") {
+    return "គណនាកន្សោមលេខ";
+  }
+  return "គណនាលីមីត";
+}
+
+/**
+ * Call the live FastAPI `POST /api/solve` endpoint and map the verified
+ * backend response into the frontend UI model.
+ */
+export async function solveProblemApi(latex: string): Promise<SolveResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/solve`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ latex }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Backend returned HTTP ${response.status}`);
+  }
+
+  const data: ApiSolveResponse = await response.json();
+
+  if (data.status === "solved" && data.final_answer_latex) {
+    const steps: SolutionStep[] = data.steps.map((step) => ({
+      id: `step-${step.step_number}`,
+      khmerLead: step.formal_khmer_prefix || undefined,
+      latex: step.formal_latex,
+      explanation: {
+        title: {
+          km: `ជំហានទី ${step.step_number}`,
+          en: `Step ${step.step_number}`,
+        },
+        body: {
+          km: step.explanation_km,
+          en: step.explanation_en,
+        },
+      },
+    }));
+
+    return {
+      status: "solved",
+      topic: getDomainLabel(data.domain),
+      problemLatex: data.problem_latex,
+      formalIntroKhmer: getFormalIntroKhmer(data.domain),
+      steps,
+      finalAnswerKhmerPrefix: "ដូចនេះ",
+      finalAnswerLatex: data.final_answer_latex,
+    };
+  }
+
+  return {
+    status: "unsupported",
+    problemLatex: data.problem_latex,
+    reason: {
+      km:
+        data.unsupported_reason_km ??
+        "ប្រភេទលំហាត់នេះមិនទាន់ត្រូវបានគាំទ្រនៅឡើយទេ។",
+      en:
+        data.unsupported_reason_en ??
+        "This problem type is not supported yet.",
+    },
+    supportedTopics: SUPPORTED_TOPICS,
+  };
+}

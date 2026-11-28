@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-inner: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0a84ff;
+  --accent-verified: #059669;
+}
+
+.dark {
+  --bg-page: #000000;
+  --bg-card: #111113;
+  --bg-inner: #0c0c0e;
+  --border-subtle: #232327;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-primary: #f4f4f5;
+  --accent-verified: #10b981;
+}
+
+@theme inline {
+  --color-background: var(--bg-page);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-kantumruy-pro), var(--font-inter), system-ui, sans-serif;
+  --font-khmer: var(--font-kantumruy-pro), var(--font-inter), system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-kantumruy-pro), var(--font-inter), system-ui, sans-serif;
+  line-height: 1.65;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Flat, clean MathLive field — White & Blue (Light) / Pure Black & White (Dark) */
+math-field {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 4px;
+  font-size: 1.45rem;
+  line-height: 1.45;
+  color: #0f172a;
+  background: transparent;
+  border: none;
+  outline: none;
+  --caret-color: #0a84ff;
+  --selection-background-color: #dbeafe;
+  --selection-color: #0f172a;
+  --contains-highlight-background-color: #eff6ff;
+  --placeholder-color: #64748b;
+}
+
+.dark math-field {
+  color: #fafafa;
+  --caret-color: #fafafa;
+  --selection-background-color: #27272a;
+  --selection-color: #fafafa;
+  --contains-highlight-background-color: #18181b;
+  --placeholder-color: #71717a;
+}
+
+/* Remove MathLive's built-in virtual keyboard and menu icons */
+math-field::part(virtual-keyboard-toggle),
+math-field::part(menu-toggle) {
+  display: none !important;
+}
+
+/* Keep KaTeX expressions crisp and aligned cleanly */
+.katex-display {
+  margin: 0 !important;
+}
+
+.katex {
+  font-size: 1.04em;
+}
+
+/* Tighter KaTeX sizing inside compact keyboard tiles */
+.keypad-katex .katex {
+  font-size: 0.86em;
+}
+
+/* Generous line height helper for Khmer text so subscripts/vowels never clip */
+.khmer-safe {
+  line-height: 1.65;
+}

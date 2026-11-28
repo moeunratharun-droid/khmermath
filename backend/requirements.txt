@@ -1,0 +1,5 @@
+# KhmerMath Backend Runtime Dependencies (Vercel & Render)
+fastapi
+uvicorn
+sympy
+pydantic

@@ -1,0 +1,1084 @@
+"""
+SymPy Oracle Verifier — KhmerMath
+
+Core Rule ("Never Guess"):
+Every step and final answer produced by a limit solver MUST be independently
+verified against `sympy.limit()` before being returned to the student.
+If any check fails, the API returns `status: "unsupported"`.
+"""
+
+import sympy as sp
+
+from app.core.parser import (
+    ParsedComplex,
+    ParsedDerivative,
+    ParsedEquation,
+    ParsedExponential,
+    ParsedInequality,
+    ParsedIntegral,
+    ParsedLimit,
+    ParsedLogarithm,
+    ParsedNumberTheory,
+    ParsedODE,
+    ParsedPolynomial,
+    ParsedSystem2x2,
+)
+from app.solvers.base import (
+    ArithmeticDraft,
+    BiquadraticDraft,
+    ComplexDraft,
+    DerivativeDraft,
+    ExponentialDraft,
+    InequalityDraft,
+    IntegralDraft,
+    LinearEquationDraft,
+    LogarithmDraft,
+    NumberTheoryDraft,
+    ODEDraft,
+    PolynomialDraft,
+    QuadraticDraft,
+    RationalEquationDraft,
+    SolverDraft,
+    System2x2Draft,
+)
+
+
+def _is_valid_limit_result(expr: sp.Expr, allow_infinity: bool = False) -> bool:
+    """Return True if `expr` represents a well-defined real limit (or ±∞ when allowed)."""
+    if expr.has(sp.zoo, sp.nan, sp.I):
+        return False
+    if isinstance(expr, (sp.Limit, sp.AccumBounds)):
+        return False
+    if expr in (sp.oo, -sp.oo):
+        return allow_infinity
+    if expr.has(sp.oo, -sp.oo):
+        return False
+    return expr.is_finite is not False
+
+
+def _is_finite_real_number(expr: sp.Expr) -> bool:
+    """Return True if `expr` represents a well-defined finite real number."""
+    return _is_valid_limit_result(expr, allow_infinity=False)
+
+
+def _expressions_equal(
+    a: sp.Expr,
+    b: sp.Expr,
+    var: sp.Symbol | None = None,
+    assume_sign: str | None = None,
+    point: sp.Expr | None = None,
+) -> bool:
+    """
+    Check algebraic equivalence `a == b` safely using SymPy (including ±∞).
+    When `assume_sign` is `"positive"` or `"negative"`, `var` is given that
+    real sign assumption so `sqrt(x^2) = x` (for x -> +∞) and `sqrt(x^2) = -x`
+    (for x -> -∞) are verified rigorously.
+    """
+    if a in (sp.oo, -sp.oo) or b in (sp.oo, -sp.oo):
+        return a == b
+    try:
+        expr_a, expr_b = a, b
+        if var is not None and assume_sign in ("positive", "negative"):
+            signed_var = (
+                sp.Symbol(var.name, positive=True)
+                if assume_sign == "positive"
+                else sp.Symbol(var.name, negative=True)
+            )
+            expr_a = expr_a.subs(var, signed_var)
+            expr_b = expr_b.subs(var, signed_var)
+        diff = sp.simplify(sp.cancel(expr_a - expr_b))
+        if diff == 0:
+            return True
+        if sp.simplify(expr_a - expr_b) == 0:
+            return True
+        # For radical factorings near ±∞ (e.g. √(x²+3x) = -x√(1+3/x) as x -> -∞):
+        # substitute x = ±1/t with t > 0 so radicals factor cleanly without sign ambiguity.
+        if var is not None and point in (sp.oo, -sp.oo):
+            t = sp.Symbol("_t_pos", positive=True)
+            sub_val = 1 / t if point is sp.oo else -1 / t
+            ta = sp.powdenest(a.subs(var, sub_val), force=True)
+            tb = sp.powdenest(b.subs(var, sub_val), force=True)
+            if sp.simplify(sp.radsimp(ta - tb)) == 0:
+                return True
+            if sp.simplify(sp.together(ta - tb)) == 0:
+                return True
+        return False
+    except Exception:
+        return False
+
+
+def compute_ground_truth_limit(
+    parsed: ParsedLimit, allow_infinity: bool = False
+) -> sp.Expr | None:
+    """
+    Independently compute the ground-truth limit using `sympy.limit()`.
+    Returns `None` if SymPy cannot evaluate it to a valid result.
+    """
+    try:
+        if parsed.point is sp.oo:
+            truth = sp.limit(parsed.expr, parsed.var, sp.oo)
+        elif parsed.point == -sp.oo:
+            truth = sp.limit(parsed.expr, parsed.var, -sp.oo)
+        else:
+            truth = sp.limit(
+                parsed.expr, parsed.var, parsed.point, dir=parsed.direction
+            )
+        truth = sp.simplify(truth)
+    except Exception:
+        return None
+
+    if not _is_valid_limit_result(truth, allow_infinity=allow_infinity):
+        return None
+
+    return truth
+
+
+def verify_limit_solution(parsed: ParsedLimit, draft: SolverDraft) -> bool:
+    """
+    Verify a limit `SolverDraft` against SymPy's independent oracle:
+      - If `draft.is_dne` is True (two-sided c/0 where left != right):
+        independently confirm `lim(dir='+') != lim(dir='-')` using `sympy.limit()`.
+      - Otherwise:
+        1. Ground-truth answer from `sympy.limit(..., dir=...)` must be valid.
+        2. Every intermediate symbolic step must be algebraically equivalent to
+           `parsed.expr`, and every evaluated step must equal `ground_truth`.
+        3. `draft.final_sympy_expr` must equal `ground_truth`.
+    """
+    if not draft.steps:
+        return False
+
+    if draft.is_dne:
+        if parsed.direction != "+-" or parsed.point.is_finite is not True:
+            return False
+        try:
+            lim_pos = sp.simplify(sp.limit(parsed.expr, parsed.var, parsed.point, dir="+"))
+            lim_neg = sp.simplify(sp.limit(parsed.expr, parsed.var, parsed.point, dir="-"))
+        except Exception:
+            return False
+        if lim_pos == lim_neg:
+            return False
+        for draft_step in draft.steps:
+            if draft_step.check_kind == "symbolic":
+                if not _expressions_equal(draft_step.sympy_expr, parsed.expr):
+                    return False
+        return True
+
+    ground_truth = compute_ground_truth_limit(
+        parsed, allow_infinity=draft.allow_infinity
+    )
+    if ground_truth is None:
+        return False
+
+    # Determine domain sign assumption when x -> +∞ or x -> -∞
+    assume_sign: str | None = None
+    if parsed.point is sp.oo:
+        assume_sign = "positive"
+    elif parsed.point == -sp.oo:
+        assume_sign = "negative"
+
+    # 1. Verify final answer matches SymPy's independent limit computation
+    if not _expressions_equal(draft.final_sympy_expr, ground_truth):
+        return False
+
+    # 2. Verify every intermediate step expression
+    for draft_step in draft.steps:
+        if draft_step.check_kind == "symbolic":
+            if not _expressions_equal(
+                draft_step.sympy_expr,
+                parsed.expr,
+                var=parsed.var,
+                assume_sign=assume_sign,
+                point=parsed.point,
+            ):
+                return False
+        elif draft_step.check_kind == "evaluated":
+            if not _expressions_equal(draft_step.sympy_expr, ground_truth):
+                return False
+        else:
+            return False
+
+    return True
+
+
+def verify_quadratic_solution(parsed: ParsedEquation, draft: QuadraticDraft) -> bool:
+    """
+    Independently verify a quadratic equation `QuadraticDraft` using SymPy:
+      1. `standard_poly` and `a*x^2 + b*x + c` must equal `parsed.lhs - parsed.rhs` with `a != 0`.
+      2. `draft.discriminant` must equal `b^2 - 4ac`.
+      3. Every intermediate step (`equation`, `discriminant`, `root`) must verify cleanly.
+      4. `draft.roots` must match SymPy's independent real solution set from `sp.solveset()`.
+    """
+    if not draft.steps:
+        return False
+
+    x = parsed.var
+    original_diff = sp.expand(parsed.lhs - parsed.rhs)
+
+    # 1. Verify standard polynomial and coefficients
+    rebuilt_poly = sp.expand(draft.a * x**2 + draft.b * x + draft.c)
+    if draft.a == 0:
+        return False
+    if not _expressions_equal(draft.standard_poly, original_diff):
+        return False
+    if not _expressions_equal(rebuilt_poly, original_diff):
+        return False
+
+    # 2. Verify discriminant Δ = b^2 - 4ac
+    true_delta = sp.simplify(draft.b**2 - 4 * draft.a * draft.c)
+    if not _expressions_equal(draft.discriminant, true_delta):
+        return False
+
+    # 3. Independently solve over the reals using SymPy's oracle
+    try:
+        real_solutions = sp.solveset(sp.Eq(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+    except Exception:
+        return False
+
+    if real_solutions is sp.S.EmptySet:
+        oracle_roots: list[sp.Expr] = []
+    elif isinstance(real_solutions, sp.FiniteSet):
+        oracle_roots = [sp.simplify(r) for r in real_solutions]
+    else:
+        return False
+
+    # 4. Verify every intermediate step
+    for draft_step in draft.steps:
+        if draft_step.check_kind == "equation":
+            if not _expressions_equal(draft_step.sympy_expr, original_diff):
+                return False
+        elif draft_step.check_kind == "discriminant":
+            if not _expressions_equal(draft_step.sympy_expr, true_delta):
+                return False
+        elif draft_step.check_kind == "root":
+            if not _is_finite_real_number(draft_step.sympy_expr):
+                return False
+            if not _expressions_equal(original_diff.subs(x, draft_step.sympy_expr), sp.Integer(0)):
+                return False
+        else:
+            return False
+
+    # 5. Verify claimed roots match SymPy's independent real solution set 1-to-1
+    if len(draft.roots) != len(oracle_roots):
+        return False
+
+    unmatched = list(oracle_roots)
+    for claimed in draft.roots:
+        if not _is_finite_real_number(claimed):
+            return False
+        match_idx = None
+        for idx, truth_root in enumerate(unmatched):
+            if _expressions_equal(claimed, truth_root):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False
+        unmatched.pop(match_idx)
+
+    # 6. If Grade 12 complex roots are provided (Δ < 0), verify them against sp.solve()
+    if draft.complex_roots:
+        try:
+            all_oracle = [sp.simplify(r) for r in sp.solve(sp.Eq(parsed.lhs, parsed.rhs), x)]
+        except Exception:
+            return False
+        if len(draft.complex_roots) != len(all_oracle):
+            return False
+        rem_complex = list(all_oracle)
+        for cr in draft.complex_roots:
+            found = None
+            for idx, tr in enumerate(rem_complex):
+                if _expressions_equal(cr, tr):
+                    found = idx
+                    break
+            if found is None:
+                return False
+            rem_complex.pop(found)
+        if rem_complex:
+            return False
+
+    return len(unmatched) == 0
+
+
+def verify_biquadratic_solution(
+    parsed: ParsedEquation, draft: BiquadraticDraft
+) -> bool:
+    """Independently verify a biquadratic `ax^4 + bx^2 + c = 0` solution over ℝ."""
+    if not draft.steps:
+        return False
+    x = parsed.var
+    original_diff = sp.expand(parsed.lhs - parsed.rhs)
+    rebuilt = sp.expand(draft.a * x**4 + draft.b * x**2 + draft.c)
+    if draft.a == 0:
+        return False
+    if not _expressions_equal(draft.standard_poly, original_diff):
+        return False
+    if not _expressions_equal(rebuilt, original_diff):
+        return False
+
+    try:
+        real_solutions = sp.solveset(sp.Eq(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+    except Exception:
+        return False
+
+    if real_solutions is sp.S.EmptySet:
+        oracle_roots: list[sp.Expr] = []
+    elif isinstance(real_solutions, sp.FiniteSet):
+        oracle_roots = [sp.simplify(r) for r in real_solutions]
+    else:
+        return False
+
+    if len(draft.roots) != len(oracle_roots):
+        return False
+
+    unmatched = list(oracle_roots)
+    for claimed in draft.roots:
+        if not _is_finite_real_number(claimed):
+            return False
+        match_idx = None
+        for idx, truth_root in enumerate(unmatched):
+            if _expressions_equal(claimed, truth_root):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False
+        unmatched.pop(match_idx)
+
+    return len(unmatched) == 0
+
+
+def _derivative_expressions_equal(a: sp.Expr, b: sp.Expr) -> bool:
+    """
+    Check symbolic equivalence of two derivative expressions, including trig
+    identities like `1/cos(u)^2 == 1 + tan(u)^2` and `-1/sin(u)^2 == -1 - cot(u)^2`.
+    """
+    try:
+        if sp.simplify(sp.cancel(a - b)) == 0:
+            return True
+        if sp.simplify(sp.trigsimp(a - b)) == 0:
+            return True
+        if sp.simplify(sp.together(a - b)) == 0:
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def _strip_abs_in_log(expr: sp.Expr) -> sp.Expr:
+    """Replace `log(Abs(u))` with `log(u)` for real-domain symbolic differentiation."""
+    return expr.replace(
+        lambda e: isinstance(e, sp.log) and isinstance(e.args[0], sp.Abs),
+        lambda e: sp.log(e.args[0].args[0]),
+    )
+
+
+def verify_derivative_solution(
+    parsed: ParsedDerivative, draft: DerivativeDraft
+) -> bool:
+    """
+    Independently compute `sympy.diff(expr, x, order)` and verify every intermediate
+    step and the final derivative expression. Returns False if any check fails.
+    """
+    if not draft.steps:
+        return False
+
+    diff_target = _strip_abs_in_log(parsed.expr)
+
+    try:
+        first_truth = sp.diff(diff_target, parsed.var, 1)
+        ground_truth = (
+            first_truth
+            if parsed.order == 1
+            else sp.diff(diff_target, parsed.var, parsed.order)
+        )
+    except Exception:
+        return False
+
+    if ground_truth.has(sp.zoo, sp.nan, sp.oo, -sp.oo) or isinstance(
+        ground_truth, sp.Derivative
+    ):
+        return False
+
+    # 1. Verify final answer equals SymPy's independent derivative
+    if not _derivative_expressions_equal(draft.final_sympy_expr, ground_truth):
+        return False
+
+    # 2. Verify every intermediate step
+    for draft_step in draft.steps:
+        if draft_step.check_kind == "original":
+            if not _derivative_expressions_equal(
+                _strip_abs_in_log(draft_step.sympy_expr), diff_target
+            ):
+                return False
+        elif draft_step.check_kind == "first_derivative":
+            if not _derivative_expressions_equal(draft_step.sympy_expr, first_truth):
+                return False
+        elif draft_step.check_kind == "derivative":
+            if not _derivative_expressions_equal(draft_step.sympy_expr, ground_truth):
+                return False
+        else:
+            return False
+
+    return True
+
+
+def verify_arithmetic_solution(draft: ArithmeticDraft) -> bool:
+    """
+    Independently compute the exact SymPy value of `draft.original_sympy_expr`
+    and verify that every intermediate step and `draft.final_sympy_expr` equal
+    that exact ground-truth value.
+    """
+    if not draft.steps:
+        return False
+
+    try:
+        ground_truth = sp.simplify(draft.original_sympy_expr)
+    except Exception:
+        return False
+
+    if not _is_finite_real_number(ground_truth):
+        return False
+
+    if not _expressions_equal(draft.final_sympy_expr, ground_truth):
+        return False
+
+    for draft_step in draft.steps:
+        if not _expressions_equal(draft_step.sympy_expr, ground_truth):
+            return False
+
+    return True
+
+
+def verify_integral_solution(parsed: ParsedIntegral, draft: IntegralDraft) -> bool:
+    """
+    Independently verify an integral solution with SymPy:
+      - Indefinite: differentiate F(x) (stripping Abs inside ln|u|) and confirm
+        `simplify(diff(F, x) - integrand) == 0` and `+ C` is present.
+      - Definite: verify F'(x) == integrand AND verify `draft.final_sympy_expr`
+        equals `sympy.integrate(integrand, (x, a, b))` and is finite & real.
+    """
+    if not draft.steps:
+        return False
+
+    x = parsed.var
+    anti_clean = _strip_abs_in_log(draft.antiderivative_expr)
+
+    # 1. Verify antiderivative differentiates back to the integrand
+    try:
+        dF = sp.diff(anti_clean, x)
+    except Exception:
+        return False
+
+    if not _derivative_expressions_equal(dF, parsed.integrand):
+        return False
+
+    # 2. Indefinite check: must include `+ C`
+    if not draft.is_definite:
+        return "+ C" in draft.final_answer_latex
+
+    # 3. Definite check: verify against independent sympy.integrate(f, (x, a, b))
+    if parsed.lower is None or parsed.upper is None:
+        return False
+    try:
+        ground_truth = sp.simplify(
+            sp.integrate(parsed.integrand, (x, parsed.lower, parsed.upper))
+        )
+    except Exception:
+        return False
+
+    if isinstance(ground_truth, sp.Integral) or not _is_finite_real_number(ground_truth):
+        return False
+
+    return _expressions_equal(draft.final_sympy_expr, ground_truth)
+
+
+def verify_ode_solution(parsed: ParsedODE, draft: ODEDraft) -> bool:
+    """
+    Independently substitute `y(x) = draft.general_solution_expr` back into
+    `a*y'' + b*y' + c*y - d` using `sympy.diff()` and verify it simplifies to 0
+    identically for arbitrary constants `C` (1st-order) or `C_1, C_2` (2nd-order).
+    """
+    if not draft.steps:
+        return False
+
+    x = parsed.var
+    y_expr = draft.general_solution_expr
+
+    # Ensure required arbitrary constants are present
+    if parsed.order == 1 and len(draft.constants) != 1:
+        return False
+    if parsed.order == 2 and len(draft.constants) != 2:
+        return False
+    for const in draft.constants:
+        if const not in y_expr.free_symbols:
+            return False
+
+    # For 2nd-order ODEs, verify the two basis solutions are linearly independent (Wronskian != 0)
+    if parsed.order == 2:
+        c1, c2 = draft.constants
+        y1_basis = sp.simplify(sp.diff(y_expr, c1))
+        y2_basis = sp.simplify(sp.diff(y_expr, c2))
+        wronskian = sp.simplify(
+            y1_basis * sp.diff(y2_basis, x) - y2_basis * sp.diff(y1_basis, x)
+        )
+        if wronskian == 0:
+            return False
+
+    try:
+        dy = sp.diff(y_expr, x)
+        d2y = sp.diff(y_expr, x, 2)
+        residual = parsed.a * d2y + parsed.b * dy + parsed.c * y_expr - parsed.d
+        if sp.simplify(residual) == 0:
+            return True
+        if sp.simplify(sp.trigsimp(residual)) == 0:
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def verify_inequality_solution(
+    parsed: ParsedInequality, draft: InequalityDraft
+) -> bool:
+    """
+    Independently solve the inequality over `S.Reals` using `sympy.solveset()`
+    and confirm exact set equality (`draft.solution_set == sympy_set`).
+    """
+    if not draft.steps:
+        return False
+
+    x = parsed.var
+    rel_map = {
+        "<": sp.Lt,
+        "<=": sp.Le,
+        ">": sp.Gt,
+        ">=": sp.Ge,
+    }
+    rel_cls = rel_map.get(parsed.op)
+    if rel_cls is None:
+        return False
+
+    try:
+        rel = rel_cls(parsed.lhs, parsed.rhs)
+        oracle_set = sp.solveset(rel, x, domain=sp.S.Reals)
+        # Also remove any denominator poles explicitly
+        _, den = sp.fraction(sp.together(parsed.lhs - parsed.rhs))
+        if den.has(x):
+            poles = sp.solveset(sp.Eq(den, 0), x, domain=sp.S.Reals)
+            if isinstance(poles, sp.FiniteSet):
+                oracle_set = sp.Complement(oracle_set, poles)
+        diff_set = sp.SymmetricDifference(draft.solution_set, oracle_set)
+        return diff_set is sp.S.EmptySet or draft.solution_set == oracle_set
+    except Exception:
+        return False
+
+
+def verify_linear_equation_solution(
+    parsed: ParsedEquation, draft: LinearEquationDraft
+) -> bool:
+    """
+    Independently verify a linear equation solution against `sympy.solveset(..., S.Reals)`.
+    """
+    if not draft.steps:
+        return False
+    x = parsed.var
+    try:
+        oracle_set = sp.solveset(sp.Eq(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+    except Exception:
+        return False
+
+    if draft.kind == "infinite":
+        return oracle_set is sp.S.Reals
+    if draft.kind == "none":
+        return oracle_set is sp.S.EmptySet
+    if draft.kind == "unique":
+        if draft.root is None or not _is_finite_real_number(draft.root):
+            return False
+        if not isinstance(oracle_set, sp.FiniteSet) or len(oracle_set) != 1:
+            return False
+        truth_root = next(iter(oracle_set))
+        return _expressions_equal(draft.root, truth_root)
+    return False
+
+
+def verify_rational_equation_solution(
+    parsed: ParsedEquation, draft: RationalEquationDraft
+) -> bool:
+    """
+    Independently verify a rational equation solution against `sympy.solveset`
+    while strictly excluding denominator poles.
+    """
+    if not draft.steps:
+        return False
+    x = parsed.var
+
+    # Collect all real poles from denominators on both sides
+    poles: list[sp.Expr] = []
+    for side in (parsed.lhs, parsed.rhs):
+        for expr_part in sp.Add.make_args(side):
+            _, d_part = sp.fraction(sp.together(expr_part))
+            if d_part.has(x):
+                try:
+                    p_set = sp.solveset(sp.Eq(d_part, 0), x, domain=sp.S.Reals)
+                    if isinstance(p_set, sp.FiniteSet):
+                        for p in p_set:
+                            if not any(_expressions_equal(p, ex) for ex in poles):
+                                poles.append(sp.simplify(p))
+                except Exception:
+                    return False
+
+    try:
+        oracle_set = sp.solveset(sp.Eq(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+    except Exception:
+        return False
+
+    if poles:
+        oracle_set = sp.Complement(oracle_set, sp.FiniteSet(*poles))
+
+    if draft.kind == "none":
+        return oracle_set is sp.S.EmptySet
+    if draft.kind == "infinite":
+        # Identity everywhere except excluded poles
+        expected = sp.Complement(sp.S.Reals, sp.FiniteSet(*poles)) if poles else sp.S.Reals
+        return sp.SymmetricDifference(oracle_set, expected) is sp.S.EmptySet
+    if draft.kind == "finite":
+        if not isinstance(oracle_set, sp.FiniteSet):
+            return False
+        oracle_roots = [sp.simplify(r) for r in oracle_set]
+        if len(draft.valid_roots) != len(oracle_roots):
+            return False
+        unmatched = list(oracle_roots)
+        for claimed in draft.valid_roots:
+            if not _is_finite_real_number(claimed):
+                return False
+            # Explicitly forbid returning any denominator pole
+            if any(_expressions_equal(claimed, p) for p in poles):
+                return False
+            match_idx = None
+            for idx, tr in enumerate(unmatched):
+                if _expressions_equal(claimed, tr):
+                    match_idx = idx
+                    break
+            if match_idx is None:
+                return False
+            unmatched.pop(match_idx)
+        return len(unmatched) == 0
+
+    return False
+
+
+def verify_system_2x2_solution(
+    parsed: ParsedSystem2x2, draft: System2x2Draft
+) -> bool:
+    """
+    Independently verify a 2x2 linear system solution against `sympy.linsolve`.
+    """
+    if not draft.steps:
+        return False
+    x, y = parsed.x_var, parsed.y_var
+    try:
+        oracle = sp.linsolve(
+            [parsed.eq1_lhs - parsed.eq1_rhs, parsed.eq2_lhs - parsed.eq2_rhs],
+            (x, y),
+        )
+    except Exception:
+        return False
+
+    if draft.kind == "none":
+        return oracle is sp.S.EmptySet or len(oracle) == 0
+
+    if oracle is sp.S.EmptySet or len(oracle) != 1:
+        return False
+
+    sol_tuple = next(iter(oracle))
+    has_free = bool(sol_tuple[0].free_symbols or sol_tuple[1].free_symbols)
+
+    if draft.kind == "infinite":
+        return has_free
+
+    if draft.kind == "unique":
+        if has_free or draft.solution_pair is None:
+            return False
+        cx, cy = draft.solution_pair
+        if not (_is_finite_real_number(cx) and _is_finite_real_number(cy)):
+            return False
+        return _expressions_equal(cx, sol_tuple[0]) and _expressions_equal(cy, sol_tuple[1])
+
+    return False
+
+
+def verify_polynomial_solution(
+    parsed: ParsedPolynomial, draft: PolynomialDraft
+) -> bool:
+    """
+    Independently verify `simplify(original - expr) == 0` for every intermediate
+    step and the final polynomial / rational polynomial result.
+    """
+    if not draft.steps:
+        return False
+    try:
+        if sp.simplify(sp.cancel(parsed.expr - draft.final_expr)) != 0:
+            return False
+        for step_item in draft.steps:
+            if sp.simplify(sp.cancel(parsed.expr - step_item.sympy_expr)) != 0:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def verify_number_theory_solution(
+    parsed: ParsedNumberTheory, draft: NumberTheoryDraft
+) -> bool:
+    """
+    Independently verify prime factorization, GCD, and LCM against
+    `sympy.factorint`, `sympy.gcd`, and `sympy.lcm`.
+    """
+    if not draft.steps or draft.op != parsed.op or draft.args != parsed.args:
+        return False
+
+    try:
+        if parsed.op == "prime_factor":
+            n = parsed.args[0]
+            truth_factors = sp.factorint(n)
+            if draft.prime_factors != truth_factors:
+                return False
+            # Also confirm product of prime factors reconstructs n exactly
+            reconstructed = 1
+            for prime_p, exp_e in truth_factors.items():
+                reconstructed *= int(prime_p) ** int(exp_e)
+            return reconstructed == n
+
+        if parsed.op == "gcd":
+            truth_gcd = int(sp.gcd(list(parsed.args)))
+            return draft.result_value == truth_gcd
+
+        if parsed.op == "lcm":
+            truth_lcm = int(sp.lcm(list(parsed.args)))
+            return draft.result_value == truth_lcm
+    except Exception:
+        return False
+
+    return False
+
+
+def _compare_real_root_lists(claimed: list[sp.Expr], oracle: list[sp.Expr]) -> bool:
+    if len(claimed) != len(oracle):
+        return False
+    unmatched = list(oracle)
+    for cr in claimed:
+        if not _is_finite_real_number(cr):
+            return False
+        match_idx = None
+        for idx, tr in enumerate(unmatched):
+            if _expressions_equal(cr, tr):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False
+        unmatched.pop(match_idx)
+    return len(unmatched) == 0
+
+
+def _verify_real_ineq_set_numerically(
+    lhs: sp.Expr,
+    rhs: sp.Expr,
+    op: str,
+    x: sp.Symbol,
+    claimed_set: sp.Set,
+    domain_conditions: list[sp.Expr],
+) -> bool:
+    """
+    Fallback independent check when SymPy `solveset` returns a `ConditionSet` for
+    transcendental inequalities: verify sample points inside and outside `claimed_set`
+    plus boundary points.
+    """
+    def _eval_truth(val: float) -> bool:
+        try:
+            for cond in domain_conditions:
+                cv = complex(cond.subs(x, val).evalf())
+                if abs(cv.imag) > 1e-9 or cv.real <= 0:
+                    return False
+            lv = complex(lhs.subs(x, val).evalf())
+            rv = complex(rhs.subs(x, val).evalf())
+            if abs(lv.imag) > 1e-9 or abs(rv.imag) > 1e-9:
+                return False
+            diff = lv.real - rv.real
+            if op == "<":
+                return diff < -1e-9
+            if op == "<=":
+                return diff <= 1e-9
+            if op == ">":
+                return diff > 1e-9
+            if op == ">=":
+                return diff >= -1e-9
+            return False
+        except Exception:
+            return False
+
+    # Collect finite endpoints from claimed_set
+    endpoints: list[float] = []
+    intervals = (
+        list(claimed_set.args)
+        if isinstance(claimed_set, sp.Union)
+        else ([claimed_set] if isinstance(claimed_set, sp.Interval) else [])
+    )
+    for iv in intervals:
+        if isinstance(iv, sp.Interval):
+            if iv.start.is_finite:
+                endpoints.append(float(iv.start.evalf()))
+            if iv.end.is_finite:
+                endpoints.append(float(iv.end.evalf()))
+
+    endpoints = sorted(set(endpoints))
+    probes: list[float] = []
+    if not endpoints:
+        probes = [-5.0, -1.0, 0.0, 0.5, 1.0, 2.0, 5.0]
+    else:
+        probes.append(endpoints[0] - 1.5)
+        probes.append(endpoints[0] - 0.25)
+        for idx in range(len(endpoints) - 1):
+            mid = 0.5 * (endpoints[idx] + endpoints[idx + 1])
+            probes.append(mid)
+        probes.append(endpoints[-1] + 0.25)
+        probes.append(endpoints[-1] + 1.5)
+
+    for p in probes:
+        in_claimed = bool(claimed_set.contains(sp.Float(p)))
+        if in_claimed != _eval_truth(p):
+            return False
+    return True
+
+
+def verify_exponential_solution(
+    parsed: ParsedExponential, draft: ExponentialDraft
+) -> bool:
+    """
+    Independently verify exponential equations and inequalities against SymPy
+    (`solveset(..., S.Reals)` + direct substitution).
+    """
+    if not draft.steps:
+        return False
+    x = parsed.var
+
+    if not draft.is_inequality:
+        if draft.roots is None:
+            return False
+        # 1. Verify every claimed root satisfies LHS - RHS == 0 and is finite real
+        for r in draft.roots:
+            if not _is_finite_real_number(r):
+                return False
+            try:
+                res = sp.simplify(parsed.lhs.subs(x, r) - parsed.rhs.subs(x, r))
+                if res != 0:
+                    # Numeric fallback for log/power simplification
+                    val = complex(res.evalf())
+                    if abs(val) > 1e-9:
+                        return False
+            except Exception:
+                return False
+
+        # 2. Cross-check against independent SymPy oracle
+        try:
+            oracle_set = sp.solveset(sp.Eq(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+            if oracle_set is sp.S.EmptySet:
+                return len(draft.roots) == 0
+            if isinstance(oracle_set, sp.FiniteSet):
+                return _compare_real_root_lists(draft.roots, [sp.simplify(r) for r in oracle_set])
+            # Fallback to sp.solve filtered to real roots for mixed bases (e.g. 4^x - 5*2^x + 4 = 0)
+            solved = sp.solve(sp.Eq(parsed.lhs, parsed.rhs), x)
+            real_oracle: list[sp.Expr] = []
+            for s in solved:
+                s_simp = sp.simplify(s)
+                cval = complex(s_simp.evalf())
+                if abs(cval.imag) < 1e-9:
+                    if not any(_expressions_equal(s_simp, ex) for ex in real_oracle):
+                        real_oracle.append(s_simp)
+            return _compare_real_root_lists(draft.roots, real_oracle)
+        except Exception:
+            return False
+
+    # Inequality check
+    if draft.solution_set is None:
+        return False
+    rel_map = {"<": sp.Lt, "<=": sp.Le, ">": sp.Gt, ">=": sp.Ge}
+    rel_cls = rel_map.get(parsed.op)
+    if rel_cls is None:
+        return False
+    try:
+        oracle_set = sp.solveset(rel_cls(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+    except Exception:
+        oracle_set = None
+
+    try:
+        if oracle_set is not None and not isinstance(oracle_set, sp.ConditionSet):
+            try:
+                diff_set = sp.SymmetricDifference(draft.solution_set, oracle_set)
+                if diff_set is sp.S.EmptySet or draft.solution_set == oracle_set:
+                    return True
+            except Exception:
+                pass
+        return _verify_real_ineq_set_numerically(
+            parsed.lhs, parsed.rhs, parsed.op, x, draft.solution_set, []
+        )
+    except Exception:
+        return False
+
+
+def verify_logarithm_solution(
+    parsed: ParsedLogarithm, draft: LogarithmDraft
+) -> bool:
+    """
+    Independently verify numeric log simplification, log equations, and log inequalities
+    against SymPy over `S.Reals` intersected with strict positivity domain `u(x) > 0`.
+    """
+    if not draft.steps or draft.kind != parsed.kind:
+        return False
+
+    if parsed.kind == "numeric":
+        if draft.numeric_value is None or not _is_finite_real_number(draft.numeric_value):
+            return False
+        return _expressions_equal(parsed.lhs, draft.numeric_value)
+
+    if parsed.var is None or parsed.rhs is None:
+        return False
+    x = parsed.var
+
+    if parsed.kind == "equation":
+        if draft.roots is None:
+            return False
+        # 1. Every claimed root must be strictly inside domain u(r) > 0 and satisfy LHS == RHS
+        for r in draft.roots:
+            if not _is_finite_real_number(r):
+                return False
+            for cond in draft.domain_conditions:
+                try:
+                    cval = complex(cond.subs(x, r).evalf())
+                    if abs(cval.imag) > 1e-9 or cval.real <= 1e-12:
+                        return False
+                except Exception:
+                    return False
+            try:
+                res = sp.simplify(parsed.lhs.subs(x, r) - parsed.rhs.subs(x, r))
+                if res != 0 and abs(complex(res.evalf())) > 1e-9:
+                    return False
+            except Exception:
+                return False
+
+        # 2. Cross-check against SymPy solve filtered to strict real domain
+        try:
+            solved = sp.solve(sp.Eq(parsed.lhs, parsed.rhs), x)
+            real_oracle: list[sp.Expr] = []
+            for s in solved:
+                s_simp = sp.simplify(s)
+                cval = complex(s_simp.evalf())
+                if abs(cval.imag) > 1e-9:
+                    continue
+                valid = True
+                for cond in draft.domain_conditions:
+                    cv = complex(cond.subs(x, s_simp).evalf())
+                    if abs(cv.imag) > 1e-9 or cv.real <= 1e-12:
+                        valid = False
+                        break
+                if valid and not any(_expressions_equal(s_simp, ex) for ex in real_oracle):
+                    real_oracle.append(s_simp)
+            return _compare_real_root_lists(draft.roots, real_oracle)
+        except Exception:
+            return False
+
+    # Inequality check
+    if draft.solution_set is None or parsed.op is None:
+        return False
+    rel_map = {"<": sp.Lt, "<=": sp.Le, ">": sp.Gt, ">=": sp.Ge}
+    rel_cls = rel_map.get(parsed.op)
+    if rel_cls is None:
+        return False
+    try:
+        dom_set: sp.Set = sp.S.Reals
+        for cond in draft.domain_conditions:
+            c_set = sp.solveset(sp.Gt(cond, 0), x, domain=sp.S.Reals)
+            dom_set = sp.Intersection(dom_set, c_set)
+
+        oracle_raw = None
+        try:
+            oracle_raw = sp.solveset(rel_cls(parsed.lhs, parsed.rhs), x, domain=sp.S.Reals)
+        except Exception:
+            oracle_raw = None
+        if (
+            oracle_raw is not None
+            and not isinstance(oracle_raw, sp.ConditionSet)
+            and not isinstance(dom_set, sp.ConditionSet)
+        ):
+            try:
+                oracle_set = sp.Intersection(oracle_raw, dom_set)
+                if sp.SymmetricDifference(draft.solution_set, oracle_set) is sp.S.EmptySet:
+                    return True
+            except Exception:
+                pass
+        return _verify_real_ineq_set_numerically(
+            parsed.lhs, parsed.rhs, parsed.op, x, draft.solution_set, draft.domain_conditions
+        )
+    except Exception:
+        return False
+
+
+def verify_complex_solution(parsed: ParsedComplex, draft: ComplexDraft) -> bool:
+    """
+    Independently verify complex algebraic arithmetic, modulus, argument, trig form,
+    and complex z-equations against SymPy over C.
+    """
+    if not draft.steps or draft.kind != parsed.kind:
+        return False
+
+    try:
+        if parsed.kind == "algebraic":
+            if parsed.expr is None or draft.final_expr is None:
+                return False
+            diff = sp.simplify(sp.expand_complex(parsed.expr - draft.final_expr))
+            return diff == 0
+
+        if parsed.kind == "modulus":
+            if parsed.expr is None or draft.final_expr is None:
+                return False
+            truth = sp.simplify(sp.Abs(parsed.expr))
+            return _expressions_equal(draft.final_expr, truth)
+
+        if parsed.kind == "argument":
+            if parsed.expr is None or draft.final_expr is None:
+                return False
+            truth = sp.simplify(sp.arg(parsed.expr))
+            if _expressions_equal(draft.final_expr, truth):
+                return True
+            # Also allow equivalent angle mod 2*pi (e.g., [0, 2pi) vs (-pi, pi])
+            angle_diff = sp.simplify((draft.final_expr - truth) / (2 * sp.pi))
+            return bool(angle_diff.is_Integer)
+
+        if parsed.kind == "trig_form":
+            if parsed.expr is None or draft.r_val is None or draft.theta_val is None:
+                return False
+            truth_r = sp.simplify(sp.Abs(parsed.expr))
+            if not _expressions_equal(draft.r_val, truth_r):
+                return False
+            rebuilt = draft.r_val * (sp.cos(draft.theta_val) + sp.I * sp.sin(draft.theta_val))
+            return sp.simplify(sp.expand_complex(rebuilt - parsed.expr)) == 0
+
+        if parsed.kind == "equation":
+            if parsed.lhs is None or parsed.rhs is None or parsed.var is None or draft.roots is None:
+                return False
+            oracle = [sp.simplify(sp.expand_complex(r)) for r in sp.solve(sp.Eq(parsed.lhs, parsed.rhs), parsed.var)]
+            if len(draft.roots) != len(oracle):
+                return False
+            unmatched = list(oracle)
+            for cr in draft.roots:
+                c_exp = sp.simplify(sp.expand_complex(cr))
+                match_idx = None
+                for idx, tr in enumerate(unmatched):
+                    if sp.simplify(sp.expand_complex(c_exp - tr)) == 0:
+                        match_idx = idx
+                        break
+                if match_idx is None:
+                    return False
+                unmatched.pop(match_idx)
+            return len(unmatched) == 0
+    except Exception:
+        return False
+
+    return False

@@ -1,0 +1,115 @@
+"""
+Auto-Router — KhmerMath
+
+Detects the math domain of an incoming LaTeX problem and dispatches it to the
+matching `BaseSolver` plugin. Any unrecognized or unsupported topic returns
+`status="unsupported"` cleanly without crashing.
+
+Priority order (zero routing collisions):
+  Limits -> Integrals -> DiffEq -> Derivatives -> Complex Numbers
+  -> Exponentials -> Logarithms -> Algebraic Inequalities
+  -> Systems of Equations -> Single Equations -> Number Theory
+  -> Polynomials -> Arithmetic
+"""
+
+from app.core.models import SolveResponse
+from app.solvers.arithmetic.evaluator import ArithmeticSolver
+from app.solvers.base import BaseSolver
+from app.solvers.complex_nums.classifier import ComplexNumbersClassifier
+from app.solvers.derivatives.classifier import DerivativesClassifier
+from app.solvers.diff_eq.classifier import DiffEqClassifier
+from app.solvers.equations.classifier import EquationsClassifier
+from app.solvers.equations.systems import SystemsClassifier
+from app.solvers.exponentials.classifier import ExponentialsClassifier
+from app.solvers.inequalities.classifier import InequalitiesClassifier
+from app.solvers.integrals.classifier import IntegralsClassifier
+from app.solvers.limits.classifier import LimitsClassifier
+from app.solvers.logarithms.classifier import LogarithmsClassifier
+from app.solvers.number_theory.classifier import NumberTheoryClassifier
+from app.solvers.polynomials.classifier import PolynomialsClassifier
+from app.templates import khmer_phrases as kp
+
+
+class MathRouter:
+    """Extensible registry of MoEYS domain solvers."""
+
+    def __init__(self, solvers: list[BaseSolver] | None = None) -> None:
+        self._solvers: list[BaseSolver] = (
+            solvers
+            if solvers is not None
+            else [
+                LimitsClassifier(),
+                IntegralsClassifier(),
+                DiffEqClassifier(),          # Must precede Derivatives/Equations for y'/y'' ODEs
+                DerivativesClassifier(),
+                ComplexNumbersClassifier(),  # Standalone `i` or complex `z`-equations
+                ExponentialsClassifier(),    # Exp eq/ineq before algebraic eq/ineq
+                LogarithmsClassifier(),      # Log eval/eq/ineq before algebraic eq/ineq
+                InequalitiesClassifier(),
+                SystemsClassifier(),         # Must precede EquationsClassifier for 2x2 systems
+                EquationsClassifier(),
+                NumberTheoryClassifier(),    # Must precede Polynomials for gcd/lcm/factor/prime
+                PolynomialsClassifier(),     # Must precede Arithmetic for algebraic x expressions
+                ArithmeticSolver(),
+            ]
+        )
+
+    def register(self, solver: BaseSolver) -> None:
+        """Register an additional domain solver plugin."""
+        self._solvers.append(solver)
+
+    def solve(self, latex: str) -> SolveResponse:
+        """Route `latex` to the first matching solver, or return `unsupported`."""
+        cleaned = latex.strip()
+        if not cleaned:
+            return SolveResponse(
+                status="unsupported",
+                domain="unknown",
+                problem_latex=latex,
+                unsupported_reason_km=kp.UNSUPPORTED_PARSE_ERROR_KM,
+                unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
+            )
+
+        # Strip a single trailing `=` with nothing after it (e.g. `5 + 3 =`, `12 \div 4 =`)
+        # so calculator-style arithmetic routes cleanly to ArithmeticSolver.
+        if cleaned.count("=") == 1 and cleaned.endswith("="):
+            cleaned = cleaned[:-1].strip()
+            if not cleaned:
+                return SolveResponse(
+                    status="unsupported",
+                    domain="unknown",
+                    problem_latex=latex,
+                    unsupported_reason_km=kp.UNSUPPORTED_PARSE_ERROR_KM,
+                    unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
+                )
+
+        for solver in self._solvers:
+            try:
+                if solver.can_solve(cleaned):
+                    return solver.solve(cleaned)
+            except Exception:
+                # Never crash on malformed or unexpected input
+                return SolveResponse(
+                    status="unsupported",
+                    domain=solver.domain,
+                    problem_latex=cleaned,
+                    unsupported_reason_km=kp.UNSUPPORTED_PARSE_ERROR_KM,
+                    unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
+                )
+
+        return SolveResponse(
+            status="unsupported",
+            domain="unknown",
+            problem_latex=cleaned,
+            unsupported_reason_km=kp.UNSUPPORTED_NON_LIMIT_KM,
+            unsupported_reason_en=kp.UNSUPPORTED_NON_LIMIT_EN,
+        )
+
+
+# Default singleton router used by the FastAPI endpoint
+default_router = MathRouter()
+
+
+def route_and_solve(latex: str) -> SolveResponse:
+    """Convenience entry point for solving a LaTeX expression."""
+    return default_router.solve(latex)

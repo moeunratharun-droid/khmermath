@@ -1,0 +1,1467 @@
+"""
+Khmer Phrase & Explanation Templates — KhmerMath
+
+All Khmer exam connectors, formal line prefixes, and bilingual step explanations
+are isolated here so MoEYS terminology can be reviewed and updated in one place.
+
+Any unconfirmed official Cambodian MoEYS exam wording is marked with:
+    # TODO: Needs MoEYS verification
+"""
+
+# ---------------------------------------------------------------------------
+# Formal Exam Connectors (always rendered in Khmer on the Formal Solution)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+FORMAL_LET = "តាង"
+
+# TODO: Needs MoEYS verification
+FORMAL_THEREFORE = "ដូចនេះ"
+
+# TODO: Needs MoEYS verification
+FORMAL_EQUATION = "សមីការ"
+
+# TODO: Needs MoEYS verification
+FORMAL_WITH = "ដោយ"
+
+# TODO: Needs MoEYS verification
+FORMAL_COMPUTE_DELTA = "គណនា"
+
+# TODO: Needs MoEYS verification
+FORMAL_BECAUSE = "ព្រោះ"
+
+# TODO: Needs MoEYS verification
+FORMAL_NO_REAL_ROOTS_LATEX = r"\text{ (សមីការគ្មានឫសពិត)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_INDETERMINATE_0_0_LATEX = r"\text{ (រាងមិនកំណត់ } \frac{0}{0}\text{)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_INDETERMINATE_INF_INF_LATEX = r"\text{ (រាងមិនកំណត់ } \frac{\infty}{\infty}\text{)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX = r"\text{ (រាងមិនកំណត់ } \infty - \infty\text{)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_INDETERMINATE_ZERO_INF_LATEX = r"\text{ (រាងមិនកំណត់ } 0 \cdot \infty\text{)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_INDETERMINATE_ONE_INF_LATEX = r"\text{ (រាងមិនកំណត់ } 1^{\infty}\text{)}"
+
+# TODO: Needs MoEYS verification
+FORMAL_DNE_LATEX = r"\text{គ្មានលីមីត}"
+
+# TODO: Needs MoEYS verification
+FORMAL_CHANGE_VAR = "តាង"
+
+
+# ---------------------------------------------------------------------------
+# Direct Substitution Limit Explanations
+# ---------------------------------------------------------------------------
+
+def direct_sub_step1_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 1: State the limit and note direct substitution applies."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"កន្សោមនេះកំណត់ និងជាប់ត្រង់ {var_name} = {point_str} "
+        f"ដូច្នេះយើងអាចគណនាលីមីតដោយជំនួស {var_name} = {point_str} ផ្ទាល់បាន។"
+    )
+    en = (
+        f"This expression is defined and continuous at {var_name} = {point_str}, "
+        f"so we can evaluate the limit by direct substitution."
+    )
+    return km, en
+
+
+def direct_sub_step2_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 2: Substitute the approach value into the expression."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ជំនួសរាល់អថេរ {var_name} ដោយ {point_str} នៅក្នុងកន្សោម "
+        f"ដោយរក្សាវង់ក្រចកដើម្បីជៀសវាងកំហុសសញ្ញា។"
+    )
+    en = (
+        f"Replace every {var_name} with {point_str}, keeping parentheses to avoid "
+        f"sign or exponent mistakes."
+    )
+    return km, en
+
+
+def direct_sub_step3_explanation(answer_str: str) -> tuple[str, str]:
+    """Step 3: Simplify arithmetic to get the final limit value."""
+    # TODO: Needs MoEYS verification
+    km = f"គណនាប្រមាណវិធីតាមលំដាប់ ដើម្បីទទួលបានតម្លៃលីមីតស្មើ {answer_str}។"
+    en = f"Evaluate the arithmetic to obtain the final limit value of {answer_str}."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# 0/0 Polynomial Factoring Limit Explanations
+# ---------------------------------------------------------------------------
+
+def poly_factor_step1_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 1: Identify 0/0 indeterminate form."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពេលជំនួស {var_name} = {point_str} ចូល ទាំងភាគយក និងភាគបែងស្មើ 0 "
+        f"(រាងមិនកំណត់ 0/0) ដូច្នេះត្រូវដាក់ជាផលគុណកត្តាដើម្បីបំបាត់រាងមិនកំណត់។"
+    )
+    en = (
+        f"Substituting {var_name} = {point_str} makes both numerator and denominator 0 "
+        f"(0/0 indeterminate form), so we factor to remove the common factor."
+    )
+    return km, en
+
+
+def poly_factor_step2_explanation() -> tuple[str, str]:
+    """Step 2: Factor numerator and denominator."""
+    # TODO: Needs MoEYS verification
+    km = "ដាក់ភាគយក និងភាគបែងជាផលគុណកត្តា ដើម្បីបង្ហាញកត្តារួមដែលធ្វើឱ្យស្មើ 0។"
+    en = "Factor the numerator and denominator to reveal the common factor causing 0/0."
+    return km, en
+
+
+def poly_factor_step3_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 3: Cancel common factor."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ដោយសារ {var_name} → {point_str} មានន័យថា {var_name} ≠ {point_str} "
+        f"ដូច្នេះយើងអាចសម្រួលកត្តារួមនៅភាគយក និងភាគបែងបាន។"
+    )
+    en = (
+        f"Because {var_name} approaches {point_str} ({var_name} ≠ {point_str}), "
+        f"the common factor is non-zero and can be canceled safely."
+    )
+    return km, en
+
+
+def poly_factor_step4_explanation(
+    var_name: str, point_str: str, answer_str: str
+) -> tuple[str, str]:
+    """Step 4: Direct substitution after cancellation."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"បន្ទាប់ពីបំបាត់រាងមិនកំណត់រួច ជំនួស {var_name} = {point_str} "
+        f"ចូលក្នុងកន្សោមដែលសម្រួលរួច ដើម្បីទទួលបានចម្លើយ {answer_str}។"
+    )
+    en = (
+        f"Now that the 0/0 discontinuity is removed, substitute {var_name} = {point_str} "
+        f"into the simplified expression to get {answer_str}."
+    )
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# 0/0 Square Root Conjugate Limit Explanations
+# ---------------------------------------------------------------------------
+
+def radical_conj_step1_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 1: Identify 0/0 indeterminate form with square root."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពេលជំនួស {var_name} = {point_str} ចូល កន្សោមមានរាងមិនកំណត់ 0/0 និងមានឫសការ៉េ "
+        f"ដូច្នេះត្រូវគុណភាគយក និងភាគបែងនឹងកន្សោមឆ្លាស់។"
+    )
+    en = (
+        f"Substituting {var_name} = {point_str} produces the 0/0 indeterminate form with a square root, "
+        f"so we multiply numerator and denominator by the conjugate."
+    )
+    return km, en
+
+
+def radical_conj_step2_explanation() -> tuple[str, str]:
+    """Step 2: Multiply numerator and denominator by the conjugate."""
+    # TODO: Needs MoEYS verification
+    km = "គុណទាំងភាគយក និងភាគបែងនឹងកន្សោមឆ្លាស់ ដើម្បីបំបាត់ឫសការ៉េដោយមិនប្ដូរតម្លៃប្រភាគ។"
+    en = "Multiply both numerator and denominator by the conjugate so we can clear the square root without changing the value."
+    return km, en
+
+
+def radical_conj_step3_explanation() -> tuple[str, str]:
+    """Step 3: Apply (a - b)(a + b) = a² - b²."""
+    # TODO: Needs MoEYS verification
+    km = "ប្រើរូបមន្ត (a - b)(a + b) = a² - b² ដើម្បីបំបាត់ឫសការ៉េ និងបង្ហាញកត្តារួម។"
+    en = "Apply the difference-of-squares identity (a − b)(a + b) = a² − b² to clear the radical and expose the common factor."
+    return km, en
+
+
+def radical_conj_step4_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 4: Cancel common factor after rationalization."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"សម្រួលកត្តារួមនៅភាគយក និងភាគបែង (ដោយសារ {var_name} → {point_str} នាំឱ្យ {var_name} ≠ {point_str})។"
+    )
+    en = (
+        f"Cancel the common factor from numerator and denominator (valid since {var_name} → {point_str} means {var_name} ≠ {point_str})."
+    )
+    return km, en
+
+
+def radical_conj_step5_explanation(
+    var_name: str, point_str: str, answer_str: str
+) -> tuple[str, str]:
+    """Step 5: Substitute to obtain final limit value."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ជំនួស {var_name} = {point_str} ចូលក្នុងកន្សោមដែលសម្រួលរួច ដើម្បីទទួលបានតម្លៃលីមីត {answer_str}។"
+    )
+    en = (
+        f"Substitute {var_name} = {point_str} into the simplified expression to obtain {answer_str}."
+    )
+    return km, en
+
+
+def radical_conj_cube_step3_explanation() -> tuple[str, str]:
+    """Step 3 (cube root): Apply (a - b)(a² + ab + b²) = a³ - b³."""
+    # TODO: Needs MoEYS verification
+    km = "ប្រើរូបមន្ត (a - b)(a² + ab + b²) = a³ - b³ ដើម្បីបំបាត់ឫសគីប និងបង្ហាញកត្តារួម។"
+    en = "Apply (a − b)(a² + ab + b²) = a³ − b³ (or sum of cubes) to clear the cube root and expose the common factor."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Infinity Radical Limits (∞ - ∞ and ∞/∞ with Radicals — BacII Classic)
+# ---------------------------------------------------------------------------
+
+def infinity_rad_conj_step1_explanation(var_name: str, inf_str: str) -> tuple[str, str]:
+    """Step 1: Identify ∞ - ∞ indeterminate form."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពេល {var_name} → {inf_str} កន្សោមមានរាងមិនកំណត់ ∞ - ∞ "
+        f"ដូច្នេះត្រូវគុណ និងចែកនឹងកន្សោមឆ្លាស់ដើម្បីបំបាត់រាងមិនកំណត់។"
+    )
+    en = (
+        f"As {var_name} → {inf_str}, the expression has the ∞ − ∞ indeterminate form, "
+        f"so we multiply and divide by its conjugate."
+    )
+    return km, en
+
+
+def infinity_rad_conj_step2_explanation() -> tuple[str, str]:
+    """Step 2: Multiply and divide by conjugate."""
+    # TODO: Needs MoEYS verification
+    km = "គុណ និងចែកនឹងកន្សោមឆ្លាស់ ដើម្បីប្រើរូបមន្ត (a - b)(a + b) = a² - b²។"
+    en = "Multiply and divide by the conjugate so we can apply (a − b)(a + b) = a² − b²."
+    return km, en
+
+
+def infinity_rad_abs_step_explanation(var_name: str, is_pos_inf: bool) -> tuple[str, str]:
+    """Explain √(x²) = |x| -> x (for +∞) or -x (for -∞)."""
+    # TODO: Needs MoEYS verification
+    if is_pos_inf:
+        km = f"ទាញ {var_name}² ចេញពីក្នុងឫសការ៉េ ដោយប្រើ √({var_name}²) = |{var_name}| = {var_name} (ព្រោះ {var_name} → +∞ នាំឱ្យ {var_name} > 0)។"
+        en = f"Factor {var_name}² out of the square root using √({var_name}²) = |{var_name}| = {var_name} (since {var_name} → +∞ means {var_name} > 0)."
+    else:
+        km = f"ទាញ {var_name}² ចេញពីក្នុងឫសការ៉េ ដោយប្រើ √({var_name}²) = |{var_name}| = -{var_name} (ព្រោះ {var_name} → -∞ នាំឱ្យ {var_name} < 0)។"
+        en = f"Factor {var_name}² out of the square root using √({var_name}²) = |{var_name}| = −{var_name} (since {var_name} → −∞ means {var_name} < 0)."
+    return km, en
+
+
+def infinity_rad_eval_explanation(var_name: str, inf_str: str, answer_str: str) -> tuple[str, str]:
+    """Evaluate after canceling x using lim c/x^n = 0."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"សម្រួល {var_name} ហើយប្រើលក្ខណៈ lim ({var_name} → {inf_str}) នៃ c/{var_name}ⁿ = 0 "
+        f"ដើម្បីទទួលបានចម្លើយ {answer_str}។"
+    )
+    en = (
+        f"Cancel {var_name} and apply lim ({var_name} → {inf_str}) c/{var_name}ⁿ = 0 "
+        f"to obtain {answer_str}."
+    )
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Trigonometric Limits Explanations
+# ---------------------------------------------------------------------------
+
+def trig_limit_step1_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Step 1: Identify 0/0 trigonometric limit."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពេលជំនួស {var_name} = {point_str} ចូល កន្សោមមានរាងមិនកំណត់ 0/0 "
+        f"ដូច្នេះត្រូវបម្លែងទៅជារូបមន្តលីមីតត្រីកោណមាត្រគោល។"
+    )
+    en = (
+        f"Substituting {var_name} = {point_str} yields the 0/0 indeterminate form, "
+        f"so we rewrite using standard trigonometric limit identities."
+    )
+    return km, en
+
+
+def trig_limit_change_var_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Change of variable t = x - a -> t -> 0."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"តាង t = {var_name} - {point_str} ⇒ {var_name} = {point_str} + t។ "
+        f"ពេល {var_name} → {point_str} នោះ t → 0 ដើម្បីងាយប្រើរូបមន្តលីមីតត្រង់ 0។"
+    )
+    en = (
+        f"Substitute t = {var_name} − {point_str} (so {var_name} = {point_str} + t). "
+        f"As {var_name} → {point_str}, t → 0, allowing us to apply standard limits at 0."
+    )
+    return km, en
+
+
+def trig_limit_identity_explanation(rule_en: str, rule_km: str) -> tuple[str, str]:
+    """Rewrite expression to isolate standard trig limit identity."""
+    # TODO: Needs MoEYS verification
+    return rule_km, rule_en
+
+
+def trig_limit_eval_explanation(answer_str: str) -> tuple[str, str]:
+    """Evaluate final trig limit value."""
+    # TODO: Needs MoEYS verification
+    km = f"ជំនួសតម្លៃលីមីតត្រីកោណមាត្រគោល ដើម្បីទទួលបានចម្លើយ {answer_str}។"
+    en = f"Substitute the standard trigonometric limit value(s) to get {answer_str}."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Grade 12 Exponential & Logarithmic Limits Explanations
+# ---------------------------------------------------------------------------
+
+def exp_log_step1_explanation(form_label: str) -> tuple[str, str]:
+    """Step 1: State indeterminate form for exp/log limit."""
+    # TODO: Needs MoEYS verification
+    km = f"កន្សោមមានរាងមិនកំណត់ {form_label} ដូច្នេះត្រូវប្រើរូបមន្តលីមីតអ៊ិចស្ប៉ូណង់ស្យែល និងលោការីតគោល (ថ្នាក់ទី ១២)។"
+    en = f"This limit has the {form_label} indeterminate form, so we apply Grade 12 exponential/logarithmic limit identities."
+    return km, en
+
+
+def exp_log_rewrite_explanation(rule_km: str, rule_en: str) -> tuple[str, str]:
+    """Step 2: Rewrite expression to match standard exp/log identity."""
+    # TODO: Needs MoEYS verification
+    return rule_km, rule_en
+
+
+def exp_log_eval_explanation(answer_str: str) -> tuple[str, str]:
+    """Step 3: Apply standard exp/log limit result."""
+    # TODO: Needs MoEYS verification
+    km = f"អនុវត្តរូបមន្តលីមីតគោល ដើម្បីទទួលបានចម្លើយ {answer_str}។"
+    en = f"Apply the standard exponential/logarithmic limit to obtain {answer_str}."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Rational Limits at Infinity (∞/∞) Explanations
+# ---------------------------------------------------------------------------
+
+def infinity_rat_step1_explanation(var_name: str, inf_str: str) -> tuple[str, str]:
+    """Step 1: Identify ∞/∞ indeterminate form."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពេល {var_name} → {inf_str} ទាំងភាគយក និងភាគបែងខិតទៅរក ∞ (រាងមិនកំណត់ ∞/∞) "
+        f"ដូច្នេះត្រូវទាញតួដែលមានដឺក្រេខ្ពស់ជាងគេជាកត្តារួម។"
+    )
+    en = (
+        f"As {var_name} → {inf_str}, both numerator and denominator grow without bound (∞/∞ form), "
+        f"so we factor out the highest power of {var_name}."
+    )
+    return km, en
+
+
+def infinity_rat_step2_explanation(var_name: str) -> tuple[str, str]:
+    """Step 2: Factor out highest power of x from numerator and denominator."""
+    # TODO: Needs MoEYS verification
+    km = f"ទាញដឺក្រេខ្ពស់បំផុតនៃ {var_name} នៅភាគយក និងភាគបែងដាក់ជាកត្តារួម។"
+    en = f"Factor the highest power of {var_name} out of both the numerator and the denominator."
+    return km, en
+
+
+def infinity_rat_step3_explanation(var_name: str) -> tuple[str, str]:
+    """Step 3: Simplify powers of x."""
+    # TODO: Needs MoEYS verification
+    km = f"សម្រួលស្វ័យគុណនៃ {var_name} នៅភាគយក និងភាគបែង។"
+    en = f"Simplify the factored powers of {var_name} in the numerator and denominator."
+    return km, en
+
+
+def infinity_rat_step4_explanation(
+    var_name: str, inf_str: str, answer_str: str
+) -> tuple[str, str]:
+    """Step 4: Evaluate using lim c/x^n = 0."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ប្រើលក្ខណៈ lim ({var_name} → {inf_str}) នៃ c/{var_name}ⁿ = 0 "
+        f"ដើម្បីទទួលបានតម្លៃលីមីត {answer_str}។"
+    )
+    en = (
+        f"Apply lim ({var_name} → {inf_str}) c/{var_name}ⁿ = 0 for every remaining fraction "
+        f"to evaluate the limit as {answer_str}."
+    )
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# One-Sided Limits (c / 0± -> ±∞) Explanations
+# ---------------------------------------------------------------------------
+
+def one_sided_step1_explanation(var_name: str, side_str: str) -> tuple[str, str]:
+    """Step 1: State the one-sided limit."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ពិនិត្យលីមីតម្ខាងពេល {var_name} → {side_str} ដោយគណនាលីមីតភាគយក និងសញ្ញានៃភាគបែង។"
+    )
+    en = (
+        f"Analyze the one-sided limit as {var_name} → {side_str} by checking the numerator limit "
+        f"and the sign of the denominator as it approaches 0."
+    )
+    return km, en
+
+
+def one_sided_step2_explanation(
+    num_val_str: str, zero_sign_str: str
+) -> tuple[str, str]:
+    """Step 2: Justify c / 0+ or c / 0-."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ភាគយកខិតទៅរក {num_val_str} (ខុសពី 0) ខណៈភាគបែងខិតទៅរក {zero_sign_str} "
+        f"ដូច្នេះប្រភាគមានរាង c/0 ដែលនាំឱ្យលីមីតស្មើអនន្ត (±∞)។"
+    )
+    en = (
+        f"The numerator approaches {num_val_str} (non-zero) while the denominator approaches {zero_sign_str}, "
+        f"producing a c/0 form whose limit is ±∞."
+    )
+    return km, en
+
+
+def one_sided_step3_explanation(answer_str: str) -> tuple[str, str]:
+    """Step 3: Apply sign rule to conclude +∞ or -∞."""
+    # TODO: Needs MoEYS verification
+    km = f"តាមក្បួនសញ្ញានៃផលចែកភាគយក និងភាគបែង យើងទទួលបានលីមីតស្មើ {answer_str}។"
+    en = f"Combining the signs of the numerator and denominator yields {answer_str}."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Integrals (អាំងតេក្រាល — Topic #19, MoEYS Grade 12)
+# ---------------------------------------------------------------------------
+
+def integral_state_explanation(is_definite: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_definite:
+        return (
+            "សរសេរអាំងតេក្រាលកំណត់ដែលត្រូវគណនា ដើម្បីរកព្រីមីទីវ F(x) រួចអនុវត្តរូបមន្ត Newton-Leibniz។",
+            "Write the definite integral to find its antiderivative F(x) and apply Newton-Leibniz.",
+        )
+    return (
+        "សរសេរអាំងតេក្រាលមិនកំណត់ដែលត្រូវគណនា ដោយប្រើរូបមន្តព្រីមីទីវគោល។",
+        "Write the indefinite integral to evaluate using standard antiderivative formulas.",
+    )
+
+
+def integral_basic_rule_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តលក្ខណៈលីនេអ៊ែរ និងរូបមន្តព្រីមីទីវគោល (ស្វ័យគុណ, 1/x → ln|x|, ត្រីកោណមាត្រ, eˣ, aˣ) រួចបូកថេរ C។",
+        "Apply linearity and standard antiderivative rules (power, 1/x → ln|x|, trig, eˣ, aˣ) and add + C.",
+    )
+
+
+def integral_substitution_setup_explanation(u_str: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើវិធីប្ដូរអថេរ៖ តាង u = {u_str} រួចគណនាឌីផេរ៉ង់ស្យែល du = u' dx ដើម្បីបម្លែងទៅជាអាំងតេក្រាលគោល។",
+        f"Use u-substitution: let u = {u_str} and compute du = u' dx to reduce to a basic integral.",
+    )
+
+
+def integral_substitution_back_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាអាំងតេក្រាលតាមអថេរ u រួចជំនួស u ត្រឡប់ទៅអថេរដើមវិញ និងបូកថេរ C។",
+        "Integrate with respect to u, substitute back in terms of the original variable, and add + C.",
+    )
+
+
+def integral_by_parts_setup_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើវិធីអាំងតេក្រាលដោយផ្នែក (∫u dv = uv - ∫v du)៖ ជ្រើសរើស u និង dv រួចគណនា du និង v។",
+        "Apply integration by parts (∫u dv = uv − ∫v du): choose u and dv, then compute du and v.",
+    )
+
+
+def integral_by_parts_apply_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជំនួស u, v, du ចូលរូបមន្ត uv - ∫v du ហើយគណនាអាំងតេក្រាលដែលនៅសល់។",
+        "Substitute u, v, and du into uv − ∫v du and evaluate the remaining integral.",
+    )
+
+
+def integral_definite_eval_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្ត Newton-Leibniz៖ [F(x)]ₐᵇ = F(b) - F(a) ដើម្បីគណនាតម្លៃអាំងតេក្រាលកំណត់។",
+        "Apply the Newton-Leibniz formula [F(x)]ₐᵇ = F(b) − F(a) to evaluate the definite integral.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_INTEGRAL_FORM_KM = (
+    "អាំងតេក្រាលនេះមិនទាន់គាំទ្រ ឬមិនកំណត់ (ដាច់) លើចន្លោះកំណត់នេះទេ។"
+)
+UNSUPPORTED_INTEGRAL_FORM_EN = (
+    "This integral is not supported yet, or is improper/discontinuous on the integration interval."
+)
+
+
+# ---------------------------------------------------------------------------
+# Differential Equations (សមីការឌីផេរ៉ង់ស្យែល — Topic #20, MoEYS Grade 12)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+FORMAL_CHAR_EQ = "សមីការសម្គាល់"
+
+# TODO: Needs MoEYS verification
+FORMAL_GENERAL_SOL = "ចម្លើយទូទៅ"
+
+
+def ode_rearrange_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្ដូរអង្គទាំងអស់ទៅទម្រង់ស្ដង់ដារនៃសមីការឌីផេរ៉ង់ស្យែលលីនេអ៊ែរមេគុណថេរ។",
+        "Rearrange all terms into standard constant-coefficient linear ODE form.",
+    )
+
+
+def ode_first_order_hom_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១ អូម៉ូសែន ay' + by = 0 មានចម្លើយទូទៅ y = C·e^(-(b/a)x)។",
+        "First-order homogeneous linear ODE ay' + by = 0 has general solution y = C·e^(−(b/a)x).",
+    )
+
+
+def ode_first_order_const_rhs_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "រកចម្លើយពិសេសថេរ yₚ = b/a រួចបូកជាមួយចម្លើយអូម៉ូសែន ដើម្បីបានចម្លើយទូទៅ y = C·e^(-ax) + b/a។",
+        "Find the constant particular solution yₚ = b/a and add the homogeneous solution: y = C·e^(−ax) + b/a.",
+    )
+
+
+def ode_char_equation_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សរសេរសមីការសម្គាល់ ar² + br + c = 0 ដោយជំនួស y'' → r², y' → r, y → 1។",
+        "Form the characteristic equation ar² + br + c = 0 by replacing y'' → r², y' → r, y → 1.",
+    )
+
+
+def ode_second_order_sol_explanation(case_desc_km: str, case_desc_en: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return case_desc_km, case_desc_en
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_ODE_FORM_KM = (
+    "បច្ចុប្បន្នគាំទ្រសមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១ (y' + ay = 0, y' + ay = b) "
+    "និងលំដាប់ទី ២ អូម៉ូសែនមេគុណថេរ (ay'' + by' + cy = 0) ប៉ុណ្ណោះ។"
+)
+UNSUPPORTED_ODE_FORM_EN = (
+    "Currently supported ODEs: 1st-order linear (y' + ay = 0, y' + ay = b) "
+    "and 2nd-order homogeneous constant-coefficient (ay'' + by' + cy = 0)."
+)
+
+
+# ---------------------------------------------------------------------------
+# Inequalities (វិសមីការ — Topic #6, MoEYS Grades 8–12)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+FORMAL_CONDITION = "លក្ខខណ្ឌ"
+
+
+def ineq_linear_isolate_explanation(flipped: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if flipped:
+        return (
+            "ប្ដូរអង្គ ហើយចែកអង្គទាំងពីរនឹងចំនួនអវិជ្ជមាន ដូច្នេះត្រូវប្ដូរទិសសញ្ញាវិសមីការ!",
+            "Isolate x and divide both sides by a negative number, which flips the inequality sign!",
+        )
+    return (
+        "ប្ដូរអង្គ ហើយចែកអង្គទាំងពីរនឹងចំនួនវិជ្ជមាន ដោយរក្សាទិសសញ្ញាវិសមីការដដែល។",
+        "Isolate x and divide both sides by a positive number, keeping the inequality direction unchanged.",
+    )
+
+
+def ineq_quadratic_sign_rule_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើក្បួនសញ្ញាត្រីធាដឺក្រេទី ២ (ក្រៅឫសសញ្ញាដូច a, ក្នុងឫសសញ្ញាផ្ទុយ a) ដើម្បីកំណត់ចន្លោះចម្លើយ។",
+        "Apply the quadratic sign rule (same sign as a outside the roots, opposite sign as a between the roots).",
+    )
+
+
+def ineq_rational_condition_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កំណត់លក្ខខណ្ឌភាគបែង Q(x) ≠ 0 រួចរកឫសភាគយក និងភាគបែង ដើម្បីសិក្សាសញ្ញាតាមចន្លោះ (មិនរាប់បញ្ចូលឫសភាគបែងឡើយ)។",
+        "State denominator condition Q(x) ≠ 0, find zeros of numerator and denominator, and test sign intervals (always excluding poles).",
+    )
+
+
+def ineq_interval_answer_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សរសេរសំណុំចម្លើយជាទម្រង់ចន្លោះស្ដង់ដារ។",
+        "Write the final solution set in standard interval notation.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_INEQUALITY_FORM_KM = (
+    "ទម្រង់វិសមីការនេះមិនទាន់គាំទ្រទេ។ បច្ចុប្បន្នគាំទ្រវិសមីការដឺក្រេទី ១, ដឺក្រេទី ២, និងវិសមីការប្រភាគពហុធា។"
+)
+UNSUPPORTED_INEQUALITY_FORM_EN = (
+    "This inequality form is not supported yet. Currently supported: linear, quadratic, and rational polynomial inequalities."
+)
+
+
+# ---------------------------------------------------------------------------
+# Arithmetic & Numeric Expressions (ប្រមាណវិធីគណិតវិទ្យាមូលដ្ឋាន)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+ARITHMETIC_DIV_BY_ZERO_KM = "មិនកំណត់ — មិនអាចចែកនឹង 0 បានទេ"
+ARITHMETIC_DIV_BY_ZERO_EN = "Undefined — cannot divide by 0"
+
+
+def arithmetic_state_expr_explanation() -> tuple[str, str]:
+    """Step 1: Write the given numeric expression."""
+    # TODO: Needs MoEYS verification
+    km = "សរសេរកន្សោមលេខដែលត្រូវគណនា ដោយអនុវត្តតាមលំដាប់ប្រមាណវិធី (វង់ក្រចក → ស្វ័យគុណ/ឫស → គុណ/ចែក → បូក/ដក)។"
+    en = "Write the numeric expression and follow standard order of operations (Parentheses → Powers/Roots → Multiply/Divide → Add/Subtract)."
+    return km, en
+
+
+def arithmetic_parentheses_explanation() -> tuple[str, str]:
+    """PEMDAS Step: Evaluate expressions inside parentheses first."""
+    # TODO: Needs MoEYS verification
+    km = "គណនាប្រមាណវិធីនៅក្នុងវង់ក្រចកជាមុនសិន។"
+    en = "Evaluate the expression inside the parentheses first."
+    return km, en
+
+
+def arithmetic_powers_roots_explanation() -> tuple[str, str]:
+    """PEMDAS Step: Evaluate powers and square roots."""
+    # TODO: Needs MoEYS verification
+    km = "គណនាស្វ័យគុណ និងសម្រួលឫសការ៉េជាមុនសិន។"
+    en = "Evaluate exponents and simplify square roots next."
+    return km, en
+
+
+def arithmetic_mul_div_explanation() -> tuple[str, str]:
+    """PEMDAS Step: Evaluate multiplication and division before addition/subtraction."""
+    # TODO: Needs MoEYS verification
+    km = "គណនាប្រមាណវិធីគុណ និងចែកពីឆ្វេងទៅស្ដាំ មុននឹងបូក ឬដក។"
+    en = "Perform multiplication and division from left to right before addition and subtraction."
+    return km, en
+
+
+def arithmetic_add_sub_explanation() -> tuple[str, str]:
+    """PEMDAS Step: Combine remaining additions and subtractions."""
+    # TODO: Needs MoEYS verification
+    km = "គណនាប្រមាណវិធីបូក និងដក ដើម្បីទទួលបានលទ្ធផលចុងក្រោយ។"
+    en = "Perform the remaining addition and subtraction to get the final result."
+    return km, en
+
+
+def arithmetic_fraction_common_den_explanation() -> tuple[str, str]:
+    """Fraction addition/subtraction via common denominator."""
+    # TODO: Needs MoEYS verification
+    km = "តម្រូវភាគបែងរួមនៃប្រភាគ រួចបូក ឬដកភាគយក និងសម្រួលលទ្ធផល។"
+    en = "Find a common denominator, combine the numerators, and simplify the fraction."
+    return km, en
+
+
+def arithmetic_direct_eval_explanation() -> tuple[str, str]:
+    """Direct evaluation for a single arithmetic operation."""
+    # TODO: Needs MoEYS verification
+    km = "គណនាប្រមាណវិធីដោយផ្ទាល់ ដើម្បីទទួលបានចម្លើយចុងក្រោយ។"
+    en = "Evaluate the operation directly to obtain the final answer."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Derivatives (ដេរីវេ — MoEYS Grade 11–12) Explanations
+# ---------------------------------------------------------------------------
+
+def derivative_state_func_explanation(var_name: str) -> tuple[str, str]:
+    """Step 1: State the function f(x) to differentiate."""
+    # TODO: Needs MoEYS verification
+    km = f"តាងអនុគមន៍ f({var_name}) ដើម្បីគណនាដេរីវេធៀបនឹងអថេរ {var_name}។"
+    en = f"Let f({var_name}) be the given function to differentiate with respect to {var_name}."
+    return km, en
+
+
+def derivative_constant_explanation() -> tuple[str, str]:
+    """Constant rule: (c)' = 0."""
+    # TODO: Needs MoEYS verification
+    km = "ដេរីវេនៃចំនួនថេរស្មើសូន្យ៖ (c)' = 0។"
+    en = "The derivative of a constant is zero: (c)' = 0."
+    return km, en
+
+
+def derivative_power_sum_explanation() -> tuple[str, str]:
+    """Sum/difference & power rules: (u ± v)' = u' ± v', (x^n)' = n·x^(n-1)."""
+    # TODO: Needs MoEYS verification
+    km = "អនុវត្តរូបមន្តផលបូក-ផលដក (u ± v)' = u' ± v' និងរូបមន្តស្វ័យគុណ (xⁿ)' = n·xⁿ⁻¹។"
+    en = "Apply the sum/difference rule (u ± v)' = u' ± v' and power rule (xⁿ)' = n·xⁿ⁻¹ term by term."
+    return km, en
+
+
+def derivative_uv_setup_explanation(rule_name_km: str, rule_name_en: str) -> tuple[str, str]:
+    """Identify u, v, u', v' before substituting into product/quotient rule."""
+    # TODO: Needs MoEYS verification
+    km = f"កំណត់ u, v និងគណនាដេរីវេ u', v' ជាមុនសិន ដើម្បីជំនួសចូលរូបមន្ត{rule_name_km}។"
+    en = f"Identify u, v and compute u', v' first before substituting into the {rule_name_en}."
+    return km, en
+
+
+def derivative_product_rule_explanation() -> tuple[str, str]:
+    """Product rule: (u·v)' = u'v + uv'."""
+    # TODO: Needs MoEYS verification
+    km = "អនុវត្តរូបមន្តដេរីវេនៃផលគុណ (u·v)' = u'v + uv'។"
+    en = "Apply the product rule (u·v)' = u'v + uv'."
+    return km, en
+
+
+def derivative_quotient_rule_explanation() -> tuple[str, str]:
+    """Quotient rule: (u/v)' = (u'v - uv') / v²."""
+    # TODO: Needs MoEYS verification
+    km = "អនុវត្តរូបមន្តដេរីវេនៃផលចែក (u/v)' = (u'v - uv') / v²។"
+    en = "Apply the quotient rule (u/v)' = (u'v − uv') / v²."
+    return km, en
+
+
+def derivative_chain_power_explanation() -> tuple[str, str]:
+    """Chain power rule: (u^n)' = n·u^(n-1)·u'."""
+    # TODO: Needs MoEYS verification
+    km = "អនុវត្តរូបមន្តដេរីវេអនុគមន៍បណ្តាក់ (uⁿ)' = n·uⁿ⁻¹·u'។"
+    en = "Apply the chain power rule (uⁿ)' = n·uⁿ⁻¹·u'."
+    return km, en
+
+
+def derivative_sqrt_rule_explanation() -> tuple[str, str]:
+    """Square root rule: (√u)' = u' / (2√u)."""
+    # TODO: Needs MoEYS verification
+    km = "អនុវត្តរូបមន្តដេរីវេនៃឫសការ៉េ (√u)' = u' / (2√u)។"
+    en = "Apply the square-root derivative rule (√u)' = u' / (2√u)."
+    return km, en
+
+
+def derivative_transcendental_explanation(formula_km: str, formula_en: str) -> tuple[str, str]:
+    """Transcendental derivative rule (sin, cos, tan, e^u, a^u, ln u)."""
+    # TODO: Needs MoEYS verification
+    return formula_km, formula_en
+
+
+def derivative_simplify_explanation() -> tuple[str, str]:
+    """Final algebraic simplification / factoring for sign-table readiness."""
+    # TODO: Needs MoEYS verification
+    km = "ពន្លាត សម្រួល និងដាក់ជាផលគុណកត្តា (បើអាច) ដើម្បីងាយស្រួលសិក្សាសញ្ញា f'(x)។"
+    en = "Simplify and factor the final derivative expression so it is ready for sign-table analysis."
+    return km, en
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_DERIVATIVE_FORM_KM = (
+    "ទម្រង់ដេរីវេនេះមិនទាន់ត្រូវបានគាំទ្រនៅឡើយទេ។ សូមពិនិត្យកន្សោម ឬវង់ក្រចកឡើងវិញ។"
+)
+UNSUPPORTED_DERIVATIVE_FORM_EN = (
+    "This derivative form is not supported yet. Please check your expression or parentheses."
+)
+
+
+# ---------------------------------------------------------------------------
+# Quadratic Equations (Discriminant Δ) Explanations
+# ---------------------------------------------------------------------------
+
+def quadratic_state_equation_explanation() -> tuple[str, str]:
+    """Step 1: State the given quadratic equation."""
+    # TODO: Needs MoEYS verification
+    km = "សរសេរសមីការដឺក្រេទី ២ ដែលគេឱ្យ ក្នុងទម្រង់ស្ដង់ដារ ax² + bx + c = 0។"
+    en = "Write the given quadratic equation in standard form ax² + bx + c = 0."
+    return km, en
+
+
+def quadratic_rearrange_explanation() -> tuple[str, str]:
+    """Step: Move all terms to the left-hand side so the right-hand side is 0."""
+    # TODO: Needs MoEYS verification
+    km = "ប្ដូរអង្គទាំងអស់ទៅខាងឆ្វេង ដើម្បីឱ្យសមីការមានរាងស្ដង់ដារ ax² + bx + c = 0។"
+    en = "Move all terms to the left-hand side to put the equation in standard form ax² + bx + c = 0."
+    return km, en
+
+
+def quadratic_coefficients_explanation(a_str: str, b_str: str, c_str: str) -> tuple[str, str]:
+    """Step: Identify coefficients a, b, c."""
+    # TODO: Needs MoEYS verification
+    km = f"កំណត់មេគុណនៃសមីការ ax² + bx + c = 0៖ a = {a_str}, b = {b_str}, និង c = {c_str}។"
+    en = f"Identify the coefficients of ax² + bx + c = 0: a = {a_str}, b = {b_str}, and c = {c_str}."
+    return km, en
+
+
+def quadratic_delta_explanation(delta_str: str) -> tuple[str, str]:
+    """Step: Compute discriminant Δ = b² - 4ac."""
+    # TODO: Needs MoEYS verification
+    km = f"ប្រើរូបមន្តឌីស្គ្រីមីណង់ Δ = b² - 4ac ដើម្បីកំណត់ចំនួនឫសពិតនៃសមីការ (Δ = {delta_str})។"
+    en = f"Use the discriminant formula Δ = b² − 4ac to determine the number of real roots (Δ = {delta_str})."
+    return km, en
+
+
+def quadratic_two_roots_explanation(var_name: str, r1_str: str, r2_str: str) -> tuple[str, str]:
+    """Step: Δ > 0 yields two distinct real roots."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ដោយ Δ > 0 សមីការមានឫសពិតពីរផ្សេងគ្នា គណនាតាមរូបមន្ត "
+        f"{var_name}₁ = (-b - √Δ) / (2a) = {r1_str} និង {var_name}₂ = (-b + √Δ) / (2a) = {r2_str}។"
+    )
+    en = (
+        f"Since Δ > 0, the equation has two distinct real roots: "
+        f"{var_name}₁ = (−b − √Δ) / (2a) = {r1_str} and {var_name}₂ = (−b + √Δ) / (2a) = {r2_str}."
+    )
+    return km, en
+
+
+def quadratic_double_root_explanation(var_name: str, root_str: str) -> tuple[str, str]:
+    """Step: Δ = 0 yields one repeated real root."""
+    # TODO: Needs MoEYS verification
+    km = (
+        f"ដោយ Δ = 0 សមីការមានឫសឌុបមួយគត់ {var_name}₁ = {var_name}₂ = -b / (2a) = {root_str}។"
+    )
+    en = (
+        f"Since Δ = 0, the equation has one repeated real root {var_name}₁ = {var_name}₂ = −b / (2a) = {root_str}."
+    )
+    return km, en
+
+
+def quadratic_no_real_roots_explanation() -> tuple[str, str]:
+    """Step: Δ < 0 yields no real roots (and Grade 12 complex roots in C)."""
+    # TODO: Needs MoEYS verification
+    km = "ដោយ Δ < 0 សមីការគ្មានឫសពិតក្នុង ℝ ទេ ប៉ុន្តែក្នុងសំណុំចំនួនកុំផ្លិច ℂ (ថ្នាក់ទី ១២) សមីការមានឫសឆ្លាស់គ្នាពីរ។"
+    en = "Since Δ < 0, there are no real roots in ℝ, while in ℂ (Grade 12) the equation has two complex conjugate roots."
+    return km, en
+
+
+def quadratic_incomplete_factor_explanation() -> tuple[str, str]:
+    """Incomplete ax² + bx = 0 factored as x(ax + b) = 0."""
+    # TODO: Needs MoEYS verification
+    km = "សមីការដឺក្រេទី ២ មិនពេញលេញ (c = 0)៖ ទាញ x ជាកត្តារួម រួចឱ្យកត្តានីមួយៗស្មើ 0។"
+    en = "Incomplete quadratic (c = 0): factor out x and set each factor equal to 0."
+    return km, en
+
+
+def quadratic_incomplete_isolate_explanation() -> tuple[str, str]:
+    """Incomplete ax² + c = 0 solved by isolating x² = -c/a."""
+    # TODO: Needs MoEYS verification
+    km = "សមីការដឺក្រេទី ២ មិនពេញលេញ (b = 0)៖ ទាញរក x² = -c/a ដោយផ្ទាល់។"
+    en = "Incomplete quadratic (b = 0): isolate x² = −c/a directly."
+    return km, en
+
+
+def quadratic_special_case_explanation(case_label: str) -> tuple[str, str]:
+    """Special cases a + b + c = 0 or a - b + c = 0."""
+    # TODO: Needs MoEYS verification
+    km = f"ករណីពិសេស ({case_label})៖ យើងអាចកំណត់ឫសទាំងពីរបានភ្លាមដោយមិនបាច់គណនា Δ។"
+    en = f"Special case ({case_label}): both roots follow immediately without computing Δ."
+    return km, en
+
+
+def quadratic_delta_prime_explanation(b_prime_str: str, delta_p_str: str) -> tuple[str, str]:
+    """Reduced discriminant Δ' = (b')² - ac for even b = 2b'."""
+    # TODO: Needs MoEYS verification
+    km = f"ដោយ b ជាចំនួនគូ (b' = {b_prime_str}) ប្រើដែលតាព្រីម Δ' = (b')² - ac = {delta_p_str} ដើម្បីគណនាងាយជាង។"
+    en = f"Since b is even (b' = {b_prime_str}), use the reduced discriminant Δ' = (b')² − ac = {delta_p_str}."
+    return km, en
+
+
+def biquadratic_sub_explanation() -> tuple[str, str]:
+    """Biquadratic ax⁴ + bx² + c = 0 substitution t = x² >= 0."""
+    # TODO: Needs MoEYS verification
+    km = "សមីការដឺក្រេទី ៤ (Biquadratic)៖ តាង t = x² (លក្ខខណ្ឌ t ≥ 0) ដើម្បីបម្លែងទៅជាសមីការដឺក្រេទី ២ តាម t។"
+    en = "Biquadratic equation: substitute t = x² (with t ≥ 0) to reduce to a quadratic in t."
+    return km, en
+
+
+def biquadratic_back_sub_explanation() -> tuple[str, str]:
+    """Convert valid t >= 0 roots back to x = ±√t, rejecting t < 0."""
+    # TODO: Needs MoEYS verification
+    km = "យកតែតម្លៃ t ≥ 0 (បដិសេធ t < 0) រួចដោះស្រាយ x² = t ⇒ x = ±√t ដើម្បីរកឫសពិតទាំងអស់។"
+    en = "Keep only t ≥ 0 (rejecting t < 0) and solve x² = t ⇒ x = ±√t for all real roots."
+    return km, en
+
+
+def derivative_second_order_step1_explanation(var_name: str) -> tuple[str, str]:
+    """Second derivative Step 1: compute f'(x) first."""
+    # TODO: Needs MoEYS verification
+    km = f"គណនាដេរីវេលំដាប់ទី ១ f'({var_name}) ជាមុនសិន។"
+    en = f"First compute the first derivative f'({var_name})."
+    return km, en
+
+
+def derivative_second_order_step2_explanation(var_name: str) -> tuple[str, str]:
+    """Second derivative Step 2: differentiate f'(x) to get f''(x)."""
+    # TODO: Needs MoEYS verification
+    km = f"គណនាដេរីវេនៃ f'({var_name}) ម្ដងទៀត ដើម្បីទទួលបានដេរីវេលំដាប់ទី ២ f''({var_name})។"
+    en = f"Differentiate f'({var_name}) once more to obtain the second derivative f''({var_name})."
+    return km, en
+
+
+def limit_two_sided_dne_explanation(var_name: str, point_str: str) -> tuple[str, str]:
+    """Two-sided c/0 limit where left and right limits disagree."""
+    # TODO: Needs MoEYS verification
+    km = f"ដោយលីមីតខាងស្ដាំ ({var_name} → {point_str}⁺) ខុសពីលីមីតខាងឆ្វេង ({var_name} → {point_str}⁻) ដូច្នេះអនុគមន៍គ្មានលីមីតត្រង់ {point_str} ឡើយ។"
+    en = f"Because the right-hand limit ({var_name} → {point_str}⁺) differs from the left-hand limit ({var_name} → {point_str}⁻), the two-sided limit does not exist."
+    return km, en
+
+
+# ---------------------------------------------------------------------------
+# Unsupported Messages
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_NON_LIMIT_KM = (
+    "បច្ចុប្បន្ន KhmerMath គាំទ្រតែលំហាត់លីមីត (ជំនួសផ្ទាល់ និង 0/0 ដាក់ជាផលគុណកត្តា) "
+    "និងសមីការដឺក្រេទី ២ (ដោយប្រើ Δ) ប៉ុណ្ណោះ។"
+)
+UNSUPPORTED_NON_LIMIT_EN = (
+    "KhmerMath currently supports limits (direct substitution and 0/0 factoring) "
+    "and quadratic equations (using discriminant Δ) only."
+)
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_EQUATION_FORM_KM = (
+    "ទម្រង់សមីការនេះមិនទាន់ត្រូវបានគាំទ្រនៅឡើយទេ។ បច្ចុប្បន្នគាំទ្រតែសមីការដឺក្រេទី ២ "
+    "មួយអថេរ (ax² + bx + c = 0) ដោយប្រើ Δ ប៉ុណ្ណោះ។"
+)
+UNSUPPORTED_EQUATION_FORM_EN = (
+    "This equation type is not supported yet. Currently only single-variable "
+    "quadratic equations (ax² + bx + c = 0) solved with discriminant Δ are supported."
+)
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_LIMIT_FORM_KM = (
+    "ទម្រង់លីមីតនេះមិនទាន់ត្រូវបានគាំទ្រនៅឡើយទេ។ បច្ចុប្បន្នគាំទ្រលីមីតថ្នាក់ទី ១១–១២ ទាំង ៨ ប្រភេទ "
+    "(ជំនួសផ្ទាល់, 0/0 កត្តា, 0/0 កន្សោមឆ្លាស់ឫស, ∞/∞ ពហុធា, ∞±∞ ឫស, លីមីតម្ខាង c/0, ត្រីកោណមាត្រ, និងអ៊ិចស្ប៉ូណង់ស្យែល/លោការីត)។"
+)
+UNSUPPORTED_LIMIT_FORM_EN = (
+    "This limit form is not supported yet. Currently supported: all 8 MoEYS Grade 11–12 limit categories "
+    "(direct substitution, 0/0 factoring, 0/0 radical conjugates, ∞/∞ rationals, ∞ radical forms, one-sided c/0, trig, and exp/log)."
+)
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_PARSE_ERROR_KM = (
+    "មិនអាចអានទម្រង់កន្សោមគណិតវិទ្យានេះបានទេ។ សូមពិនិត្យវង់ក្រចក ឬនិមិត្តសញ្ញាឡើងវិញ។"
+)
+UNSUPPORTED_PARSE_ERROR_EN = (
+    "Could not parse this math expression. Please check your parentheses or notation."
+)
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_VERIFICATION_FAILED_KM = (
+    "មិនអាចផ្ទៀងផ្ទាត់ជំហានដំណោះស្រាយដោយស្វ័យប្រវត្តិបានទេ ដូច្នេះកម្មវិធីមិនបង្ហាញចម្លើយដែលមិនប្រាកដឡើយ។"
+)
+UNSUPPORTED_VERIFICATION_FAILED_EN = (
+    "Automatic mathematical verification could not confirm every step, so no unverified answer is shown."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 2 — Linear, Fractional & Systems of Equations (Topic #5 Expansion)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+FORMAL_CONDITION = "លក្ខខណ្ឌ"
+# TODO: Needs MoEYS verification
+FORMAL_SYSTEM_GIVEN = "គេមានប្រព័ន្ធសមីការ"
+# TODO: Needs MoEYS verification
+FORMAL_BY_ELIMINATION = "តាមវិធីបូកបំបាត់"
+# TODO: Needs MoEYS verification
+FORMAL_BY_SUBSTITUTION = "តាមវិធីជំនួស"
+# TODO: Needs MoEYS verification
+FORMAL_SUBSTITUTE_BACK = "ជំនួសចូល"
+# TODO: Needs MoEYS verification
+FORMAL_EXPAND = "ពន្លាត និងបង្រួម"
+# TODO: Needs MoEYS verification
+FORMAL_FACTOR = "ដាក់ជាផលគុណកត្តា"
+# TODO: Needs MoEYS verification
+FORMAL_SIMPLIFY_FRAC = "សម្រួលប្រភាគ"
+# TODO: Needs MoEYS verification
+FORMAL_PRIME_FACTOR = "បំបែកជាផលគុណកត្តាបឋម"
+# TODO: Needs MoEYS verification
+FORMAL_GCD_LABEL = "តួចែករួមធំបំផុត (ត.រ.ធ / PGCD)"
+# TODO: Needs MoEYS verification
+FORMAL_LCM_LABEL = "ពហុគុណរួមតូចបំផុត (ព.រ.ត / PPCM)"
+
+
+def linear_eq_state_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សរសេរសមីការដឺក្រេទី ១ ដែលគេឱ្យ ដើម្បីដោះស្រាយរកតម្លៃអញ្ញាត។",
+        "Write down the given linear equation to solve for the unknown variable.",
+    )
+
+
+def linear_eq_clear_denominators_explanation(lcm_val: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"គុណអង្គទាំងពីរនឹងភាគបែងរួម {lcm_val} ដើម្បីបំបាត់ប្រភាគ។",
+        f"Multiply both sides by the common denominator {lcm_val} to clear the fractions.",
+    )
+
+
+def linear_eq_expand_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពន្លាតវង់ក្រចក និងបង្រួមតួដូចគ្នានៅអង្គនីមួយៗ។",
+        "Expand the parentheses and combine like terms on each side.",
+    )
+
+
+def linear_eq_group_explanation(var_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្ដូរតួមានអញ្ញាត {var_name} មកអង្គទី ១ និងចំនួនថេរទៅអង្គទី ២ (ដោយប្ដូរសញ្ញាពេលឆ្លងសញ្ញាស្មើ)។",
+        f"Group terms containing {var_name} on the left-hand side and constants on the right-hand side.",
+    )
+
+
+def linear_eq_divide_explanation(var_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ចែកអង្គទាំងពីរនឹងមេគុណរបស់ {var_name} ដើម្បីរកឫសនៃសមីការ។",
+        f"Divide both sides by the coefficient of {var_name} to isolate the solution.",
+    )
+
+
+def linear_eq_infinite_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយទទួលបានសមភាពពិតជានិច្ច 0x = 0 សមីការមានឫសរាប់មិនអស់ក្នុង ℝ។",
+        "Since 0x = 0 is always true, the equation has infinitely many solutions in ℝ.",
+    )
+
+
+def linear_eq_no_solution_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយ 0x = c (c ≠ 0) មិនពិតឡើយ សមីការគ្មានឫសទេ (S = ∅)។",
+        "Since 0x = c (c ≠ 0) is impossible, the equation has no solution (S = ∅).",
+    )
+
+
+def rational_eq_condition_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កំណត់លក្ខខណ្ឌភាគបែងខុសពីសូន្យជាមុនសិន ដើម្បីផ្ទៀងផ្ទាត់ឫសនៅចុងបញ្ចប់។",
+        "State the domain restriction that every denominator must be non-zero before clearing fractions.",
+    )
+
+
+def rational_eq_clear_den_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តម្រូវភាគបែងរួម (ឬគុណខ្វែង) ដើម្បីបម្លែងទៅជាសមីការពហុធាគ្មានភាគបែង។",
+        "Multiply by the common denominator (or cross-multiply) to clear denominators.",
+    )
+
+
+def rational_eq_check_condition_explanation(has_rejected: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if has_rejected:
+        return (
+            "ផ្ទៀងផ្ទាត់ឫសជាមួយលក្ខខណ្ឌភាគបែង៖ បដិសេធឫសដែលធ្វើឱ្យភាគបែងស្មើ 0 ហើយរក្សាទុកតែឫសដែលស្របលក្ខខណ្ឌ។",
+            "Check each candidate root against the domain condition and reject any extraneous root that zeros a denominator.",
+        )
+    return (
+        "ផ្ទៀងផ្ទាត់ឫសជាមួយលក្ខខណ្ឌភាគបែង៖ ឫសដែលរកឃើញស្របតាមលក្ខខណ្ឌទាំងអស់។",
+        "Verify that the obtained root(s) satisfy the domain restriction.",
+    )
+
+
+def system_state_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សរសេរប្រព័ន្ធសមីការដឺក្រេទី ១ មានពីរអញ្ញាត ដោយដាក់លេខសម្គាល់ (1) និង (2)។",
+        "Write the 2×2 system of linear equations in standard form labeled (1) and (2).",
+    )
+
+
+def system_elimination_explanation(elim_var: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើវិធីបូកបំបាត់ (Elimination) ដើម្បីបំបាត់អញ្ញាត {elim_var} និងរកតម្លៃអញ្ញាតមួយទៀត។",
+        f"Use elimination to cancel {elim_var} and solve for the remaining variable.",
+    )
+
+
+def system_substitution_explanation(sub_var: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើវិធីជំនួស (Substitution) ដោយជំនួសកន្សោម {sub_var} ចូលទៅក្នុងសមីការមួយទៀត។",
+        f"Use substitution by plugging the expression for {sub_var} into the other equation.",
+    )
+
+
+def system_back_sub_explanation(found_var: str, target_var: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ជំនួសតម្លៃ {found_var} ដែលរកឃើញចូលសមីការដើម ដើម្បីគណនា {target_var}។",
+        f"Substitute the value of {found_var} back into an original equation to find {target_var}.",
+    )
+
+
+def system_special_case_explanation(infinite: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if infinite:
+        return (
+            "សមីការទាំងពីរសមមូលគ្នា (បន្ទាត់ត្រួតស៊ីគ្នា) ដូច្នេះប្រព័ន្ធសមីការមានចម្លើយរាប់មិនអស់។",
+            "Both equations represent the same line (coincident), so the system has infinitely many solutions.",
+        )
+    return (
+        "ទទួលបានសមភាពមិនពិត (បន្ទាត់ស្របគ្នាដាច់ពីគ្នា) ដូច្នេះប្រព័ន្ធសមីការគ្មានចម្លើយទេ។",
+        "This yields a contradiction (parallel lines), so the system has no solution.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Batch 2 — Polynomials (Topic #4: Expand, Factor, Simplify Rational)
+# ---------------------------------------------------------------------------
+
+def poly_identity_explanation(identity_latex: str, name_km: str, name_en: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"អនុវត្តរូបមន្តអត្តសញ្ញាណគួរចងចាំ ({name_km})៖ {identity_latex}។",
+        f"Apply the remarkable identity ({name_en}): {identity_latex}.",
+    )
+
+
+def poly_expand_distribute_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពន្លាតផលគុណដោយគុណចែកចាយតួនីមួយៗ រួចបង្រួមតួដូចគ្នា។",
+        "Expand products by distributing each term, then combine like terms.",
+    )
+
+
+def poly_combine_like_terms_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បូកដកតួដូចគ្នា (តួមានស្វ័យគុណដូចគ្នា) ដើម្បីទទួលបានពហុធាសម្រួល។",
+        "Combine like terms to obtain the simplified polynomial.",
+    )
+
+
+def poly_gcf_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ទាញកត្តារួម (GCF) ចេញក្រៅវង់ក្រចកជាមុនសិន។",
+        "Factor out the greatest common factor (GCF) first.",
+    )
+
+
+def poly_factor_quadratic_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដាក់ត្រីធាដឺក្រេទី ២ ជាផលគុណកត្តា a(x - x₁)(x - x₂)។",
+        "Factor the quadratic trinomial as a(x − x₁)(x − x₂).",
+    )
+
+
+def poly_irreducible_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពហុធានេះមិនមានឫសសនិទាន ដូច្នេះមិនអាចដាក់ជាផលគុណកត្តាក្នុង ℚ បានទៀតទេ។",
+        "This polynomial is irreducible over ℚ and cannot be factored further using rational coefficients.",
+    )
+
+
+def poly_rational_simplify_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដាក់ភាគយក និងភាគបែងជាផលគុណកត្តា រួចសម្រួលកត្តារួម (ដោយកំណត់លក្ខខណ្ឌភាគបែង ≠ 0)។",
+        "Factor numerator and denominator, state Q(x) ≠ 0, and cancel common factors.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_POLY_FORM_KM = (
+    "ទម្រង់ពហុធានេះមិនទាន់គាំទ្រទេ។ សូមបញ្ចូលពហុធា ឬប្រភាគពហុធាមួយអថេរ (ឧ. (x+3)^2 ឬ x^2-5x+6)។"
+)
+UNSUPPORTED_POLY_FORM_EN = (
+    "This algebraic form is not supported yet. Enter a single-variable polynomial or rational polynomial (e.g., (x+3)^2 or x^2-5x+6)."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 2 — Number Theory (Topic #23: Prime Factorization, GCD, LCM)
+# ---------------------------------------------------------------------------
+
+def nt_prime_already_explanation(n: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ចំនួន {n} ចែកដាច់តែនឹង 1 និងខ្លួនឯងប៉ុណ្ណោះ ដូច្នេះ {n} ជាចំនួនបឋមស្រាប់។",
+        f"{n} is divisible only by 1 and itself, so {n} is already a prime number.",
+    )
+
+
+def nt_prime_division_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចែកបន្តបន្ទាប់នឹងកត្តាបឋមតូចបំផុត (2, 3, 5, 7, ...) រហូតដល់ផលចែកស្មើ 1 រួចសរសេរជាស្វ័យគុណ។",
+        "Repeatedly divide by the smallest prime factors (2, 3, 5, 7, ...) and write the result in canonical prime-power form.",
+    )
+
+
+def nt_gcd_rule_explanation(is_coprime: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_coprime:
+        return (
+            "គ្មានកត្តាបឋមរួមទេ ដូច្នេះ ត.រ.ធ (PGCD) ស្មើ 1 — ចំនួនទាំងនេះជាចំនួនបឋមនឹងគ្នា (Coprime)។",
+            "There are no common prime factors, so GCD = 1 — these numbers are coprime.",
+        )
+    return (
+        "ជ្រើសរើសកត្តាបឋមរួមទាំងអស់ដោយយកនិទស្សន្តតូចជាងគេ រួចគុណបញ្ចូលគ្នា ដើម្បីរក ត.រ.ធ (PGCD)។",
+        "Select every common prime factor with its lowest exponent and multiply them to obtain the GCD.",
+    )
+
+
+def nt_lcm_rule_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជ្រើសរើសកត្តាបឋមទាំងអស់ (រួម និងមិនរួម) ដោយយកនិទស្សន្តធំជាងគេ រួចគុណបញ្ចូលគ្នា ដើម្បីរក ព.រ.ត (PPCM)។",
+        "Select all prime factors (common and non-common) with their highest exponents and multiply them to obtain the LCM.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_NT_FORM_KM = (
+    "សូមបញ្ចូលចំនួនគត់វិជ្ជមានត្រឹមត្រូវសម្រាប់ gcd(a, b), lcm(a, b) ឬ factor(n) (n ≥ 2)។"
+)
+UNSUPPORTED_NT_FORM_EN = (
+    "Please enter valid positive integers for gcd(a, b), lcm(a, b), or factor(n) (with n ≥ 2)."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 3 — Exponentials (Topic #13 — Grade 12 MoEYS)
+# ---------------------------------------------------------------------------
+
+# TODO: Needs MoEYS verification
+FORMAL_EXP_EQ = "សមីការអ៊ិចស្ប៉ូណង់ស្យែល"
+# TODO: Needs MoEYS verification
+FORMAL_EXP_INEQ = "វិសមីការអ៊ិចស្ប៉ូណង់ស្យែល"
+# TODO: Needs MoEYS verification
+FORMAL_LOG_EQ = "សមីការលោការីត"
+# TODO: Needs MoEYS verification
+FORMAL_LOG_INEQ = "វិសមីការលោការីត"
+# TODO: Needs MoEYS verification
+FORMAL_LOG_SIMPLIFY = "គណនាកន្សោមលោការីត"
+# TODO: Needs MoEYS verification
+FORMAL_COMPLEX_CALC = "គណនាចំនួនកុំផ្លិច"
+# TODO: Needs MoEYS verification
+FORMAL_COMPLEX_MODULUS = "ម៉ូឌុលនៃចំនួនកុំផ្លិច"
+# TODO: Needs MoEYS verification
+FORMAL_COMPLEX_ARG = "អាគុយម៉ង់នៃចំនួនកុំផ្លិច"
+# TODO: Needs MoEYS verification
+FORMAL_COMPLEX_TRIG = "ទម្រង់ត្រីកោណមាត្រ"
+# TODO: Needs MoEYS verification
+FORMAL_COMPLEX_EQ = "ដោះស្រាយសមីការក្នុង ℂ"
+
+
+def exp_same_base_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បម្លែងអង្គទាំងពីរឱ្យមានគោលដូចគ្នា រួចប្រើលក្ខណៈ a^u = a^v ⇔ u = v (a > 0, a ≠ 1)។",
+        "Rewrite both sides with the same base and apply a^u = a^v ⇔ u = v (a > 0, a ≠ 1).",
+    )
+
+
+def exp_direct_log_explanation(is_e: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_e:
+        return (
+            "បំពាក់លោការីតនេពែ ln លើអង្គទាំងពីរ៖ e^u = b (b > 0) ⇔ u = ln(b)។",
+            "Take the natural logarithm of both sides: e^u = b (b > 0) ⇔ u = ln(b).",
+        )
+    return (
+        "បំពាក់លោការីតគោល a លើអង្គទាំងពីរ៖ a^u = b (b > 0) ⇔ u = log_a(b)។",
+        "Apply base-a logarithm to both sides: a^u = b (b > 0) ⇔ u = log_a(b).",
+    )
+
+
+def exp_always_positive_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយអនុគមន៍អ៊ិចស្ប៉ូណង់ស្យែល a^u > 0 ជានិច្ចគ្រប់ x ∈ ℝ ដូច្នេះសមីការគ្មានឫសទេ។",
+        "Since a^u > 0 for all real x, the equation has no real solution.",
+    )
+
+
+def exp_quadratic_sub_explanation(base_tex: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"តាង t = {base_tex} (លក្ខខណ្ឌ t > 0) ដើម្បីបម្លែងទៅជាសមីការដឺក្រេទី ២ តាម t ហើយបដិសេធឫស t ≤ 0។",
+        f"Substitute t = {base_tex} (with t > 0) to form a quadratic in t, rejecting any root t ≤ 0.",
+    )
+
+
+def exp_ineq_monotonicity_explanation(base_gt_one: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if base_gt_one:
+        return (
+            "ព្រោះគោល a > 1 អនុគមន៍អ៊ិចស្ប៉ូណង់ស្យែលកើន ដូច្នេះរក្សាទិសដៅវិសមីការដដែល។",
+            "Because the base satisfies a > 1 (increasing function), preserve the inequality direction.",
+        )
+    return (
+        "ព្រោះគោល 0 < a < 1 អនុគមន៍អ៊ិចស្ប៉ូណង់ស្យែលចុះ ដូច្នេះត្រូវប្ដូរទិសដៅវិសមីការ!",
+        "Because 0 < a < 1 (decreasing function), flip the inequality direction!",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_EXP_FORM_KM = (
+    "ទម្រង់សមីការ ឬវិសមីការអ៊ិចស្ប៉ូណង់ស្យែលនេះមិនទាន់គាំទ្រទេ។"
+)
+UNSUPPORTED_EXP_FORM_EN = (
+    "This exponential equation or inequality form is not supported yet."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 3 — Logarithms (Topic #14 — Grade 12 MoEYS)
+# ---------------------------------------------------------------------------
+
+def log_numeric_rules_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តលក្ខណៈលោការីត៖ log_a(ab) = log_a(a) + log_a(b), log_a(a/b) = log_a(a) - log_a(b), និង log_a(a^k) = k។",
+        "Apply logarithm laws (product, quotient, and power rules) to simplify the exact value.",
+    )
+
+
+def log_domain_condition_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កំណត់លក្ខខណ្ឌកំណត់នៃលោការីត (កន្សោមក្នុងលោការីតត្រូវតែធំជាងសូន្យដាច់ខាត u(x) > 0) ជាមុនសិន។",
+        "State the logarithm domain condition first: every argument inside a logarithm must be strictly positive (u(x) > 0).",
+    )
+
+
+def log_def_convert_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើនិយមន័យលោការីត៖ log_a(u) = b ⇔ u = a^b (ឬ ln(u) = b ⇔ u = e^b) ដើម្បីដោះស្រាយរក x។",
+        "Convert using the definition of logarithm: log_a(u) = b ⇔ u = a^b (or ln(u) = b ⇔ u = e^b).",
+    )
+
+
+def log_product_combine_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ផ្ដុំលោការីតគោលដូចគ្នាដោយប្រើ log_a(u) + log_a(v) = log_a(uv) រួចដោះស្រាយ និងផ្ទៀងផ្ទាត់នឹងលក្ខខណ្ឌ។",
+        "Combine same-base logs using log_a(u) + log_a(v) = log_a(uv), then solve and check the domain condition.",
+    )
+
+
+def log_quadratic_sub_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាង t = ln(x) (ឬ t = log_a(x)) ដើម្បីដោះស្រាយសមីការដឺក្រេទី ២ តាម t រួចទាញរក x វិញ។",
+        "Substitute t = ln(x) (or t = log_a(x)), solve the quadratic in t, then solve back for x.",
+    )
+
+
+def log_ineq_monotonicity_explanation(base_gt_one: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if base_gt_one:
+        return (
+            "ព្រោះគោល a > 1 រក្សាទិសដៅវិសមីការ រួចប្រសព្វចម្លើយជាមួយលក្ខខណ្ឌកំណត់ (u(x) > 0)។",
+            "Since a > 1, preserve the inequality direction, then intersect with the domain condition u(x) > 0.",
+        )
+    return (
+        "ព្រោះ 0 < a < 1 ត្រូវប្ដូរទិសដៅវិសមីការ រួចប្រសព្វចម្លើយជាមួយលក្ខខណ្ឌកំណត់ (u(x) > 0)។",
+        "Since 0 < a < 1, flip the inequality direction, then intersect with the domain condition u(x) > 0.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_LOG_FORM_KM = (
+    "ទម្រង់លោការីតនេះមិនទាន់គាំទ្រទេ។"
+)
+UNSUPPORTED_LOG_FORM_EN = (
+    "This logarithm expression, equation, or inequality form is not supported yet."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 3 — Complex Numbers (Topic #16 — Grade 12 BacII MoEYS)
+# ---------------------------------------------------------------------------
+
+def complex_algebraic_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពន្លាត និងប្រើ i² = -1 ដើម្បីបម្លែងជាទម្រង់ពិជគណិត a + bi (ផ្នែកពិត និងផ្នែកនិម្មិត)។",
+        "Expand and apply i² = −1 to write the complex number in algebraic form a + bi.",
+    )
+
+
+def complex_conjugate_div_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គុណភាគយក និងភាគបែងនឹងចំនួនកុំផ្លិចឆ្លាស់នៃភាគបែង (c - di) ដើម្បីឱ្យភាគបែងក្លាយជាចំនួនពិត c² + d²។",
+        "Multiply numerator and denominator by the complex conjugate (c − di) so the denominator becomes real (c² + d²).",
+    )
+
+
+def complex_power_i_explanation(n: int, rem: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើខួប 4 នៃស្វ័យគុណ i (i⁴ = 1)៖ ដោយ {n} = 4k + {rem} ដូច្នេះ i^{n} = i^{rem}។",
+        f"Use the period-4 cycle of powers of i (i⁴ = 1): since {n} ≡ {rem} (mod 4), i^{n} = i^{rem}.",
+    )
+
+
+def complex_demoivre_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បម្លែងជាទម្រង់ត្រីកោណមាត្រ រួចអនុវត្តរូបមន្តដឺម័រ (De Moivre)៖ [r(cos θ + i sin θ)]ⁿ = rⁿ(cos nθ + i sin nθ)។",
+        "Convert to trigonometric form and apply De Moivre's theorem: [r(cos θ + i sin θ)]ⁿ = rⁿ(cos nθ + i sin nθ).",
+    )
+
+
+def complex_modulus_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តម៉ូឌុលនៃចំនួនកុំផ្លិច z = a + bi៖ |z| = √(a² + b²)។",
+        "Apply the complex modulus formula for z = a + bi: |z| = √(a² + b²).",
+    )
+
+
+def complex_argument_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាម៉ូឌុល r = |z| រួចកំណត់អាគុយម៉ង់ θ តាមប្រព័ន្ធ cos θ = a/r និង sin θ = b/r។",
+        "Compute modulus r = |z|, then determine argument θ from cos θ = a/r and sin θ = b/r.",
+    )
+
+
+def complex_quad_delta_neg_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយ Δ < 0 ក្នុង ℂ យើងសរសេរ Δ = (i√|Δ|)² ដើម្បីគណនាឫសកុំផ្លិចឆ្លាស់គ្នា z₁,₂ = (-b ± i√|Δ|) / (2a)។",
+        "Since Δ < 0 in ℂ, write Δ = (i√|Δ|)² to find the complex conjugate roots z₁,₂ = (−b ± i√|Δ|) / (2a).",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_COMPLEX_FORM_KM = (
+    "ទម្រង់លំហាត់ចំនួនកុំផ្លិចនេះមិនទាន់គាំទ្រទេ។"
+)
+UNSUPPORTED_COMPLEX_FORM_EN = (
+    "This complex number expression or equation form is not supported yet."
+)
