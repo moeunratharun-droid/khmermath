@@ -7,7 +7,8 @@ matching `BaseSolver` plugin. Any unrecognized or unsupported topic returns
 
 Priority order (zero routing collisions):
   Limits -> Integrals -> DiffEq -> Derivatives -> Complex Numbers
-  -> Exponentials -> Logarithms -> Algebraic Inequalities
+  -> Combinatorics -> Sequences & Sums -> Exponentials -> Logarithms
+  -> Trigonometric Equations -> Algebraic Inequalities
   -> Systems of Equations -> Single Equations -> Number Theory
   -> Polynomials -> Arithmetic
 """
@@ -15,6 +16,7 @@ Priority order (zero routing collisions):
 from app.core.models import SolveResponse
 from app.solvers.arithmetic.evaluator import ArithmeticSolver
 from app.solvers.base import BaseSolver
+from app.solvers.combinatorics.classifier import CombinatoricsClassifier
 from app.solvers.complex_nums.classifier import ComplexNumbersClassifier
 from app.solvers.derivatives.classifier import DerivativesClassifier
 from app.solvers.diff_eq.classifier import DiffEqClassifier
@@ -27,6 +29,8 @@ from app.solvers.limits.classifier import LimitsClassifier
 from app.solvers.logarithms.classifier import LogarithmsClassifier
 from app.solvers.number_theory.classifier import NumberTheoryClassifier
 from app.solvers.polynomials.classifier import PolynomialsClassifier
+from app.solvers.sequences.classifier import SequencesClassifier
+from app.solvers.trig_eq.classifier import TrigEqClassifier
 from app.templates import khmer_phrases as kp
 
 
@@ -43,8 +47,11 @@ class MathRouter:
                 DiffEqClassifier(),          # Must precede Derivatives/Equations for y'/y'' ODEs
                 DerivativesClassifier(),
                 ComplexNumbersClassifier(),  # Standalone `i` or complex `z`-equations
+                CombinatoricsClassifier(),   # Factorials, A_n^k, C_n^k, comb equations in n
+                SequencesClassifier(),       # Finite sigma sums & arith/geom sequences
                 ExponentialsClassifier(),    # Exp eq/ineq before algebraic eq/ineq
                 LogarithmsClassifier(),      # Log eval/eq/ineq before algebraic eq/ineq
+                TrigEqClassifier(),          # Trig equations before algebraic equations
                 InequalitiesClassifier(),
                 SystemsClassifier(),         # Must precede EquationsClassifier for 2x2 systems
                 EquationsClassifier(),

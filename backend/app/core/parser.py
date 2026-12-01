@@ -168,6 +168,48 @@ class ParsedComplex:
     raw_latex: str
 
 
+@dataclass(frozen=True)
+class ParsedCombinatorics:
+    """Structured representation of a factorial, arrangement, combination, or comb equation."""
+
+    kind: str  # "factorial", "ratio", "arrangement", "combination", "expr", "equation"
+    expr: Optional[sp.Expr]
+    lhs: Optional[sp.Expr]
+    rhs: Optional[sp.Expr]
+    var: Optional[sp.Symbol]
+    min_domain: int
+    n_val: Optional[int]
+    k_val: Optional[int]
+    ratio_pair: Optional[tuple[int, int]]
+    raw_latex: str
+
+
+@dataclass(frozen=True)
+class ParsedTrigEq:
+    """Structured representation of a trigonometric equation `lhs = rhs` in a single variable."""
+
+    var: sp.Symbol
+    lhs: sp.Expr
+    rhs: sp.Expr
+    raw_latex: str
+
+
+@dataclass(frozen=True)
+class ParsedSequence:
+    """Structured representation of a finite sigma sum or arithmetic/geometric sequence."""
+
+    kind: str  # "sigma", "arith", "geom"
+    var: Optional[sp.Symbol]
+    expr: Optional[sp.Expr]
+    lower: Optional[int]
+    upper: Optional[int]
+    u1: Optional[sp.Expr]
+    step_param: Optional[sp.Expr]
+    n: Optional[int]
+    target: str  # "sigma", "un", "sn", "both"
+    raw_latex: str
+
+
 _LIMIT_PREFIX_RE = re.compile(r"^\s*\\lim\s*_\s*\{")
 _LEIBNIZ_DIFF_RE = re.compile(
     r"^\s*\\frac\s*\{\s*d\s*\}\s*\{\s*d\s*([a-zA-Z])\s*\}\s*(.+)$"
@@ -1613,5 +1655,755 @@ def parse_logarithm_latex(raw_latex: str) -> Optional[ParsedLogarithm]:
         lhs=expr,
         rhs=None,
         op=None,
+        raw_latex=raw_latex.strip(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Combinatorics Parser (`n!`, `A_n^k`, `P(n,k)`, `C_n^k`, `\binom{n}{k}`)
+# ---------------------------------------------------------------------------
+
+_COMB_AC_SUBSUP_RE = re.compile(
+    r"(?<![a-zA-Z\\])([APC])\s*(?:(_)|(\^))"
+)
+_COMB_FUNC_CALL_RE = re.compile(r"(?<![a-zA-Z\\])([PC])\s*\(")
+_COMB_BINOM_RE = re.compile(r"\\(?:d|t)?binom(?![a-zA-Z])")
+_FACTORIAL_BANG_RE = re.compile(r"(?<![!])!(?!=)")
+
+
+def is_combinatorics_latex(latex: str) -> bool:
+    """
+    Detect factorial, arrangement (A_n^k / P(n,k)), combination (C_n^k / \\binom{n}{k}),
+    and combinatorial equations in `n`. Never triggers on `!=` or calculus operators.
+    """
+    cleaned = _preprocess_latex(latex)
+    if not cleaned:
+        return False
+    if re.search(r"\\(lim|int|sum|prod|le|ge|leq|geq|begin)(?![a-zA-Z])", cleaned):
+        return False
+    if any(tok in cleaned for tok in ("<", ">", "'", r"\prime", ";")):
+        return False
+    if re.search(r"\\frac\s*\{\s*d(?:\^\{?2\}?)?\s*\}\s*\{\s*d[a-zA-Z]", cleaned):
+        return False
+    if cleaned.count("=") > 1:
+        return False
+
+    if _FACTORIAL_BANG_RE.search(cleaned):
+        return True
+    if _COMB_BINOM_RE.search(cleaned):
+        return True
+    # Check A_n^k, C_n^k, P_n^k (both sub-then-sup and sup-then-sub)
+    if re.search(
+        r"(?<![a-zA-Z\\])[APC]\s*(?:_\s*(?:\{[^}]+\}|[0-9a-zA-Z])\s*\^\s*(?:\{[^}]+\}|[0-9a-zA-Z])"
+        r"|\^\s*(?:\{[^}]+\}|[0-9a-zA-Z])\s*_\s*(?:\{[^}]+\}|[0-9a-zA-Z]))",
+        cleaned,
+    ):
+        return True
+    # Check P(n, k) or C(n, k)
+    if re.search(r"(?<![a-zA-Z\\])[PC]\s*\([^,()]+,[^,()]+\)", cleaned):
+        return True
+    return False
+
+
+def _read_script_arg(text: str, pos: int) -> tuple[str, int]:
+    """Read either a braced `{...}` group or a single alphanumeric token after `_` or `^`."""
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    if pos >= len(text):
+        raise ValueError("Missing script argument")
+    if text[pos] == "{":
+        return _extract_braced_group(text, pos)
+    m = re.match(r"([0-9]+|[a-zA-Z])", text[pos:])
+    if not m:
+        raise ValueError("Invalid script argument")
+    return m.group(1), pos + len(m.group(1))
+
+
+def _replace_comb_notations(expr_str: str) -> str:
+    """Convert `\\binom{n}{k}`, `A_n^k`, `C_n^k`, `P_n^k`, `P(n,k)`, `C(n,k)` into SymPy calls."""
+    result = expr_str
+
+    # 1. \binom{n}{k} / \dbinom{n}{k} / \tbinom{n}{k}
+    while True:
+        m = _COMB_BINOM_RE.search(result)
+        if not m:
+            break
+        pos = m.end()
+        while pos < len(result) and result[pos].isspace():
+            pos += 1
+        if pos >= len(result) or result[pos] != "{":
+            raise ValueError("Malformed \\binom first arg")
+        n_arg, pos = _extract_braced_group(result, pos)
+        while pos < len(result) and result[pos].isspace():
+            pos += 1
+        if pos >= len(result) or result[pos] != "{":
+            raise ValueError("Malformed \\binom second arg")
+        k_arg, pos = _extract_braced_group(result, pos)
+        sep = "*" if m.start() > 0 and (result[m.start() - 1].isalnum() or result[m.start() - 1] in ")}") else ""
+        result = f"{result[:m.start()]}{sep}binomial(({n_arg}),({k_arg})){result[pos:]}"
+
+    # 2. A_n^k, C_n^k, P_n^k (and superscript-first A^k_n, C^k_n, P^k_n)
+    search_from = 0
+    while True:
+        m = _COMB_AC_SUBSUP_RE.search(result, search_from)
+        if not m:
+            break
+        letter = m.group(1)
+        first_kind = "_" if m.group(2) else "^"
+        pos = m.end()
+        try:
+            arg1, pos = _read_script_arg(result, pos)
+            while pos < len(result) and result[pos].isspace():
+                pos += 1
+            second_expected = "^" if first_kind == "_" else "_"
+            if pos >= len(result) or result[pos] != second_expected:
+                search_from = m.end()
+                continue
+            arg2, pos = _read_script_arg(result, pos + 1)
+        except ValueError:
+            search_from = m.end()
+            continue
+
+        n_arg, k_arg = (arg1, arg2) if first_kind == "_" else (arg2, arg1)
+        fn_name = "binomial" if letter == "C" else "ff"
+        sep = "*" if m.start() > 0 and (result[m.start() - 1].isalnum() or result[m.start() - 1] in ")}") else ""
+        repl = f"{sep}{fn_name}(({n_arg}),({k_arg}))"
+        result = f"{result[:m.start()]}{repl}{result[pos:]}"
+        search_from = m.start() + len(repl)
+
+    # 3. P(n, k) and C(n, k)
+    search_from = 0
+    while True:
+        m = _COMB_FUNC_CALL_RE.search(result, search_from)
+        if not m:
+            break
+        letter = m.group(1)
+        open_idx = m.end() - 1
+        try:
+            inner, end_pos = _extract_paren_group(result, open_idx)
+        except ValueError:
+            search_from = m.end()
+            continue
+        if "," not in inner:
+            search_from = m.end()
+            continue
+        parts = inner.split(",", 1)
+        n_arg, k_arg = parts[0].strip(), parts[1].strip()
+        fn_name = "binomial" if letter == "C" else "ff"
+        sep = "*" if m.start() > 0 and (result[m.start() - 1].isalnum() or result[m.start() - 1] in ")}") else ""
+        repl = f"{sep}{fn_name}(({n_arg}),({k_arg}))"
+        result = f"{result[:m.start()]}{repl}{result[end_pos:]}"
+        search_from = m.start() + len(repl)
+
+    return result
+
+
+def _replace_factorials(expr_str: str) -> str:
+    """Replace postfix `x!` or `(n - 2)!` with `factorial(...)`, rejecting `!=` and `!!`."""
+    result = expr_str
+    while True:
+        m = _FACTORIAL_BANG_RE.search(result)
+        if not m:
+            break
+        idx = m.start()
+        if idx + 1 < len(result) and result[idx + 1] == "!":
+            raise ValueError("Double factorial unsupported")
+        # Walk left skipping spaces
+        end_op = idx - 1
+        while end_op >= 0 and result[end_op].isspace():
+            end_op -= 1
+        if end_op < 0:
+            raise ValueError("Missing factorial operand")
+
+        if result[end_op] == ")":
+            depth = 0
+            start_op = -1
+            for j in range(end_op, -1, -1):
+                if result[j] == ")":
+                    depth += 1
+                elif result[j] == "(":
+                    depth -= 1
+                    if depth == 0:
+                        start_op = j
+                        break
+            if start_op == -1:
+                raise ValueError("Unmatched '(' before factorial")
+            operand = result[start_op : end_op + 1]
+        elif result[end_op].isalnum():
+            start_op = end_op
+            while start_op > 0 and result[start_op - 1].isalnum():
+                start_op -= 1
+            operand = result[start_op : end_op + 1]
+        else:
+            raise ValueError("Invalid factorial operand")
+
+        repl = f"factorial({operand})"
+        result = f"{result[:start_op]}{repl}{result[idx + 1:]}"
+    return result
+
+
+def _parse_comb_fragment(fragment: str) -> sp.Expr:
+    cleaned = _preprocess_latex(fragment)
+    if not cleaned:
+        raise ValueError("Empty combinatorics fragment")
+    py_expr = _replace_comb_notations(cleaned)
+    py_expr = _replace_fracs(py_expr)
+    py_expr = _replace_sqrt(py_expr)
+    py_expr = py_expr.replace("{", "(").replace("}", ")")
+    py_expr = _replace_factorials(py_expr)
+    transformations = standard_transformations + (
+        implicit_multiplication_application,
+        convert_xor,
+    )
+    return parse_expr(
+        py_expr,
+        local_dict={
+            "factorial": lambda x: sp.factorial(x, evaluate=False),
+            "ff": lambda n, k: sp.ff(n, k, evaluate=False),
+            "binomial": lambda n, k: sp.binomial(n, k, evaluate=False),
+        },
+        transformations=transformations,
+        evaluate=False,
+    )
+
+
+def _validate_comb_atoms(
+    expr: sp.Expr, var: Optional[sp.Symbol]
+) -> Optional[int]:
+    """
+    Validate all `factorial`, `ff`, `binomial` atoms in `expr`.
+    Returns minimum required integer domain `min_n` (>= 0), or `None` if invalid.
+    """
+    min_n = 0
+    for atom in expr.atoms(sp.factorial):
+        arg = sp.simplify(atom.args[0])
+        if var is None or not arg.has(var):
+            if not arg.is_Integer:
+                return None
+            iv = int(arg)
+            if iv < 0 or iv > 200:
+                return None
+        else:
+            poly = sp.Poly(arg, var)
+            if poly.degree() != 1 or poly.LC() != 1:
+                return None
+            shift = sp.simplify(poly.eval(0))
+            if not shift.is_Integer:
+                return None
+            min_n = max(min_n, -int(shift))
+
+    for atom in expr.atoms(sp.ff) | expr.atoms(sp.binomial):
+        n_arg = sp.simplify(atom.args[0])
+        k_arg = sp.simplify(atom.args[1])
+        if not k_arg.is_Integer:
+            return None
+        kv = int(k_arg)
+        if kv < 0 or kv > 50:
+            return None
+        if var is None or not n_arg.has(var):
+            if not n_arg.is_Integer:
+                return None
+            nv = int(n_arg)
+            if nv < 0 or nv > 200 or kv > nv:
+                return None
+        else:
+            poly = sp.Poly(n_arg, var)
+            if poly.degree() != 1 or poly.LC() != 1:
+                return None
+            shift = sp.simplify(poly.eval(0))
+            if not shift.is_Integer:
+                return None
+            min_n = max(min_n, kv - int(shift))
+    return min_n
+
+
+def parse_combinatorics_latex(raw_latex: str) -> Optional[ParsedCombinatorics]:
+    """Parse a factorial, arrangement, combination, or combinatorial equation in `n`."""
+    cleaned = _preprocess_latex(raw_latex)
+    if not is_combinatorics_latex(raw_latex):
+        return None
+
+    # 1. Combinatorial equation in n (e.g. C_n^2 = 15, A_n^2 = 20, n!/(n-2)! = 30)
+    if "=" in cleaned:
+        if cleaned.count("=") != 1:
+            return None
+        lhs_s, rhs_s = [p.strip() for p in cleaned.split("=", 1)]
+        if not lhs_s or not rhs_s:
+            return None
+        try:
+            lhs_e = _parse_comb_fragment(lhs_s)
+            rhs_e = _parse_comb_fragment(rhs_s)
+        except Exception:
+            return None
+
+        all_syms = list(lhs_e.free_symbols | rhs_e.free_symbols)
+        by_name: dict[str, sp.Symbol] = {}
+        for sym in all_syms:
+            if sym.name not in by_name:
+                by_name[sym.name] = sp.Symbol(sym.name)
+            lhs_e = lhs_e.subs(sym, by_name[sym.name])
+            rhs_e = rhs_e.subs(sym, by_name[sym.name])
+        if len(by_name) != 1:
+            return None
+        var_sym = next(iter(by_name.values()))
+        m1 = _validate_comb_atoms(lhs_e, var_sym)
+        m2 = _validate_comb_atoms(rhs_e, var_sym)
+        if m1 is None or m2 is None:
+            return None
+        return ParsedCombinatorics(
+            kind="equation",
+            expr=None,
+            lhs=lhs_e,
+            rhs=rhs_e,
+            var=var_sym,
+            min_domain=max(m1, m2),
+            n_val=None,
+            k_val=None,
+            ratio_pair=None,
+            raw_latex=raw_latex.strip(),
+        )
+
+    # 2. Numeric combinatorics expression
+    try:
+        expr = _parse_comb_fragment(cleaned)
+    except Exception:
+        return None
+    if expr.free_symbols:
+        return None
+    if _validate_comb_atoms(expr, None) is None:
+        return None
+
+    # Identify clean specialized forms for textbook-style step formatting
+    # Direct single n!
+    if isinstance(expr, sp.factorial) and expr.args[0].is_Integer:
+        return ParsedCombinatorics(
+            kind="factorial",
+            expr=expr,
+            lhs=None,
+            rhs=None,
+            var=None,
+            min_domain=0,
+            n_val=int(expr.args[0]),
+            k_val=None,
+            ratio_pair=None,
+            raw_latex=raw_latex.strip(),
+        )
+
+    # Direct single A_n^k / P(n, k)
+    if isinstance(expr, sp.ff) and expr.args[0].is_Integer and expr.args[1].is_Integer:
+        return ParsedCombinatorics(
+            kind="arrangement",
+            expr=expr,
+            lhs=None,
+            rhs=None,
+            var=None,
+            min_domain=0,
+            n_val=int(expr.args[0]),
+            k_val=int(expr.args[1]),
+            ratio_pair=None,
+            raw_latex=raw_latex.strip(),
+        )
+
+    # Direct single C_n^k / \binom{n}{k}
+    if isinstance(expr, sp.binomial) and expr.args[0].is_Integer and expr.args[1].is_Integer:
+        return ParsedCombinatorics(
+            kind="combination",
+            expr=expr,
+            lhs=None,
+            rhs=None,
+            var=None,
+            min_domain=0,
+            n_val=int(expr.args[0]),
+            k_val=int(expr.args[1]),
+            ratio_pair=None,
+            raw_latex=raw_latex.strip(),
+        )
+
+    # Direct factorial ratio \frac{a!}{b!} (unevaluated Mul(factorial(a), Pow(factorial(b), -1)))
+    if isinstance(expr, sp.Mul) and len(expr.args) == 2:
+        f_num: Optional[sp.factorial] = None
+        f_den: Optional[sp.factorial] = None
+        for arg in expr.args:
+            if isinstance(arg, sp.factorial):
+                f_num = arg
+            elif (
+                isinstance(arg, sp.Pow)
+                and isinstance(arg.base, sp.factorial)
+                and arg.exp == -1
+            ):
+                f_den = arg.base
+        if (
+            f_num is not None
+            and f_den is not None
+            and sp.simplify(f_num.args[0]).is_Integer
+            and sp.simplify(f_den.args[0]).is_Integer
+        ):
+            return ParsedCombinatorics(
+                kind="ratio",
+                expr=expr,
+                lhs=None,
+                rhs=None,
+                var=None,
+                min_domain=0,
+                n_val=None,
+                k_val=None,
+                ratio_pair=(int(sp.simplify(f_num.args[0])), int(sp.simplify(f_den.args[0]))),
+                raw_latex=raw_latex.strip(),
+            )
+
+    return ParsedCombinatorics(
+        kind="expr",
+        expr=expr,
+        lhs=None,
+        rhs=None,
+        var=None,
+        min_domain=0,
+        n_val=None,
+        k_val=None,
+        ratio_pair=None,
+        raw_latex=raw_latex.strip(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Trigonometric Equations Parser
+# ---------------------------------------------------------------------------
+
+def _parse_trig_side(fragment: str) -> sp.Expr:
+    """Parse one side of a trigonometric equation cleanly (supports \\sin^2 x, \\cot, etc.)."""
+    cleaned = _preprocess_latex(fragment)
+    if not cleaned:
+        raise ValueError("Empty trig expression")
+
+    py_expr = _replace_fracs(cleaned)
+    py_expr = _replace_sqrt(py_expr)
+    # Normalize trig powers \sin^2(u), \sin^{2}(u), \sin^2 x, \sin^{2}x
+    py_expr = re.sub(
+        r"\\(sin|cos|tan|cot)\s*\^\s*\{?([0-9]+)\}?\s*\(([^)]+)\)",
+        r"(\1(\3))**(\2)",
+        py_expr,
+    )
+    py_expr = re.sub(
+        r"\\(sin|cos|tan|cot)\s*\^\s*\{?([0-9]+)\}?\s*([0-9]*[a-zA-Z])",
+        r"(\1(\3))**(\2)",
+        py_expr,
+    )
+    # Shorthand \sin 2x, \cos x, \tan x, \cot x without parentheses
+    py_expr = re.sub(
+        r"\\(sin|cos|tan|cot)\s+(?![(\[{])([0-9]*[a-zA-Z])",
+        r"\1(\2)",
+        py_expr,
+    )
+    py_expr = (
+        py_expr.replace(r"\sin", "sin")
+        .replace(r"\cos", "cos")
+        .replace(r"\tan", "tan")
+        .replace(r"\cot", "cot")
+        .replace(r"\pi", "pi")
+        .replace("{", "(")
+        .replace("}", ")")
+    )
+
+    transformations = standard_transformations + (
+        implicit_multiplication_application,
+        convert_xor,
+    )
+    return parse_expr(
+        py_expr,
+        local_dict={
+            "e": sp.E,
+            "pi": sp.pi,
+            "sin": sp.sin,
+            "cos": sp.cos,
+            "tan": sp.tan,
+            "cot": sp.cot,
+        },
+        transformations=transformations,
+    )
+
+
+def is_trig_eq_latex(latex: str) -> bool:
+    """
+    Detect trigonometric equations (`=`) containing `\\sin`, `\\cos`, `\\tan`, or `\\cot`.
+    Never triggers on limits, integrals, derivatives, ODEs, inequalities, systems, or complex i/z.
+    """
+    cleaned = _preprocess_latex(latex)
+    if not cleaned:
+        return False
+    if re.search(r"\\(lim|int|sum|prod|le|ge|leq|geq|begin|ln|log)(?![a-zA-Z])", cleaned):
+        return False
+    if any(tok in cleaned for tok in ("<", ">", "'", r"\prime", ",", ";")):
+        return False
+    if re.search(r"\\frac\s*\{\s*d(?:\^\{?2\}?)?\s*\}\s*\{\s*d[a-zA-Z]", cleaned):
+        return False
+    if cleaned.count("=") != 1:
+        return False
+    if not re.search(r"\\(sin|cos|tan|cot)(?![a-zA-Z])", cleaned):
+        return False
+    stripped = _strip_latex_commands_for_ident_scan(cleaned)
+    if re.search(r"(?<![a-zA-Z])[iz](?![a-zA-Z])", stripped):
+        return False
+    return True
+
+
+def parse_trig_eq_latex(raw_latex: str) -> Optional[ParsedTrigEq]:
+    """Parse a single-variable trigonometric equation `lhs = rhs`."""
+    cleaned = _preprocess_latex(raw_latex)
+    if not is_trig_eq_latex(raw_latex):
+        return None
+    lhs_s, rhs_s = [p.strip() for p in cleaned.split("=", 1)]
+    if not lhs_s or not rhs_s:
+        return None
+    try:
+        lhs_e = _parse_trig_side(lhs_s)
+        rhs_e = _parse_trig_side(rhs_s)
+    except Exception:
+        return None
+
+    all_syms = list(lhs_e.free_symbols | rhs_e.free_symbols)
+    by_name: dict[str, sp.Symbol] = {}
+    for sym in all_syms:
+        if sym.name not in by_name:
+            by_name[sym.name] = sp.Symbol(sym.name, real=True)
+        lhs_e = lhs_e.subs(sym, by_name[sym.name])
+        rhs_e = rhs_e.subs(sym, by_name[sym.name])
+    if len(by_name) != 1:
+        return None
+    var_sym = next(iter(by_name.values()))
+
+    diff = lhs_e - rhs_e
+    trig_atoms = [
+        a for a in diff.atoms(sp.sin, sp.cos, sp.tan, sp.cot) if a.has(var_sym)
+    ]
+    if not trig_atoms:
+        return None
+    # Ensure variable only appears inside trig calls (reject mixed `x + sin(x) = 1`)
+    masked = diff
+    for idx, atom in enumerate(trig_atoms):
+        masked = masked.subs(atom, sp.Symbol(f"_T{idx}"))
+    if masked.has(var_sym):
+        return None
+
+    return ParsedTrigEq(
+        var=var_sym,
+        lhs=lhs_e,
+        rhs=rhs_e,
+        raw_latex=raw_latex.strip(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Sequences & Finite Sums Parser (`\sum`, `arith`, `geom`, `u_1 = ...`)
+# ---------------------------------------------------------------------------
+
+_SEQ_FUNC_RE = re.compile(
+    r"^\s*(?:\\(?:text|operatorname|mathrm)\s*\{\s*(arith|geom)\s*\}|(arith|geom))\s*\((.*)\)\s*$",
+    re.IGNORECASE,
+)
+
+
+def is_sequence_latex(latex: str) -> bool:
+    """
+    Detect finite sigma sums (`\\sum`) OR explicit Arithmetic/Geometric sequence queries
+    (`arith(...)`, `geom(...)`, `u_1 = ..., d = ..., u_{10}`). Never steals 2x2 linear systems.
+    """
+    cleaned = _preprocess_latex(latex)
+    if not cleaned:
+        return False
+    if re.search(r"\\(lim|int|begin)(?![a-zA-Z])", cleaned):
+        return False
+    if re.search(r"\\sum(?![a-zA-Z])", cleaned):
+        return True
+    if _SEQ_FUNC_RE.match(cleaned):
+        return True
+    # Comma-separated MoEYS sequence notation: must have u_1 / u_{1} AND d= or q=
+    if (
+        re.search(r"(?<![a-zA-Z])u_\s*\{?\s*1\s*\}?\s*=", cleaned)
+        and re.search(r"(?<![a-zA-Z])[dq]\s*=", cleaned)
+    ):
+        return True
+    return False
+
+
+def parse_sequence_latex(raw_latex: str) -> Optional[ParsedSequence]:
+    """Parse a finite sigma sum or arithmetic/geometric sequence query."""
+    cleaned = _preprocess_latex(raw_latex)
+    if not is_sequence_latex(raw_latex):
+        return None
+
+    # 1. Finite Sigma Sum: \sum_{k=a}^{b} f(k) (or \sum^{b}_{k=a} f(k))
+    m_sum = re.search(r"^\s*\\sum(?![a-zA-Z])", cleaned)
+    if m_sum:
+        pos = m_sum.end()
+        sub_str: Optional[str] = None
+        sup_str: Optional[str] = None
+        for _ in range(2):
+            while pos < len(cleaned) and cleaned[pos].isspace():
+                pos += 1
+            if pos < len(cleaned) and cleaned[pos] == "_":
+                try:
+                    sub_str, pos = _read_script_arg(cleaned, pos + 1)
+                except ValueError:
+                    return None
+            elif pos < len(cleaned) and cleaned[pos] == "^":
+                try:
+                    sup_str, pos = _read_script_arg(cleaned, pos + 1)
+                except ValueError:
+                    return None
+        if sub_str is None or sup_str is None or "=" not in sub_str:
+            return None
+        if r"\infty" in sub_str or r"\infty" in sup_str or "oo" in sup_str:
+            return None
+
+        var_name, lower_s = [p.strip() for p in sub_str.split("=", 1)]
+        if not re.fullmatch(r"[a-zA-Z]", var_name):
+            return None
+        body_s = cleaned[pos:].strip()
+        if not body_s or "=" in body_s:
+            return None
+
+        try:
+            lower_e = sp.simplify(parse_latex_expression(lower_s))
+            upper_e = sp.simplify(parse_latex_expression(sup_str))
+            body_e = parse_latex_expression(body_s)
+        except Exception:
+            return None
+
+        if not (lower_e.is_Integer and upper_e.is_Integer):
+            return None
+        a_int, b_int = int(lower_e), int(upper_e)
+        if a_int > b_int or (b_int - a_int) > 100000:
+            return None
+
+        var_sym = sp.Symbol(var_name)
+        for sym in list(body_e.free_symbols):
+            if sym.name == var_name:
+                body_e = body_e.subs(sym, var_sym)
+        if not body_e.free_symbols.issubset({var_sym}):
+            return None
+
+        return ParsedSequence(
+            kind="sigma",
+            var=var_sym,
+            expr=body_e,
+            lower=a_int,
+            upper=b_int,
+            u1=None,
+            step_param=None,
+            n=None,
+            target="sigma",
+            raw_latex=raw_latex.strip(),
+        )
+
+    # 2. Functional form: arith(u1, d, n) or geom(u1, q, n)
+    m_fn = _SEQ_FUNC_RE.match(cleaned)
+    if m_fn:
+        kind = (m_fn.group(1) or m_fn.group(2)).lower()
+        args_str = m_fn.group(3).strip()
+        parts = [p.strip() for p in args_str.split(",")]
+        if len(parts) != 3:
+            return None
+        try:
+            u1_e = sp.simplify(parse_latex_expression(parts[0]))
+            param_e = sp.simplify(parse_latex_expression(parts[1]))
+            n_e = sp.simplify(parse_latex_expression(parts[2]))
+        except Exception:
+            return None
+        if u1_e.free_symbols or param_e.free_symbols or not n_e.is_Integer:
+            return None
+        n_int = int(n_e)
+        if n_int < 1 or n_int > 10000:
+            return None
+        return ParsedSequence(
+            kind=kind,
+            var=None,
+            expr=None,
+            lower=None,
+            upper=None,
+            u1=u1_e,
+            step_param=param_e,
+            n=n_int,
+            target="both",
+            raw_latex=raw_latex.strip(),
+        )
+
+    # 3. MoEYS comma-separated: `u_1 = 2, d = 3, u_{10}` / `u_1 = 2, d = 3, S_{10}` / `u_1 = 3, q = 2, n = 5`
+    chunks = [c.strip() for c in re.split(r"[,;]", cleaned) if c.strip()]
+    if len(chunks) < 3:
+        return None
+    u1_val: Optional[sp.Expr] = None
+    d_val: Optional[sp.Expr] = None
+    q_val: Optional[sp.Expr] = None
+    n_val: Optional[int] = None
+    target: Optional[str] = None
+
+    for ch in chunks:
+        m_u1 = re.match(r"^u_\s*\{?\s*1\s*\}?\s*=\s*(.+)$", ch)
+        if m_u1:
+            try:
+                u1_val = sp.simplify(parse_latex_expression(m_u1.group(1)))
+            except Exception:
+                return None
+            continue
+        m_d = re.match(r"^d\s*=\s*(.+)$", ch)
+        if m_d:
+            try:
+                d_val = sp.simplify(parse_latex_expression(m_d.group(1)))
+            except Exception:
+                return None
+            continue
+        m_q = re.match(r"^q\s*=\s*(.+)$", ch)
+        if m_q:
+            try:
+                q_val = sp.simplify(parse_latex_expression(m_q.group(1)))
+            except Exception:
+                return None
+            continue
+        m_n = re.match(r"^n\s*=\s*(.+)$", ch)
+        if m_n:
+            try:
+                ne = sp.simplify(parse_latex_expression(m_n.group(1)))
+            except Exception:
+                return None
+            if not ne.is_Integer:
+                return None
+            n_val = int(ne)
+            target = "both"
+            continue
+        m_un = re.match(r"^u_\s*\{?\s*(\d+)\s*\}?(?:\s*=\s*\?)?$", ch)
+        if m_un:
+            n_val = int(m_un.group(1))
+            target = "un"
+            continue
+        m_sn = re.match(r"^S_\s*\{?\s*(\d+)\s*\}?(?:\s*=\s*\?)?$", ch)
+        if m_sn:
+            n_val = int(m_sn.group(1))
+            target = "sn"
+            continue
+        return None
+
+    if u1_val is None or u1_val.free_symbols or n_val is None or target is None:
+        return None
+    if n_val < 1 or n_val > 10000:
+        return None
+    if (d_val is None) == (q_val is None):
+        return None
+
+    kind = "arith" if d_val is not None else "geom"
+    param = d_val if d_val is not None else q_val
+    assert param is not None
+    if param.free_symbols:
+        return None
+
+    return ParsedSequence(
+        kind=kind,
+        var=None,
+        expr=None,
+        lower=None,
+        upper=None,
+        u1=u1_val,
+        step_param=param,
+        n=n_val,
+        target=target,
         raw_latex=raw_latex.strip(),
     )

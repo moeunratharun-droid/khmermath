@@ -1465,3 +1465,248 @@ UNSUPPORTED_COMPLEX_FORM_KM = (
 UNSUPPORTED_COMPLEX_FORM_EN = (
     "This complex number expression or equation form is not supported yet."
 )
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Combinatorics (Grade 11–12 BacII MoEYS)
+# ---------------------------------------------------------------------------
+
+def comb_factorial_def_explanation(n: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if n in (0, 1):
+        return (
+            f"តាមនិយមន័យហ្វាក់តូរីយ៉ែល {n}! = 1។",
+            f"By the definition of factorial, {n}! = 1.",
+        )
+    return (
+        f"តាមនិយមន័យហ្វាក់តូរីយ៉ែល {n}! ជាផលគុណចំនួនគត់ធម្មជាតិពី 1 ដល់ {n}។",
+        f"By definition, {n}! is the product of all positive integers from 1 to {n}.",
+    )
+
+
+def comb_factorial_cancel_explanation(a: int, b: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ពន្លាត {a}! ត្រឹម {b}! ដើម្បីសម្រួលកត្តារួម {b}! ចោល រួចគណនាផលគុណដែលនៅសល់។",
+        f"Expand {a}! down to {b}! to cancel the common factor {b}!, then multiply the remaining factors.",
+    )
+
+
+def comb_arrangement_formula_explanation(n: int, k: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"អនុវត្តរូបមន្តចម្លាស់ A_n^k = n! / (n - k)! ចំពោះ n = {n} និង k = {k} (0 ≤ k ≤ n)។",
+        f"Apply the arrangement (permutation) formula A_n^k = n! / (n − k)! with n = {n} and k = {k}.",
+    )
+
+
+def comb_combination_formula_explanation(n: int, k: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"អនុវត្តរូបមន្តបន្សំ C_n^k = n! / [k!(n - k)!] ចំពោះ n = {n} និង k = {k} (0 ≤ k ≤ n)។",
+        f"Apply the combination formula C_n^k = n! / [k!(n − k)!] with n = {n} and k = {k}.",
+    )
+
+
+def comb_expr_eval_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាតម្លៃហ្វាក់តូរីយ៉ែល ចម្លាស់ ឬបន្សំនីមួយៗ រួចធ្វើប្រមាណវិធីដើម្បីរកតម្លៃចុងក្រោយ។",
+        "Evaluate each factorial, arrangement, or combination term, then combine to get the exact integer result.",
+    )
+
+
+def comb_eq_domain_explanation(min_n: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"កំណត់លក្ខខណ្ឌកំណត់ជាមុនសិន៖ n ត្រូវតែជាចំនួនគត់ធម្មជាតិ និង n ≥ {min_n}។",
+        f"State the domain condition first: n must be a natural number with n ≥ {min_n}.",
+    )
+
+
+def comb_eq_expand_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពន្លាតរូបមន្ត A_n^k, C_n^k ឬផលធៀបហ្វាក់តូរីយ៉ែល ដើម្បីបម្លែងជាសមីការពហុធាតាម n។",
+        "Expand the combinatorial terms using factorial formulas to form a polynomial equation in n.",
+    )
+
+
+def comb_eq_filter_roots_explanation(min_n: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ដោះស្រាយសមីការពហុធា រួចផ្ទៀងផ្ទាត់ឫសជាមួយលក្ខខណ្ឌ n ∈ ℕ, n ≥ {min_n} (យកឫសត្រឹមត្រូវ មិនយកឫសក្រៅលក្ខខណ្ឌ)។",
+        f"Solve the polynomial equation and filter roots against n ∈ ℕ, n ≥ {min_n} (accept valid integer roots, reject others).",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_COMBINATORICS_KM = (
+    "ទម្រង់លំហាត់ចម្លាស់-បន្សំ ឬហ្វាក់តូរីយ៉ែលនេះមិនទាន់គាំទ្រ ឬមិនត្រឹមត្រូវតាមលក្ខខណ្ឌ (0 ≤ k ≤ n) ទេ។"
+)
+UNSUPPORTED_COMBINATORICS_EN = (
+    "This combinatorics expression or equation is invalid (check 0 ≤ k ≤ n, n ∈ ℕ) or not supported yet."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Trigonometric Equations (Grade 11–12 MoEYS)
+# ---------------------------------------------------------------------------
+
+def trig_isolate_explanation(fn_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ទាញរកអនុគមន៍ត្រីកោណមាត្រ {fn_name} ដាក់នៅអង្គខាងឆ្វេង ដើម្បីប្រៀបធៀបនឹងតម្លៃមុំពិសេស។",
+        f"Isolate the trigonometric function {fn_name} on the left-hand side to compare with standard angles.",
+    )
+
+
+def trig_no_solution_domain_explanation(fn_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ដោយ -1 ≤ {fn_name} ≤ 1 ជានិច្ច ចំពោះតម្លៃដែលមានតម្លៃដាច់ខាតធំជាង 1 សមីការគ្មានឫសពិតទេ (S = ∅)។",
+        f"Since −1 ≤ {fn_name} ≤ 1 for all real arguments, a right-hand side with |c| > 1 has no real solution (S = ∅).",
+    )
+
+
+def trig_general_form_explanation(fn_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if fn_name == "sin":
+        return (
+            "អនុវត្តរូបមន្តសមីការ sin u = sin α ⇔ u = α + 2kπ ឬ u = π - α + 2kπ (k ∈ ℤ)។",
+            "Apply the general sine equation rule: sin u = sin α ⇔ u = α + 2kπ or u = π − α + 2kπ (k ∈ ℤ).",
+        )
+    if fn_name == "cos":
+        return (
+            "អនុវត្តរូបមន្តសមីការ cos u = cos α ⇔ u = α + 2kπ ឬ u = -α + 2kπ (k ∈ ℤ)។",
+            "Apply the general cosine equation rule: cos u = cos α ⇔ u = α + 2kπ or u = −α + 2kπ (k ∈ ℤ).",
+        )
+    if fn_name == "tan":
+        return (
+            "អនុវត្តរូបមន្តសមីការ tan u = tan α ⇔ u = α + kπ (k ∈ ℤ, លក្ខខណ្ឌ cos u ≠ 0)។",
+            "Apply the tangent equation rule: tan u = tan α ⇔ u = α + kπ (k ∈ ℤ, with cos u ≠ 0).",
+        )
+    return (
+        "អនុវត្តរូបមន្តសមីការ cot u = cot α ⇔ u = α + kπ (k ∈ ℤ, លក្ខខណ្ឌ sin u ≠ 0)។",
+        "Apply the cotangent equation rule: cot u = cot α ⇔ u = α + kπ (k ∈ ℤ, with sin u ≠ 0).",
+    )
+
+
+def trig_special_case_explanation(fn_name: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"នេះជាករណីពិសេសនៃ {fn_name} (ស្មើ 0, 1 ឬ -1) ដែលអាចសរសេរឫសទូទៅតែមួយគ្រួសារយ៉ាងខ្លី (k ∈ ℤ)។",
+        f"This is a special value of {fn_name} (0, 1, or −1), which simplifies to a single concise general solution family (k ∈ ℤ).",
+    )
+
+
+def trig_isolate_x_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ទាញរក x ដោយចែកទាំងមុំ និងខួប (2kπ ឬ kπ) នឹងមេគុណរបស់ x (k ∈ ℤ)។",
+        "Solve for x by dividing both the angle term and the period (2kπ or kπ) by the coefficient of x (k ∈ ℤ).",
+    )
+
+
+def trig_pythagorean_rewrite_explanation(from_fn: str, to_fn: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើអត្តសញ្ញាណ sin²u + cos²u = 1 ដើម្បីជំនួស {from_fn}²u = 1 - {to_fn}²u ឱ្យនៅសល់អនុគមន៍តែមួយប្រភេទ។",
+        f"Use sin²u + cos²u = 1 to replace {from_fn}²u = 1 − {to_fn}²u so the equation uses a single trig function.",
+    )
+
+
+def trig_quad_sub_explanation(fn_name: str, bounded: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if bounded:
+        return (
+            f"តាង t = {fn_name} (លក្ខខណ្ឌ -1 ≤ t ≤ 1) ដើម្បីដោះស្រាយសមីការដឺក្រេទី ២ តាម t ហើយបដិសេធឫស |t| > 1។",
+            f"Substitute t = {fn_name} (with −1 ≤ t ≤ 1), solve the quadratic in t, and reject any root with |t| > 1.",
+        )
+    return (
+        f"តាង t = {fn_name} ដើម្បីដោះស្រាយសមីការដឺក្រេទី ២ តាម t រួចទាញរក x វិញ។",
+        f"Substitute t = {fn_name}, solve the quadratic in t, and solve each branch back for x.",
+    )
+
+
+def trig_div_cos_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយ cos u = 0 មិនមែនជាឫស ចែកអង្គទាំងពីរនឹង cos u ≠ 0 ដើម្បីបម្លែងទៅជាសមីការតាម tan u។",
+        "Since cos u = 0 is not a solution, divide both sides by cos u ≠ 0 to reduce to a tangent equation.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_TRIG_EQ_KM = (
+    "ទម្រង់សមីការត្រីកោណមាត្រនេះមិនទាន់គាំទ្រទេ។ សូមសាកល្បងសមីការមូលដ្ឋាន ឬសមីការដឺក្រេទី ២ ចំពោះ sin, cos, tan, cot។"
+)
+UNSUPPORTED_TRIG_EQ_EN = (
+    "This trigonometric equation form is not supported yet. Try basic or quadratic equations in sin, cos, tan, or cot."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 4 — Sequences & Finite Sums (Grade 11–12 MoEYS)
+# ---------------------------------------------------------------------------
+
+def seq_sigma_formula_explanation(kind_km: str, kind_en: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"អនុវត្តរូបមន្តផលបូកស៊ីកម៉ា ({kind_km}) ដើម្បីគណនាផលបូកកំណត់ដោយផ្ទាល់។",
+        f"Apply the closed-form sigma sum formula ({kind_en}) to evaluate the finite sum.",
+    )
+
+
+def seq_sigma_expand_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជំនួសតម្លៃសន្ទស្សន៍ពីគោលក្រោមដល់គោលលើ ដើម្បីពន្លាតតួនីមួយៗ រួចបូកបញ្ចូលគ្នា។",
+        "Substitute each index from the lower bound to the upper bound, expand every term, and add them.",
+    )
+
+
+def seq_arith_un_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តតួទូទៅនៃស្វ៊ីតនព្វន្ត៖ u_n = u₁ + (n - 1)d។",
+        "Apply the arithmetic sequence general-term formula: u_n = u₁ + (n − 1)d.",
+    )
+
+
+def seq_arith_sn_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តផលបូក n តួដំបូងនៃស្វ៊ីតនព្វន្ត៖ S_n = (n/2)(u₁ + u_n) = (n/2)[2u₁ + (n - 1)d]។",
+        "Apply the arithmetic partial sum formula: S_n = (n/2)(u₁ + u_n) = (n/2)[2u₁ + (n − 1)d].",
+    )
+
+
+def seq_geom_un_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តតួទូទៅនៃស្វ៊ីតធរណីមាត្រ៖ u_n = u₁ · q^(n - 1)។",
+        "Apply the geometric sequence general-term formula: u_n = u₁ · q^(n − 1).",
+    )
+
+
+def seq_geom_sn_explanation(is_q_one: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_q_one:
+        return (
+            "ចំពោះករណីពិសេស q = 1 គ្រប់តួស្មើគ្នានឹង u₁ ដូច្នេះ S_n = n · u₁។",
+            "In the special case q = 1, every term equals u₁, so S_n = n · u₁.",
+        )
+    return (
+        "អនុវត្តរូបមន្តផលបូក n តួដំបូងនៃស្វ៊ីតធរណីមាត្រ (q ≠ 1)៖ S_n = u₁ · (1 - qⁿ) / (1 - q)។",
+        "Apply the geometric partial sum formula (q ≠ 1): S_n = u₁ · (1 − qⁿ) / (1 − q).",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_SEQUENCE_KM = (
+    "ទម្រង់ស្វ៊ីត ឬផលបូកស៊ីកម៉ានេះមិនទាន់គាំទ្រទេ (គាំទ្រផលបូកកំណត់ ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ)។"
+)
+UNSUPPORTED_SEQUENCE_EN = (
+    "This sequence or summation form is not supported yet (finite sigma sums, arithmetic, and geometric sequences are supported)."
+)

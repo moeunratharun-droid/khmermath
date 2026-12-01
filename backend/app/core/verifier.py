@@ -10,6 +10,7 @@ If any check fails, the API returns `status: "unsupported"`.
 import sympy as sp
 
 from app.core.parser import (
+    ParsedCombinatorics,
     ParsedComplex,
     ParsedDerivative,
     ParsedEquation,
@@ -21,11 +22,14 @@ from app.core.parser import (
     ParsedNumberTheory,
     ParsedODE,
     ParsedPolynomial,
+    ParsedSequence,
     ParsedSystem2x2,
+    ParsedTrigEq,
 )
 from app.solvers.base import (
     ArithmeticDraft,
     BiquadraticDraft,
+    CombinatoricsDraft,
     ComplexDraft,
     DerivativeDraft,
     ExponentialDraft,
@@ -38,8 +42,10 @@ from app.solvers.base import (
     PolynomialDraft,
     QuadraticDraft,
     RationalEquationDraft,
+    SequenceDraft,
     SolverDraft,
     System2x2Draft,
+    TrigEqDraft,
 )
 
 
@@ -1082,3 +1088,176 @@ def verify_complex_solution(parsed: ParsedComplex, draft: ComplexDraft) -> bool:
         return False
 
     return False
+
+
+def verify_combinatorics_solution(
+    parsed: ParsedCombinatorics, draft: CombinatoricsDraft
+) -> bool:
+    """
+    Independently verify combinatorics evaluations and equations in `n` against
+    `sympy.factorial`, `sympy.ff` (falling factorial), and `sympy.binomial`.
+    """
+    if not draft.steps:
+        return False
+
+    try:
+        if parsed.kind != "equation":
+            if draft.kind != "numeric" or parsed.expr is None or draft.numeric_value is None:
+                return False
+            if not _is_finite_real_number(draft.numeric_value):
+                return False
+            truth = sp.simplify(parsed.expr.doit())
+            if not _is_finite_real_number(truth):
+                return False
+            return _expressions_equal(draft.numeric_value, truth)
+
+        # Combinatorial equation in n
+        if (
+            draft.kind != "equation"
+            or parsed.lhs is None
+            or parsed.rhs is None
+            or parsed.var is None
+            or draft.accepted_roots is None
+        ):
+            return False
+
+        var = parsed.var
+        diff_expr = parsed.lhs - parsed.rhs
+
+        # 1. Verify every accepted root is a valid integer >= min_domain satisfying LHS == RHS
+        seen: set[int] = set()
+        for r in draft.accepted_roots:
+            if not isinstance(r, int) or r < parsed.min_domain or r in seen:
+                return False
+            seen.add(r)
+            sub_val = sp.simplify(diff_expr.subs(var, r).doit())
+            if sub_val != 0:
+                return False
+
+        # 2. Independently solve the simplified combinatorial polynomial to confirm no valid integer root missed
+        poly_eq = sp.simplify(sp.combsimp(diff_expr.rewrite(sp.factorial)))
+        oracle_roots: set[int] = set()
+        for sol in sp.solve(poly_eq, var):
+            sol_s = sp.simplify(sol)
+            if sol_s.is_Integer:
+                iv = int(sol_s)
+                if iv >= parsed.min_domain:
+                    if sp.simplify(diff_expr.subs(var, iv).doit()) == 0:
+                        oracle_roots.add(iv)
+
+        return seen == oracle_roots
+    except Exception:
+        return False
+
+
+def verify_trig_eq_solution(parsed: ParsedTrigEq, draft: TrigEqDraft) -> bool:
+    """
+    Independently verify trigonometric equation solutions against SymPy:
+      - If `draft.no_solution` is True, confirm `solveset(LHS - RHS, x, S.Reals)` is EmptySet.
+      - Otherwise, for every family `x(k)` and every `k in {-1, 0, 1}`, verify
+        `simplify((LHS - RHS).subs(x, x(k))) == 0` with no undefined division by zero.
+    """
+    if not draft.steps:
+        return False
+
+    diff = parsed.lhs - parsed.rhs
+    x = parsed.var
+
+    try:
+        if draft.no_solution:
+            if draft.families:
+                return False
+            oracle_set = sp.solveset(diff, x, domain=sp.S.Reals)
+            if oracle_set is sp.S.EmptySet:
+                return True
+            # Fallback for quadratic-in-trig where solveset returns ConditionSet:
+            # confirm trigsimp/real_roots has no real solution
+            if isinstance(oracle_set, sp.ConditionSet):
+                sols = sp.solve(diff, x)
+                for s in sols:
+                    try:
+                        cv = complex(s.evalf())
+                        if abs(cv.imag) < 1e-7:
+                            return False
+                    except Exception:
+                        return False
+                return True
+            return False
+
+        if not draft.families:
+            return False
+
+        k = draft.k_symbol
+        for fam in draft.families:
+            for k_val in (-1, 0, 1):
+                x_val = sp.simplify(fam.subs(k, k_val))
+                if x_val.has(sp.zoo, sp.nan, sp.I, sp.oo, -sp.oo):
+                    return False
+                res = diff.subs(x, x_val)
+                if res.has(sp.zoo, sp.nan, sp.oo, -sp.oo):
+                    return False
+                simp = sp.simplify(sp.trigsimp(res))
+                if simp != 0:
+                    try:
+                        cval = complex(simp.evalf())
+                        if abs(cval) > 1e-9:
+                            return False
+                    except Exception:
+                        return False
+        return True
+    except Exception:
+        return False
+
+
+def verify_sequence_solution(parsed: ParsedSequence, draft: SequenceDraft) -> bool:
+    """
+    Independently verify finite sigma sums via `sympy.summation().doit()` and
+    arithmetic / geometric sequence terms & partial sums via exact SymPy arithmetic.
+    """
+    if not draft.steps or draft.kind != parsed.kind:
+        return False
+
+    try:
+        if parsed.kind == "sigma":
+            if (
+                parsed.var is None
+                or parsed.expr is None
+                or parsed.lower is None
+                or parsed.upper is None
+                or draft.sigma_value is None
+            ):
+                return False
+            if not _is_finite_real_number(draft.sigma_value):
+                return False
+            truth = sp.simplify(
+                sp.summation(parsed.expr, (parsed.var, parsed.lower, parsed.upper)).doit()
+            )
+            if not _is_finite_real_number(truth):
+                return False
+            return _expressions_equal(draft.sigma_value, truth)
+
+        if parsed.u1 is None or parsed.step_param is None or parsed.n is None:
+            return False
+        u1 = parsed.u1
+        n = parsed.n
+
+        if parsed.kind == "arith":
+            d = parsed.step_param
+            truth_un = sp.simplify(u1 + (n - 1) * d)
+            truth_sn = sp.simplify(sp.Rational(n, 2) * (2 * u1 + (n - 1) * d))
+        else:
+            q = parsed.step_param
+            truth_un = sp.simplify(u1 * (q ** (n - 1)))
+            truth_sn = sp.simplify(
+                n * u1 if sp.simplify(q - 1) == 0 else u1 * (1 - q**n) / (1 - q)
+            )
+
+        if parsed.target in ("un", "both"):
+            if draft.un_value is None or not _expressions_equal(draft.un_value, truth_un):
+                return False
+        if parsed.target in ("sn", "both"):
+            if draft.sn_value is None or not _expressions_equal(draft.sn_value, truth_sn):
+                return False
+        return True
+    except Exception:
+        return False

@@ -198,9 +198,8 @@ def test_unsupported_two_variable_equation() -> None:
 
 
 def test_unsupported_trig_equation() -> None:
-    res = route_and_solve(r"\sin(x) = 0")
+    res = route_and_solve(r"x + \sin(x) = 1")
     assert res.status == "unsupported"
-    assert res.domain == "equations"
 
 
 def test_unsupported_two_variable_inequality() -> None:

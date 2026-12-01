@@ -158,7 +158,7 @@ def test_unsupported_matrix_product() -> None:
 
 
 def test_unsupported_summation() -> None:
-    res = route_and_solve(r"\sum_{n=1}^{5} n^2")
+    res = route_and_solve(r"\prod_{n=1}^{5} n^2")
     assert res.status == "unsupported"
     assert res.domain == "unknown"
 
@@ -210,7 +210,7 @@ def test_api_solve_endpoint_solved() -> None:
 
 
 def test_api_solve_endpoint_unsupported() -> None:
-    res = solve_problem(SolveRequest(latex=r"\sum_{n=1}^{5} n^2"))
+    res = solve_problem(SolveRequest(latex=r"\prod_{n=1}^{5} n^2"))
     assert res.status == "unsupported"
     assert res.unsupported_reason_km
     assert res.unsupported_reason_en

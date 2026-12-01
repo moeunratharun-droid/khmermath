@@ -253,6 +253,40 @@ class ComplexDraft:
     final_answer_latex: str
 
 
+@dataclass
+class CombinatoricsDraft:
+    """Unverified combinatorics draft (factorial, A_n^k, C_n^k, or equation in n)."""
+
+    steps: list[SolutionStep]
+    kind: Literal["numeric", "equation"]
+    numeric_value: sp.Expr | None
+    accepted_roots: list[int] | None
+    final_answer_latex: str
+
+
+@dataclass
+class TrigEqDraft:
+    """Unverified trigonometric equation draft for independent SymPy verification."""
+
+    steps: list[SolutionStep]
+    k_symbol: sp.Symbol
+    families: list[sp.Expr]
+    no_solution: bool
+    final_answer_latex: str
+
+
+@dataclass
+class SequenceDraft:
+    """Unverified finite sigma sum or arithmetic/geometric sequence draft."""
+
+    steps: list[SolutionStep]
+    kind: Literal["sigma", "arith", "geom"]
+    sigma_value: sp.Expr | None
+    un_value: sp.Expr | None
+    sn_value: sp.Expr | None
+    final_answer_latex: str
+
+
 class BaseSolver(ABC):
     """Abstract base class for all MoEYS domain solvers."""
 

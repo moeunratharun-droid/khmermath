@@ -96,6 +96,11 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
     { id: "f-gcd", label: "gcd", insert: "\\gcd(#0, #?)", ariaLabel: "Greatest common divisor", compact: true },
     { id: "f-lcm", label: "lcm", insert: "\\text{lcm}(#0, #?)", ariaLabel: "Least common multiple", compact: true },
     { id: "f-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+    // Row 6 (Batch 4: cot, nth root, factorial, n)
+    { id: "f-cot", label: "cot", insert: "\\cot(#0)", ariaLabel: "Cotangent", compact: true },
+    { id: "f-nroot", latexLabel: "\\sqrt[\\square]{\\square}", insert: "\\sqrt[#0]{#?}", ariaLabel: "nth root" },
+    { id: "f-fact", latexLabel: "n!", insert: "#0!", ariaLabel: "Factorial" },
+    { id: "f-n", latexLabel: "n", insert: "n", ariaLabel: "Variable n" },
   ],
   calculus: [
     // Row 1
@@ -123,6 +128,11 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
     { id: "c-d2dx2", latexLabel: "\\frac{d^2}{dx^2}", insert: "\\frac{d^2}{dx^2}(#0)", ariaLabel: "Second derivative" },
     { id: "c-comma", label: ",", insert: ",", ariaLabel: "Comma" },
     { id: "c-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+    // Row 6 (Batch 4: Arrangements A_n^k, Combinations C_n^k, Sigma Sum, k)
+    { id: "c-ank", latexLabel: "A_{\\square}^{\\square}", insert: "A_{#0}^{#?}", ariaLabel: "Arrangement A n k" },
+    { id: "c-cnk", latexLabel: "C_{\\square}^{\\square}", insert: "C_{#0}^{#?}", ariaLabel: "Combination C n k" },
+    { id: "c-sum", latexLabel: "\\sum_{k=1}^{\\square}", insert: "\\sum_{k=1}^{#0} #?", ariaLabel: "Finite sigma sum" },
+    { id: "c-k", latexLabel: "k", insert: "k", ariaLabel: "Index variable k" },
   ],
 };
 

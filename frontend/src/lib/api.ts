@@ -80,6 +80,18 @@ const SUPPORTED_TOPICS: BilingualText[] = [
     en: "Complex Numbers: Algebraic Form, Conjugates, De Moivre, Modulus, Arg & Equations in ℂ",
   },
   {
+    km: "ចម្លាស់ និងបន្សំ៖ ហ្វាក់តូរីយ៉ែល (n!), ចម្លាស់ (Aₙᵏ), បន្សំ (Cₙᵏ) និងសមីការតាម n",
+    en: "Combinatorics: Factorials (n!), Arrangements (Aₙᵏ), Combinations (Cₙᵏ) & Equations in n",
+  },
+  {
+    km: "សមីការត្រីកោណមាត្រ៖ មូលដ្ឋាន (sin, cos, tan, cot) និងសមីការដឺក្រេទី ២",
+    en: "Trigonometric Equations: Basic (sin, cos, tan, cot) & Quadratic-in-Trig Equations",
+  },
+  {
+    km: "ស្វ៊ីត និងផលបូក៖ ផលបូកស៊ីកម៉ាកំណត់ (∑), ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ",
+    en: "Sequences & Finite Sums: Sigma Sums (∑), Arithmetic & Geometric Sequences",
+  },
+  {
     km: "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១ និងទី ២ (y' + ay = b, ay'' + by' + cy = 0)",
     en: "1st & 2nd-Order Linear Differential Equations (ODEs)",
   },
@@ -148,6 +160,24 @@ function getDomainLabel(domain: string): BilingualText {
       en: "Complex Numbers",
     };
   }
+  if (domain === "combinatorics") {
+    return {
+      km: "ចម្លាស់ និងបន្សំ",
+      en: "Combinatorics",
+    };
+  }
+  if (domain === "trig_eq") {
+    return {
+      km: "សមីការត្រីកោណមាត្រ",
+      en: "Trigonometric Equations",
+    };
+  }
+  if (domain === "sequences") {
+    return {
+      km: "ស្វ៊ីត និងផលបូក",
+      en: "Sequences & Sums",
+    };
+  }
   if (domain === "inequalities") {
     return {
       km: "វិសមីការ",
@@ -202,6 +232,15 @@ function getFormalIntroKhmer(domain: string): string {
   }
   if (domain === "complex_nums") {
     return "ដោះស្រាយចំនួនកុំផ្លិច";
+  }
+  if (domain === "combinatorics") {
+    return "គណនា ឬដោះស្រាយចម្លាស់-បន្សំ";
+  }
+  if (domain === "trig_eq") {
+    return "ដោះស្រាយសមីការត្រីកោណមាត្រ";
+  }
+  if (domain === "sequences") {
+    return "គណនាស្វ៊ីត និងផលបូក";
   }
   if (domain === "inequalities") {
     return "ដោះស្រាយវិសមីការ";

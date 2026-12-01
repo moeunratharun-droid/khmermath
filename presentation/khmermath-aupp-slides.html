@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KhmerMath — Minimal Dark Software Engineering Deck</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Kantumruy+Pro:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      /* Simple Dark Mode + 1 Topic Accent (Sky Blue for Web / Math Solver) */
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --accent-border: rgba(56, 189, 248, 0.35);
+
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Consolas", monospace;
+      --font-khmer: "Kantumruy Pro", "Leelawadee UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background: #070a0f;
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 20px 52px;
+    }
+
+    .viewport {
+      width: min(calc(100vw - 40px), calc((100vh - 68px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .scaler {
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+    }
+
+    /* ===================================================================== */
+    /* FRAME & 0.3s SUBTLE FADE TRANSITION                                   */
+    /* ===================================================================== */
+    .frame {
+      width: 1280px;
+      height: 720px;
+      position: absolute;
+      inset: 0;
+      padding: 60px 76px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .frame.active {
+      opacity: 1;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    /* Step Reveal: opacity + 8px upward glide */
+    [data-step] {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+
+    [data-step].visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ===================================================================== */
+    /* TYPOGRAPHY                                                            */
+    /* ===================================================================== */
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 48px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+      color: var(--text);
+    }
+
+    h2 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      color: var(--text);
+    }
+
+    h3 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    .lead {
+      font-size: 20px;
+      line-height: 1.5;
+      color: var(--muted);
+      max-width: 760px;
+    }
+
+    .body-text {
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .accent {
+      color: var(--accent);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    .frame-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--muted);
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ===================================================================== */
+    /* LAYOUT 1: MINIMAL COVER                                               */
+    /* ===================================================================== */
+    .cover-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+      max-width: 900px;
+    }
+
+    .cover-rule {
+      width: 56px;
+      height: 3px;
+      background: var(--accent);
+    }
+
+    .meta-row {
+      display: flex;
+      gap: 28px;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+
+    /* ===================================================================== */
+    /* LAYOUT 2: 50/50 SPLIT                                                 */
+    /* ===================================================================== */
+    .split-50 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      align-items: stretch;
+      flex: 1;
+      margin: 28px 0 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .plain-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .plain-list li {
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--text);
+      padding-left: 18px;
+      position: relative;
+    }
+
+    .plain-list li::before {
+      content: "—";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-family: var(--font-mono);
+    }
+
+    .plain-list li.dim {
+      color: var(--muted);
+    }
+
+    /* ===================================================================== */
+    /* LAYOUT 3: HORIZONTAL 4-STEP FLOW                                      */
+    /* ===================================================================== */
+    .flow-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      flex: 1;
+      align-items: center;
+      margin: 24px 0 18px;
+    }
+
+    .flow-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 26px 22px;
+      height: 292px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+
+    .flow-card p {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .flow-tech {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text);
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .endpoint-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 13px 20px;
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    /* ===================================================================== */
+    /* LAYOUT 4: CODE FOCUS (MAX 11 LINES + LINE SPOTLIGHT)                  */
+    /* ===================================================================== */
+    .code-wrap {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 28px;
+      align-items: center;
+      flex: 1;
+      margin: 24px 0 18px;
+    }
+
+    .code-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .code-bar {
+      padding: 11px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .code-body {
+      padding: 20px 22px;
+      font-family: var(--font-mono);
+      font-size: 15.5px;
+      line-height: 1.72;
+      color: var(--text);
+      white-space: pre;
+    }
+
+    .cl {
+      display: block;
+      padding: 1px 10px;
+      margin: 0 -10px;
+      border-left: 2px solid transparent;
+      border-radius: 4px;
+      transition: opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .code-panel.spot .cl {
+      opacity: 0.34;
+    }
+
+    .code-panel.spot .cl.hi {
+      opacity: 1;
+      background: var(--accent-soft);
+      border-left-color: var(--accent);
+    }
+
+    .kw { color: var(--accent); }
+    .cm { color: var(--muted); }
+
+    .code-notes {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .note-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .note-box.active-note {
+      border-color: var(--accent-border);
+    }
+
+    .note-box .mono-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .note-box p {
+      font-size: 17px;
+      line-height: 1.48;
+      color: var(--text);
+    }
+
+    /* ===================================================================== */
+    /* UI MOCKUP INSIDE 50/50 SPLIT (FRAME 7)                                */
+    /* ===================================================================== */
+    .phone-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .phone-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .eq-box {
+      background: var(--bg);
+      border: 1px solid var(--accent-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      color: var(--text);
+    }
+
+    .solve-btn {
+      background: var(--accent);
+      color: #0d1117;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      font-family: var(--font-khmer);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .sol-line {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-khmer);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+
+    .sol-hint {
+      background: var(--accent-soft);
+      border-left: 2px solid var(--accent);
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-family: var(--font-khmer);
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* ===================================================================== */
+    /* LAYOUT 5: BIG METRIC / TRADE-OFF COMPARISON                           */
+    /* ===================================================================== */
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin: 26px 0 22px;
+    }
+
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px 26px;
+    }
+
+    .big-num {
+      font-family: var(--font-mono);
+      font-size: 40px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.1;
+      margin-bottom: 8px;
+    }
+
+    .metric-card p {
+      font-size: 16px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      flex: 1;
+      margin-bottom: 16px;
+    }
+
+    .compare-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px 26px;
+    }
+
+    .compare-card.chosen {
+      border-color: var(--accent-border);
+    }
+
+    /* ===================================================================== */
+    /* MINIMAL COUNTER BAR & NOTES DRAWER OUTSIDE 1280x720 STAGE             */
+    /* ===================================================================== */
+    .hud {
+      position: fixed;
+      bottom: 12px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      z-index: 30;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .hud-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--accent-border);
+    }
+
+    .hud-btn.active {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .notes-drawer {
+      position: fixed;
+      bottom: 50px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(860px, calc(100vw - 40px));
+      background: var(--surface);
+      border: 1px solid var(--accent-border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      display: none;
+      z-index: 35;
+    }
+
+    .notes-drawer.open {
+      display: block;
+    }
+
+    .notes-drawer h4 {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .notes-drawer p {
+      font-size: 14px;
+      line-height: 1.58;
+      color: var(--text);
+    }
+
+    @media print {
+      @page { size: 13.33in 7.5in; margin: 0; }
+      html, body { overflow: visible !important; background: #0d1117 !important; }
+      .hud, .notes-drawer { display: none !important; }
+      .stage { padding: 0 !important; display: block !important; height: auto !important; }
+      .viewport { width: 1280px !important; height: auto !important; aspect-ratio: auto !important; border: none !important; border-radius: 0 !important; }
+      .scaler { position: static !important; transform: none !important; height: auto !important; }
+      .frame { position: relative !important; opacity: 1 !important; page-break-after: always; break-after: page; }
+      [data-step] { opacity: 1 !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="viewport" id="viewport" title="Click or press ArrowRight / Space to advance">
+      <div class="scaler" id="scaler">
+
+        <!-- ============================================================ -->
+        <!-- FRAME 1: MINIMAL COVER                                       -->
+        <!-- ============================================================ -->
+        <section
+          class="frame active"
+          data-notes="Hey everyone—I built KhmerMath, a mobile-first math solver for Cambodian students in Grades 7 to 12. Instead of guessing steps with an LLM, it verifies every line in SymPy before showing anything on screen. All 438 automated tests pass right now."
+        >
+          <div class="cover-wrap">
+            <span class="kicker">KhmerMath • Software Development Project</span>
+            <h1>SymPy-verified math solver for Cambodian Grades 7–12</h1>
+            <div class="cover-rule"></div>
+            <p class="lead" data-step="1">
+              Direct equation input that outputs formal Khmer exam steps and blocks any unverified answer.
+            </p>
+            <div class="meta-row" data-step="2">
+              <span>MOEUN Ratharun</span>
+              <span class="accent">438 / 438 pytest passing</span>
+              <span>github.com/moeunratharun-droid/khmermath</span>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath</span>
+            <span>01 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 2: 50/50 SPLIT — PROBLEM & V1 SCOPE                    -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="Two things go wrong when Cambodian students use existing math apps for BacII prep. Foreign apps skip MoEYS Khmer exam notation, and chatbots flip radical signs or drop log domain checks without warning. So for v1, I kept scope tight: 12 symbolic solvers, instant keypad entry, and zero login or OCR yet."
+        >
+          <div>
+            <span class="kicker">01 • Problem &amp; Scope</span>
+            <h2>Why existing math tools miss BacII exams</h2>
+          </div>
+
+          <div class="split-50">
+            <div class="card">
+              <div>
+                <h3>What breaks today</h3>
+                <ul class="plain-list">
+                  <li data-step="1">Foreign apps skip MoEYS Khmer paper notation and mix hints into exam lines.</li>
+                  <li data-step="2">AI chatbots flip negative radical signs and drop <span class="mono">u(x) &gt; 0</span> checks silently.</li>
+                </ul>
+              </div>
+              <span class="mono muted" style="font-size: 13px;">Grades 7–12 • Cambodian MoEYS curriculum</span>
+            </div>
+
+            <div class="card">
+              <div>
+                <h3>Version 1 boundaries</h3>
+                <ul class="plain-list">
+                  <li data-step="3">Built 12 verified symbolic solvers, a MathLive keypad, and a SymPy proof gate.</li>
+                  <li class="dim" data-step="4">Skipped camera OCR, user accounts, and diagram geometry proofs for v1.</li>
+                </ul>
+              </div>
+              <span class="mono accent" style="font-size: 13px;">Zero login • Opens straight to keypad</span>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • problem &amp; scope</span>
+            <span>02 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 3: HORIZONTAL 4-STEP FLOW — REQUEST PIPELINE           -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="Here's how one request moves when a student taps Solve. Next.js 16 and MathLive serialize clean LaTeX and post JSON to FastAPI. MathRouter picks the right BaseSolver, verifier.py proves every step in SymPy, and KaTeX renders the formal Khmer output."
+        >
+          <div>
+            <span class="kicker">02 • Architecture</span>
+            <h2>How a request moves end to end</h2>
+          </div>
+
+          <div class="flow-grid">
+            <div class="flow-card" data-step="1">
+              <div>
+                <div class="step-num">01 / INPUT</div>
+                <h3>MathLive Client</h3>
+                <p>60-key keypad and static SVG unit circle turn taps into clean LaTeX.</p>
+              </div>
+              <div class="flow-tech">Next.js 16 • TypeScript</div>
+            </div>
+
+            <div class="flow-card" data-step="2">
+              <div>
+                <div class="step-num">02 / ROUTE</div>
+                <h3>FastAPI Router</h3>
+                <p>Pydantic validates input and <span class="mono">MathRouter</span> picks a priority solver.</p>
+              </div>
+              <div class="flow-tech">FastAPI • router.py</div>
+            </div>
+
+            <div class="flow-card" data-step="3">
+              <div>
+                <div class="step-num">03 / VERIFY</div>
+                <h3>SymPy Gate</h3>
+                <p>Re-checks every step and final answer before allowing <span class="mono">solved</span>.</p>
+              </div>
+              <div class="flow-tech">SymPy • verifier.py</div>
+            </div>
+
+            <div class="flow-card" data-step="4">
+              <div>
+                <div class="step-num">04 / RENDER</div>
+                <h3>KaTeX Exam UI</h3>
+                <p>Shows formal Khmer steps with tap-to-reveal notes, or <span class="mono">unsupported</span>.</p>
+              </div>
+              <div class="flow-tech">KaTeX • ខ្មែរ / EN</div>
+            </div>
+          </div>
+
+          <div class="endpoint-strip" data-step="5">
+            <span><span class="accent">GET</span> /health → {"status": "ok"}</span>
+            <span><span class="accent">POST</span> /api/solve → status: "solved" | "unsupported"</span>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • request pipeline</span>
+            <span>03 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 4: CODE FOCUS — backend/app/core/router.py             -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-code="router"
+          data-notes="Here's backend/app/core/router.py. First, we loop through solvers in priority order after stripping LaTeX commands, so complex i and ODEs never collide with basic algebra. Next, solver.solve() runs the SymPy proof gate. If nothing matches, it returns a clean unsupported payload instead of crashing."
+        >
+          <div>
+            <span class="kicker">03 • Core Code 1</span>
+            <h2>Priority dispatch in <span class="mono accent" style="font-size: 30px;">router.py</span></h2>
+          </div>
+
+          <div class="code-wrap">
+            <div class="code-panel" id="codeRouter">
+              <div class="code-bar">
+                <span>backend/app/core/router.py</span>
+                <span>11 lines • Python</span>
+              </div>
+              <div class="code-body"><span class="cl" data-line="1"><span class="kw">class</span> MathRouter:</span>
+<span class="cl" data-line="2">    <span class="kw">def</span> solve(self, latex: str) -&gt; SolveResponse:</span>
+<span class="cl" data-line="3">        cleaned = latex.strip()</span>
+<span class="cl" data-line="4">        <span class="kw">for</span> solver <span class="kw">in</span> self._solvers:</span>
+<span class="cl" data-line="5">            <span class="kw">if</span> solver.can_solve(cleaned):</span>
+<span class="cl" data-line="6">                <span class="kw">return</span> solver.solve(cleaned)  <span class="cm"># SymPy gate</span></span>
+<span class="cl" data-line="7">        <span class="kw">return</span> SolveResponse(</span>
+<span class="cl" data-line="8">            status="unsupported",</span>
+<span class="cl" data-line="9">            domain="unknown",</span>
+<span class="cl" data-line="10">            problem_latex=cleaned,</span>
+<span class="cl" data-line="11">        )</span></div>
+            </div>
+
+            <div class="code-notes">
+              <div class="note-box" data-step="1" data-note-for="1">
+                <span class="mono-tag">LINES 4–5</span>
+                <p>Detectors strip LaTeX commands first, so ODEs and complex <span class="mono">i</span> run before algebra.</p>
+              </div>
+              <div class="note-box" data-step="2" data-note-for="2">
+                <span class="mono-tag">LINE 6</span>
+                <p>Each MoEYS topic plugs in as one <span class="mono">BaseSolver</span> and proves its own draft.</p>
+              </div>
+              <div class="note-box" data-step="3" data-note-for="3">
+                <span class="mono-tag">LINES 7–11</span>
+                <p>Unmatched syntax returns a typed <span class="mono">unsupported</span> JSON payload instead of a 500.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • priority router</span>
+            <span>04 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 5: 50/50 SPLIT — 12 MOEYS SOLVER MODULES               -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="Inside backend/app/solvers, 12 independent modules cover Grades 7 through 12. On the left are the six Grade 11 and 12 BacII topics—limits, calculus, ODEs, exponentials, logs, and complex numbers. On the right are the six foundational algebra and arithmetic modules."
+        >
+          <div>
+            <span class="kicker">04 • Curriculum Modules</span>
+            <h2>12 independent MoEYS solver modules</h2>
+          </div>
+
+          <div class="split-50">
+            <div class="card">
+              <div>
+                <h3>Grades 11–12 &amp; BacII</h3>
+                <ul class="plain-list">
+                  <li data-step="1">Limits across 8 forms, conjugates, trig, and Euler <span class="mono">1^∞</span>.</li>
+                  <li data-step="2">1st/2nd derivatives, u-sub, by parts, and definite integrals.</li>
+                  <li data-step="3">1st/2nd-order ODEs, exponentials, logs, and complex <span class="mono">ℂ</span>.</li>
+                </ul>
+              </div>
+              <span class="mono accent" style="font-size: 13px;">6 upper-secondary modules</span>
+            </div>
+
+            <div class="card">
+              <div>
+                <h3>Grades 7–10 Foundations</h3>
+                <ul class="plain-list">
+                  <li data-step="4">Linear, rational, quadratic <span class="mono">Δ/Δ'</span>, biquadratic, and 2×2 systems.</li>
+                  <li data-step="5">Linear and quadratic inequalities with interval sign tables.</li>
+                  <li data-step="6">Polynomials, prime factorization, GCD/LCM, and exact PEMDAS.</li>
+                </ul>
+              </div>
+              <span class="mono muted" style="font-size: 13px;">6 algebra &amp; number modules</span>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • backend/app/solvers/</span>
+            <span>05 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 6: CODE FOCUS — backend/app/core/verifier.py           -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-code="verifier"
+          data-notes="This is backend/app/core/verifier.py, which enforces our Never-Guess rule. First, SymPy computes the ground-truth limit on its own. Next, we compare the solver's final expression against SymPy. Finally, we loop through every intermediate step—if even one algebraic step breaks equivalence, the draft is rejected."
+        >
+          <div>
+            <span class="kicker">05 • Core Code 2</span>
+            <h2>SymPy proof gate in <span class="mono accent" style="font-size: 30px;">verifier.py</span></h2>
+          </div>
+
+          <div class="code-wrap">
+            <div class="code-panel" id="codeVerifier">
+              <div class="code-bar">
+                <span>backend/app/core/verifier.py</span>
+                <span>11 lines • SymPy Oracle</span>
+              </div>
+              <div class="code-body"><span class="cl" data-line="1"><span class="kw">def</span> verify_limit_solution(parsed, draft) -&gt; bool:</span>
+<span class="cl" data-line="2">    truth = compute_ground_truth_limit(parsed, draft.allow_infinity)</span>
+<span class="cl" data-line="3">    <span class="kw">if</span> truth <span class="kw">is</span> None:</span>
+<span class="cl" data-line="4">        <span class="kw">return</span> False</span>
+<span class="cl" data-line="5">    <span class="kw">if not</span> _expressions_equal(draft.final_sympy_expr, truth):</span>
+<span class="cl" data-line="6">        <span class="kw">return</span> False</span>
+<span class="cl" data-line="7">    <span class="kw">for</span> step <span class="kw">in</span> draft.steps:</span>
+<span class="cl" data-line="8">        target = parsed.expr <span class="kw">if</span> step.check_kind == "symbolic" <span class="kw">else</span> truth</span>
+<span class="cl" data-line="9">        <span class="kw">if not</span> _expressions_equal(step.sympy_expr, target, var=parsed.var):</span>
+<span class="cl" data-line="10">            <span class="kw">return</span> False</span>
+<span class="cl" data-line="11">    <span class="kw">return</span> True</span></div>
+            </div>
+
+            <div class="code-notes">
+              <div class="note-box" data-step="1" data-note-for="1">
+                <span class="mono-tag">LINES 2–4</span>
+                <p>SymPy solves the limit on its own first—if it returns <span class="mono">None</span>, we abort.</p>
+              </div>
+              <div class="note-box" data-step="2" data-note-for="2">
+                <span class="mono-tag">LINES 5–6</span>
+                <p>Compares the solver's final expression symbolically against SymPy's truth.</p>
+              </div>
+              <div class="note-box" data-step="3" data-note-for="3">
+                <span class="mono-tag">LINES 7–10</span>
+                <p>Checks every middle step—one wrong algebraic rewrite blocks the whole draft.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • never-guess rule</span>
+            <span>06 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 7: 50/50 SPLIT — MOBILE UI SHOWCASE                    -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="On the left is the mobile screen solving a Grade 12 exponential equation. Notice the formal Khmer lines stay clean, while the tinted explanation only opens when a student taps that step. Flipping the language toggle translates UI labels and hints to English while keeping the formal exam paper steps in Khmer."
+        >
+          <div>
+            <span class="kicker">06 • Interface Design</span>
+            <h2>Formal exam steps stay separate from hints</h2>
+          </div>
+
+          <div class="split-50">
+            <div class="phone-card">
+              <div class="phone-top">
+                <span>Σ &nbsp;KhmerMath</span>
+                <span class="mono muted" style="font-size: 12px;">ខ្មែរ / EN • Dark / Light</span>
+              </div>
+              <div class="eq-box">e^{2x} − 3e^x + 2 = 0</div>
+              <div class="solve-btn">ដោះស្រាយលំហាត់ →</div>
+              <div class="sol-line">1. តាង t = e^x (t &gt; 0) ⇒ t² − 3t + 2 = 0</div>
+              <div class="sol-hint" data-step="1">
+                តាង t = e^x &gt; 0 ដើម្បីដោះស្រាយសមីការដឺក្រេទី ២ ហើយបដិសេធឫស t ≤ 0។
+              </div>
+              <div class="sol-line" style="border-color: var(--accent-border); font-weight: 700;">
+                ដូចនេះ x₁ = 0, x₂ = ln(2)
+              </div>
+            </div>
+
+            <div class="card">
+              <div>
+                <h3>Built for fast mobile study</h3>
+                <ul class="plain-list">
+                  <li data-step="2">Opens right to the MathLive input—no login wall or grade menu.</li>
+                  <li data-step="3">The <span class="mono">=</span> key strictly types equals instead of submitting early.</li>
+                  <li data-step="4"><span class="mono">ខ្មែរ / EN</span> translates UI and hints while keeping exam steps in Khmer.</li>
+                </ul>
+              </div>
+              <span class="mono muted" style="font-size: 13px;">360px–430px mobile-first • 2-col desktop</span>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • frontend/</span>
+            <span>07 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 8: HORIZONTAL 4-STEP FLOW — LIVE DEMO SCRIPT           -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="Here's the exact 4-step live demo I'll run next. First I'll type e^{2x} - 3e^x + 2 = 0 on the keypad, hit Solve to hit POST /api/solve, tap a formal line to open its Khmer and English explanation, and finish by entering an improper integral with a pole to show our unsupported fallback."
+        >
+          <div>
+            <span class="kicker">07 • Live Demo Path</span>
+            <h2>Four checks we'll run live</h2>
+          </div>
+
+          <div class="flow-grid">
+            <div class="flow-card" data-step="1">
+              <div>
+                <div class="step-num">STEP 01</div>
+                <h3>Enter Equation</h3>
+                <p>Type <span class="mono">e^{2x}-3e^x+2=0</span> directly on the MathLive keypad.</p>
+              </div>
+              <div class="flow-tech">Visual LaTeX input</div>
+            </div>
+
+            <div class="flow-card" data-step="2">
+              <div>
+                <div class="step-num">STEP 02</div>
+                <h3>Verify in SymPy</h3>
+                <p>Call <span class="mono">POST /api/solve</span> and prove both real roots <span class="mono">0, ln(2)</span>.</p>
+              </div>
+              <div class="flow-tech">status: "solved"</div>
+            </div>
+
+            <div class="flow-card" data-step="3">
+              <div>
+                <div class="step-num">STEP 03</div>
+                <h3>Toggle Hints</h3>
+                <p>Tap step 1 to reveal why-notes and flip labels between Khmer and English.</p>
+              </div>
+              <div class="flow-tech">Strict separation UX</div>
+            </div>
+
+            <div class="flow-card" data-step="4">
+              <div>
+                <div class="step-num">STEP 04</div>
+                <h3>Trigger Guard</h3>
+                <p>Submit an integral crossing an interior pole to verify the safe fallback.</p>
+              </div>
+              <div class="flow-tech">status: "unsupported"</div>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • live demo</span>
+            <span>08 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 9: BIG METRIC / TRADE-OFF COMPARISON                   -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="Every module has automated tests and tampering checks. All 438 pytest cases pass in 6.31 seconds—around 14 milliseconds per verified solve—and ESLint, TypeScript, and next build pass with zero errors. Going with SymPy meant writing more parser code up front, but we pay zero token fees and control every Khmer phrase in khmer_phrases.py."
+        >
+          <div>
+            <span class="kicker">08 • Testing &amp; Trade-Offs</span>
+            <h2>Measured test results and why we skipped LLMs</h2>
+          </div>
+
+          <div class="metric-row">
+            <div class="metric-card" data-step="1">
+              <div class="big-num">438 / 438</div>
+              <p>Pytest cases passing with 0 warnings across all 12 solver modules.</p>
+            </div>
+            <div class="metric-card" data-step="2">
+              <div class="big-num">6.31 s</div>
+              <p>Full suite runtime (~14 ms per verified solve) including tampered-step checks.</p>
+            </div>
+            <div class="metric-card" data-step="3">
+              <div class="big-num">0 errors</div>
+              <p>Clean ESLint, <span class="mono">tsc --noEmit</span>, and production <span class="mono">next build</span>.</p>
+            </div>
+          </div>
+
+          <div class="compare-grid">
+            <div class="compare-card chosen" data-step="4">
+              <h3>SymPy Engine (Chosen)</h3>
+              <ul class="plain-list" style="margin-top: 10px; gap: 10px;">
+                <li>$0 inference cost and deterministic symbolic proofs.</li>
+                <li>All Khmer wording isolated in <span class="mono">khmer_phrases.py</span>.</li>
+              </ul>
+            </div>
+
+            <div class="compare-card" data-step="5">
+              <h3 class="muted">Pure LLM Wrapper (Rejected)</h3>
+              <ul class="plain-list" style="margin-top: 10px; gap: 10px;">
+                <li class="dim">Silent sign flips and unverified domain drops on exams.</li>
+                <li class="dim">Ongoing API costs and unstable Khmer math terminology.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • verification &amp; trade-offs</span>
+            <span>09 / 10</span>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- FRAME 10: MINIMAL CLOSING & Q&A                              -->
+        <!-- ============================================================ -->
+        <section
+          class="frame"
+          data-notes="That's KhmerMath—exam-ready Khmer steps backed by SymPy proofs at zero API cost. Next on my roadmap are matrices, sequences, trig equations, and conic sections using the same BaseSolver pattern. Everything is on GitHub—happy to answer questions or test any problem live."
+        >
+          <div class="cover-wrap">
+            <span class="kicker">09 • Next Phase &amp; Q&amp;A</span>
+            <h1>Ready for questions and live testing</h1>
+            <div class="cover-rule"></div>
+            <p class="lead" data-step="1">
+              Next modules on the same <span class="mono accent">BaseSolver</span> pattern: matrices, determinants, sequences, trig equations, and conics.
+            </p>
+            <div class="meta-row" data-step="2">
+              <span class="accent">github.com/moeunratharun-droid/khmermath</span>
+              <span>Vercel ready • FastAPI + Next.js 16</span>
+            </div>
+          </div>
+
+          <div class="frame-footer">
+            <span>khmermath • thank you</span>
+            <span>10 / 10</span>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Collapsible Speaker Notes Drawer -->
+  <div class="notes-drawer" id="notesDrawer" role="region" aria-label="Speaker Notes">
+    <h4 id="notesTitle">Speaker Notes — Frame 01</h4>
+    <p id="notesBody"></p>
+  </div>
+
+  <!-- Minimal Frame & Step Counter Outside the 1280x720 Stage -->
+  <div class="hud">
+    <span id="hudStatus">Frame 01 / 10 • Step 0 / 2 • Click or ← / →</span>
+    <div class="hud-actions">
+      <button class="hud-btn" id="prevBtn" type="button">←</button>
+      <button class="hud-btn" id="nextBtn" type="button">→</button>
+      <button class="hud-btn" id="replayBtn" type="button">Replay (R)</button>
+      <button class="hud-btn" id="showAllBtn" type="button">Show All (A)</button>
+      <button class="hud-btn" id="notesBtn" type="button">Notes (N)</button>
+      <button class="hud-btn" id="fsBtn" type="button">Fullscreen (F)</button>
+    </div>
+  </div>
+
+  <script>
+    const frames = Array.from(document.querySelectorAll(".frame"));
+    const viewport = document.getElementById("viewport");
+    const scaler = document.getElementById("scaler");
+    const hudStatus = document.getElementById("hudStatus");
+    const notesDrawer = document.getElementById("notesDrawer");
+    const notesTitle = document.getElementById("notesTitle");
+    const notesBody = document.getElementById("notesBody");
+    const notesBtn = document.getElementById("notesBtn");
+    const showAllBtn = document.getElementById("showAllBtn");
+
+    const CODE_SPOTS = {
+      router: {
+        panel: document.getElementById("codeRouter"),
+        map: { 0: [], 1: [4, 5], 2: [6], 3: [7, 8, 9, 10, 11] },
+      },
+      verifier: {
+        panel: document.getElementById("codeVerifier"),
+        map: { 0: [], 1: [2, 3, 4], 2: [5, 6], 3: [7, 8, 9, 10] },
+      },
+    };
+
+    let frameIdx = 0;
+    let stepIdx = 0;
+    let showAll = false;
+
+    function scaleCanvas() {
+      const rect = viewport.getBoundingClientRect();
+      scaler.style.transform = `scale(${rect.width / 1280})`;
+    }
+
+    function maxSteps(el) {
+      const nums = Array.from(el.querySelectorAll("[data-step]"))
+        .map((n) => Number(n.dataset.step || 0));
+      return nums.length ? Math.max(...nums) : 0;
+    }
+
+    function syncCode(key, eff, frameEl) {
+      const cfg = CODE_SPOTS[key];
+      if (!cfg || !cfg.panel) return;
+      const lines = Array.from(cfg.panel.querySelectorAll(".cl"));
+      const active = showAll ? [] : (cfg.map[eff] || []);
+      if (active.length === 0) {
+        cfg.panel.classList.remove("spot");
+        lines.forEach((l) => l.classList.remove("hi"));
+      } else {
+        cfg.panel.classList.add("spot");
+        lines.forEach((l) => l.classList.toggle("hi", active.includes(Number(l.dataset.line))));
+      }
+      frameEl.querySelectorAll("[data-note-for]").forEach((box) => {
+        box.classList.toggle("active-note", !showAll && Number(box.dataset.noteFor) === eff);
+      });
+    }
+
+    function render() {
+      frames.forEach((f, idx) => {
+        const isActive = idx === frameIdx;
+        f.classList.toggle("active", isActive);
+        if (isActive) {
+          const total = maxSteps(f);
+          const eff = showAll ? total : stepIdx;
+          f.querySelectorAll("[data-step]").forEach((el) => {
+            el.classList.toggle("visible", Number(el.dataset.step || 0) <= eff);
+          });
+          if (f.dataset.code) {
+            syncCode(f.dataset.code, eff, f);
+          }
+          const nStr = String(frameIdx + 1).padStart(2, "0");
+          const tStr = String(frames.length).padStart(2, "0");
+          hudStatus.textContent = `Frame ${nStr} / ${tStr} • Step ${eff} / ${total} • Click or ← / →`;
+          notesTitle.textContent = `Speaker Notes — Frame ${nStr}`;
+          notesBody.textContent = f.dataset.notes || "";
+        }
+      });
+      showAllBtn.textContent = showAll ? "Reset (A)" : "Show All (A)";
+      showAllBtn.classList.toggle("active", showAll);
+    }
+
+    function advance() {
+      const total = maxSteps(frames[frameIdx]);
+      if (!showAll && stepIdx < total) {
+        stepIdx += 1;
+        render();
+        return;
+      }
+      if (frameIdx < frames.length - 1) {
+        frameIdx += 1;
+        stepIdx = showAll ? maxSteps(frames[frameIdx]) : 0;
+        render();
+      }
+    }
+
+    function retreat() {
+      if (!showAll && stepIdx > 0) {
+        stepIdx -= 1;
+        render();
+        return;
+      }
+      if (frameIdx > 0) {
+        frameIdx -= 1;
+        stepIdx = maxSteps(frames[frameIdx]);
+        render();
+      }
+    }
+
+    function replay() {
+      showAll = false;
+      stepIdx = 0;
+      render();
+    }
+
+    viewport.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      advance();
+    });
+
+    document.getElementById("nextBtn").onclick = (e) => { e.stopPropagation(); advance(); };
+    document.getElementById("prevBtn").onclick = (e) => { e.stopPropagation(); retreat(); };
+    document.getElementById("replayBtn").onclick = (e) => { e.stopPropagation(); replay(); };
+    showAllBtn.onclick = (e) => {
+      e.stopPropagation();
+      showAll = !showAll;
+      stepIdx = showAll ? maxSteps(frames[frameIdx]) : 0;
+      render();
+    };
+    notesBtn.onclick = (e) => {
+      e.stopPropagation();
+      notesDrawer.classList.toggle("open");
+      notesBtn.classList.toggle("active", notesDrawer.classList.contains("open"));
+    };
+    document.getElementById("fsBtn").onclick = (e) => {
+      e.stopPropagation();
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+        e.preventDefault();
+        advance();
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        retreat();
+      } else if (e.key.toLowerCase() === "n") {
+        notesDrawer.classList.toggle("open");
+        notesBtn.classList.toggle("active", notesDrawer.classList.contains("open"));
+      } else if (e.key.toLowerCase() === "a") {
+        showAll = !showAll;
+        stepIdx = showAll ? maxSteps(frames[frameIdx]) : 0;
+        render();
+      } else if (e.key.toLowerCase() === "r") {
+        replay();
+      } else if (e.key.toLowerCase() === "f") {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      }
+    });
+
+    window.addEventListener("resize", scaleCanvas);
+    render();
+    scaleCanvas();
+  </script>
+</body>
+</html>
