@@ -12,6 +12,11 @@ interface ApiSolutionStep {
   step_number: number;
   formal_latex: string;
   formal_khmer_prefix: string;
+  connector_km?: string | null;
+  connector_en?: string | null;
+  inline_note_km?: string | null;
+  inline_note_en?: string | null;
+  is_continuation?: boolean;
   explanation_km: string;
   explanation_en: string;
 }
@@ -283,6 +288,11 @@ export async function solveProblemApi(latex: string): Promise<SolveResponse> {
     const steps: SolutionStep[] = data.steps.map((step) => ({
       id: `step-${step.step_number}`,
       khmerLead: step.formal_khmer_prefix || undefined,
+      connectorKm: step.connector_km || step.formal_khmer_prefix || undefined,
+      connectorEn: step.connector_en || undefined,
+      inlineNoteKm: step.inline_note_km || undefined,
+      inlineNoteEn: step.inline_note_en || undefined,
+      isContinuation: Boolean(step.is_continuation),
       latex: step.formal_latex,
       explanation: {
         title: {

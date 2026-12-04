@@ -284,7 +284,7 @@ class TrigEqSolver:
         steps.append(
             SolutionStep(
                 step_number=n_step,
-                formal_khmer_prefix="សមីការសមមូល" if n_step > 1 else "យើងមាន",
+                formal_khmer_prefix=kp.FORMAL_WE_GET if n_step > 1 else kp.FORMAL_GIVEN,
                 formal_latex=rf"{fn_u_tex} = {sp.latex(c_val)}",
                 explanation_km=km_iso,
                 explanation_en=en_iso,
@@ -302,8 +302,10 @@ class TrigEqSolver:
             steps.append(
                 SolutionStep(
                     step_number=n_step,
-                    formal_khmer_prefix="ដោយ",
-                    formal_latex=rf"-1 \le {fn_u_tex} \le 1 \text{{ តែ }} \left|{sp.latex(c_val)}\right| > 1 \implies S = \emptyset",
+                    formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                    formal_latex=rf"S = \emptyset",
+                    inline_note_km=f"ព្រោះ -1 ≤ {fn_name} ≤ 1 តែ |{sp.latex(c_val)}| > 1",
+                    inline_note_en=f"because −1 ≤ {fn_name} ≤ 1 and |{sp.latex(c_val)}| > 1",
                     explanation_km=km_ns,
                     explanation_en=en_ns,
                 )
@@ -420,8 +422,10 @@ class TrigEqSolver:
                 prefix = [
                     SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix="ចែកនឹង cos ≠ 0",
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=rf"{_fn_latex('tan', u)} = {sp.latex(tan_val)}",
+                        inline_note_km="ព្រោះ cos ≠ 0",
+                        inline_note_en="since cos ≠ 0",
                         explanation_km=km_div,
                         explanation_en=en_div,
                     )
@@ -438,7 +442,7 @@ class TrigEqSolver:
                 prefix = [
                     SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix="ជំនួសអត្តសញ្ញាណ",
+                        formal_khmer_prefix=kp.FORMAL_SINCE,
                         formal_latex=rf"\sin^2({sp.latex(u)}) = 1 - \cos^2({sp.latex(u)}) \implies {sp.latex(rewritten_trig)} = 0",
                         explanation_km=km_py,
                         explanation_en=en_py,
@@ -458,7 +462,7 @@ class TrigEqSolver:
                 prefix = [
                     SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix="ជំនួសអត្តសញ្ញាណ",
+                        formal_khmer_prefix=kp.FORMAL_SINCE,
                         formal_latex=rf"\cos^2({sp.latex(u)}) = 1 - \sin^2({sp.latex(u)}) \implies {sp.latex(rewritten_trig)} = 0",
                         explanation_km=km_py,
                         explanation_en=en_py,
@@ -554,7 +558,7 @@ class TrigEqSolver:
         steps.append(
             SolutionStep(
                 step_number=n_step,
-                formal_khmer_prefix="ដោះស្រាយតាម t",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=rf"\Delta = {sp.latex(delta)} \implies " + r", \quad ".join(root_labels),
                 explanation_km="ដោះស្រាយរកឫស t រួចពិនិត្យលក្ខខណ្ឌតម្លៃត្រីកោណមាត្រ។",
                 explanation_en="Solve for t and filter roots against the valid trigonometric range.",

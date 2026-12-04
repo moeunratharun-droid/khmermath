@@ -281,8 +281,10 @@ class ODESolver:
             steps.append(
                 SolutionStep(
                     step_number=step_num,
-                    formal_khmer_prefix="",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=f"{disc_tex} > 0 \\Rightarrow r_1 = {sp.latex(r1)},\\; r_2 = {sp.latex(r2)}",
+                    inline_note_km="ព្រោះ Δ > 0",
+                    inline_note_en="since Δ > 0",
                     explanation_km=km_d,
                     explanation_en=en_d,
                 )
@@ -319,8 +321,10 @@ class ODESolver:
             steps.append(
                 SolutionStep(
                     step_number=step_num,
-                    formal_khmer_prefix="",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=f"{disc_tex} = 0 \\Rightarrow r_1 = r_2 = {sp.latex(r0)}",
+                    inline_note_km="ព្រោះ Δ = 0",
+                    inline_note_en="since Δ = 0",
                     explanation_km=km_d,
                     explanation_en=en_d,
                 )
@@ -370,8 +374,10 @@ class ODESolver:
         steps.append(
             SolutionStep(
                 step_number=step_num,
-                formal_khmer_prefix="",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=f"{disc_tex} < 0 \\Rightarrow r_{{1,2}} = {root_tex}",
+                inline_note_km="ព្រោះ Δ < 0",
+                inline_note_en="since Δ < 0",
                 explanation_km=km_d,
                 explanation_en=en_d,
             )

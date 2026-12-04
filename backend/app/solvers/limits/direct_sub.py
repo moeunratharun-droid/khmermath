@@ -78,8 +78,8 @@ class DirectSubSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
-                    formal_latex=f"L = \\lim_{{{var_latex} \\to {point_latex}}} {lim_body_latex}",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"\\lim_{{{var_latex} \\to {point_latex}}} {lim_body_latex}",
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
                 ),

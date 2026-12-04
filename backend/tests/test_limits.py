@@ -31,7 +31,7 @@ def test_direct_substitution_polynomial() -> None:
     assert len(res.steps) >= 2
     assert res.final_answer_latex is not None
     assert res.final_answer_latex.endswith("= 4")
-    assert res.steps[0].formal_khmer_prefix == "តាង"
+    assert res.steps[0].formal_khmer_prefix == "គេបាន"
     assert all(step.explanation_km and step.explanation_en for step in res.steps)
 
 

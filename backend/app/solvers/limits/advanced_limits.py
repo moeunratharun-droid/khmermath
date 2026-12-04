@@ -107,8 +107,8 @@ class EulerLimitsSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
-                    formal_latex=f"L = \\lim_{{{var_tex} \\to {point_tex}}} {orig_tex}{kp.FORMAL_INDETERMINATE_ONE_INF_LATEX}",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"\\lim_{{{var_tex} \\to {point_tex}}} {orig_tex}{kp.FORMAL_INDETERMINATE_ONE_INF_LATEX}",
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
                 ),
@@ -189,8 +189,8 @@ class ExpLogFactorSolver:
                             DraftStep(
                                 step=SolutionStep(
                                     step_number=1,
-                                    formal_khmer_prefix=kp.FORMAL_LET,
-                                    formal_latex=f"L = \\lim_{{{var_tex} \\to +\\infty}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_INF_INF_LATEX}",
+                                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                    formal_latex=f"\\lim_{{{var_tex} \\to +\\infty}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_INF_INF_LATEX}",
                                     explanation_km=exp1_km,
                                     explanation_en=exp1_en,
                                 ),
@@ -255,8 +255,8 @@ class ExpLogFactorSolver:
                             DraftStep(
                                 step=SolutionStep(
                                     step_number=1,
-                                    formal_khmer_prefix=kp.FORMAL_LET,
-                                    formal_latex=f"L = \\lim_{{{var_tex} \\to +\\infty}} \\left({sp.latex(expr)}\\right){kp.FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX}",
+                                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                    formal_latex=f"\\lim_{{{var_tex} \\to +\\infty}} \\left({sp.latex(expr)}\\right){kp.FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX}",
                                     explanation_km=exp1_km,
                                     explanation_en=exp1_en,
                                 ),
@@ -324,8 +324,8 @@ class ExpLogFactorSolver:
                                 DraftStep(
                                     step=SolutionStep(
                                         step_number=1,
-                                        formal_khmer_prefix=kp.FORMAL_LET,
-                                        formal_latex=f"L = \\lim_{{{var_tex} \\to +\\infty}} \\left({sp.latex(expr)}\\right){kp.FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX}",
+                                        formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                        formal_latex=f"\\lim_{{{var_tex} \\to +\\infty}} \\left({sp.latex(expr)}\\right){kp.FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX}",
                                         explanation_km=exp1_km,
                                         explanation_en=exp1_en,
                                     ),
@@ -420,8 +420,8 @@ class TwoSidedCZeroSolver:
                 DraftStep(
                     step=SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix=kp.FORMAL_LET,
-                        formal_latex=f"L = \\lim_{{{var_tex} \\to {pt_tex}}} {orig_tex}",
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
+                        formal_latex=f"\\lim_{{{var_tex} \\to {pt_tex}}} {orig_tex}",
                         explanation_km=exp1_km,
                         explanation_en=exp1_en,
                     ),
@@ -471,8 +471,8 @@ class TwoSidedCZeroSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
-                    formal_latex=f"L = \\lim_{{{var_tex} \\to {pt_tex}}} {orig_tex}",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"\\lim_{{{var_tex} \\to {pt_tex}}} {orig_tex}",
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
                 ),
@@ -552,8 +552,8 @@ class ZeroTimesInfTrigSolver:
                         DraftStep(
                             step=SolutionStep(
                                 step_number=1,
-                                formal_khmer_prefix=kp.FORMAL_LET,
-                                formal_latex=f"L = \\lim_{{{var_tex} \\to 0}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_ZERO_INF_LATEX}",
+                                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                formal_latex=f"\\lim_{{{var_tex} \\to 0}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_ZERO_INF_LATEX}",
                                 explanation_km=exp1_km,
                                 explanation_en=exp1_en,
                             ),
@@ -619,8 +619,8 @@ class ZeroTimesInfTrigSolver:
                         DraftStep(
                             step=SolutionStep(
                                 step_number=1,
-                                formal_khmer_prefix=kp.FORMAL_LET,
-                                formal_latex=f"L = \\lim_{{{var_tex} \\to {inf_tex}}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_ZERO_INF_LATEX}",
+                                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                formal_latex=f"\\lim_{{{var_tex} \\to {inf_tex}}} {sp.latex(expr)}{kp.FORMAL_INDETERMINATE_ZERO_INF_LATEX}",
                                 explanation_km=exp1_km,
                                 explanation_en=exp1_en,
                             ),

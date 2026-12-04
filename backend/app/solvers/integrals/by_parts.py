@@ -107,14 +107,14 @@ def find_by_parts_antiderivative(
     steps = [
         SolutionStep(
             step_number=1,
-            formal_khmer_prefix=kp.FORMAL_LET,
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
             formal_latex=f"I = \\int {tex_int(integrand)} \\, d{var_tex}",
             explanation_km=km_st,
             explanation_en=en_st,
         ),
         SolutionStep(
             step_number=2,
-            formal_khmer_prefix=kp.FORMAL_CHANGE_VAR,
+            formal_khmer_prefix=kp.FORMAL_LET,
             formal_latex=(
                 f"u = {tex_int(u)} \\Rightarrow du = {tex_int(du_dx)} \\, d{var_tex};\\; "
                 f"dv = {tex_int(dv_factor)} \\, d{var_tex} \\Rightarrow v = {tex_int(v)}"
@@ -124,7 +124,7 @@ def find_by_parts_antiderivative(
         ),
         SolutionStep(
             step_number=3,
-            formal_khmer_prefix="",
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
             formal_latex=f"I = uv - \\int v \\, du = {tex_int(uv_expr)} - \\int {tex_int(rem_integrand)} \\, d{var_tex}",
             explanation_km=km_apply,
             explanation_en=en_apply,
@@ -132,6 +132,7 @@ def find_by_parts_antiderivative(
         SolutionStep(
             step_number=4,
             formal_khmer_prefix="",
+            is_continuation=True,
             formal_latex=f"= {tex_int(antideriv)} + C",
             explanation_km=km_apply,
             explanation_en=en_apply,

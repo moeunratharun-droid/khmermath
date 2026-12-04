@@ -240,13 +240,14 @@ class System2x2Solver:
                 # Substitute x_val back into whichever equation has simpler non-zero b
                 use_eq1 = b1 != 0 and (abs(float(b1.evalf())) <= abs(float(b2.evalf())) or b2 == 0)
                 ba, bb, bc, lbl = (a1, b1, c1, "(1)") if use_eq1 else (a2, b2, c2, "(2)")
+                back_prefix = kp.FORMAL_FROM_EQ1 if use_eq1 else kp.FORMAL_FROM_EQ2
                 km_bk, en_bk = kp.system_back_sub_explanation(x.name, y.name)
                 steps.append(
                     SolutionStep(
                         step_number=step_num,
-                        formal_khmer_prefix=kp.FORMAL_SUBSTITUTE_BACK,
+                        formal_khmer_prefix=back_prefix,
                         formal_latex=(
-                            f"{lbl}: {sp.latex(sp.expand(ba * x_val + bb * y))} = {sp.latex(bc)} "
+                            f"{sp.latex(sp.expand(ba * x_val + bb * y))} = {sp.latex(bc)} "
                             f"\\Rightarrow {y_tex} = {sp.latex(y_val)}"
                         ),
                         explanation_km=km_bk,
@@ -316,13 +317,14 @@ class System2x2Solver:
 
                 use_eq1 = a1 != 0
                 ba, bb, bc, lbl = (a1, b1, c1, "(1)") if use_eq1 else (a2, b2, c2, "(2)")
+                back_prefix = kp.FORMAL_FROM_EQ1 if use_eq1 else kp.FORMAL_FROM_EQ2
                 km_bk, en_bk = kp.system_back_sub_explanation(y.name, x.name)
                 steps.append(
                     SolutionStep(
                         step_number=step_num,
-                        formal_khmer_prefix=kp.FORMAL_SUBSTITUTE_BACK,
+                        formal_khmer_prefix=back_prefix,
                         formal_latex=(
-                            f"{lbl}: {sp.latex(sp.expand(ba * x + bb * y_val))} = {sp.latex(bc)} "
+                            f"{sp.latex(sp.expand(ba * x + bb * y_val))} = {sp.latex(bc)} "
                             f"\\Rightarrow {x_tex} = {sp.latex(x_val)}"
                         ),
                         explanation_km=km_bk,

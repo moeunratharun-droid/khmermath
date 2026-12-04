@@ -100,9 +100,9 @@ class PolyFactorSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=(
-                        f"L = \\lim_{{{var_latex} \\to {point_latex}}} {orig_frac_latex}"
+                        f"\\lim_{{{var_latex} \\to {point_latex}}} {orig_frac_latex}"
                         f"{kp.FORMAL_INDETERMINATE_0_0_LATEX}"
                     ),
                     explanation_km=exp1_km,

@@ -93,3 +93,12 @@ math-field::part(menu-toggle) {
 .khmer-safe {
   line-height: 1.65;
 }
+
+/* Hide scrollbars cleanly on horizontal KaTeX overflow containers (Windows Chrome / mobile) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -104,7 +104,8 @@ def test_sigma_small_general_harmonic_expansion():
     assert res.status == "solved"
     assert res.domain == "sequences"
     assert res.final_answer_latex == r"\frac{25}{12}"
-    assert any("ពន្លាត" in s.formal_khmer_prefix for s in res.steps)
+    assert res.steps[0].formal_khmer_prefix == "គេបាន"
+    assert r"\frac{1}{2}" in res.steps[0].formal_latex
 
 
 def test_sigma_small_general_cubes_expansion():

@@ -320,9 +320,9 @@ class TrigLimitsSolver:
                 DraftStep(
                     step=SolutionStep(
                         step_number=step_num,
-                        formal_khmer_prefix=kp.FORMAL_LET,
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=(
-                            f"L = \\lim_{{{var_latex} \\to 0}} {sp.latex(step_expr_in_var)}"
+                            f"\\lim_{{{var_latex} \\to 0}} {sp.latex(step_expr_in_var)}"
                             f"{kp.FORMAL_INDETERMINATE_0_0_LATEX}"
                         ),
                         explanation_km=exp1_km,
@@ -342,7 +342,7 @@ class TrigLimitsSolver:
                 DraftStep(
                     step=SolutionStep(
                         step_number=step_num,
-                        formal_khmer_prefix="",
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=f"L = \\lim_{{{var_latex} \\to 0}} {sp.latex(step_expr_in_var)}",
                         explanation_km=exp_sub_km,
                         explanation_en=exp_sub_en,

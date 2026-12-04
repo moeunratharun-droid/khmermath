@@ -56,21 +56,21 @@ def _build_sub_steps(
     return [
         SolutionStep(
             step_number=1,
-            formal_khmer_prefix=kp.FORMAL_LET,
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
             formal_latex=f"I = \\int {tex_int(integrand)} \\, d{var_tex}",
             explanation_km=km_st,
             explanation_en=en_st,
         ),
         SolutionStep(
             step_number=2,
-            formal_khmer_prefix=kp.FORMAL_CHANGE_VAR,
+            formal_khmer_prefix=kp.FORMAL_LET,
             formal_latex=f"u = {u_tex} \\Rightarrow du = {du_tex} \\, d{var_tex}",
             explanation_km=km_sub,
             explanation_en=en_sub,
         ),
         SolutionStep(
             step_number=3,
-            formal_khmer_prefix="",
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
             formal_latex=f"I = \\int {tex_int(integrand_in_u)} \\, du = {tex_int(antideriv_in_u)} + C",
             explanation_km=km_back,
             explanation_en=en_back,
@@ -78,6 +78,7 @@ def _build_sub_steps(
         SolutionStep(
             step_number=4,
             formal_khmer_prefix="",
+            is_continuation=True,
             formal_latex=f"= {tex_int(antideriv_in_x)} + C",
             explanation_km=km_back,
             explanation_en=en_back,

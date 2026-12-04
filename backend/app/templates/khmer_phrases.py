@@ -9,50 +9,99 @@ Any unconfirmed official Cambodian MoEYS exam wording is marked with:
 """
 
 # ---------------------------------------------------------------------------
-# Formal Exam Connectors (always rendered in Khmer on the Formal Solution)
+# Official MoEYS BacII Connector Dictionary (`អត្រាកំណែ` Standard Connectors)
 # ---------------------------------------------------------------------------
 
-# TODO: Needs MoEYS verification
-FORMAL_LET = "តាង"
-
-# TODO: Needs MoEYS verification
-FORMAL_THEREFORE = "ដូចនេះ"
-
-# TODO: Needs MoEYS verification
-FORMAL_EQUATION = "សមីការ"
-
-# TODO: Needs MoEYS verification
-FORMAL_WITH = "ដោយ"
-
-# TODO: Needs MoEYS verification
-FORMAL_COMPUTE_DELTA = "គណនា"
-
-# TODO: Needs MoEYS verification
+# TODO: Needs MoEYS verification (English equivalents are pedagogical translations)
+FORMAL_GIVEN = "គេមាន"
+FORMAL_WE_HAVE = "យើងមាន"
+FORMAL_BY_FORMULA = "តាមរូបមន្ត"
+FORMAL_SINCE = "ដោយ"
+FORMAL_WE_GET = "គេបាន"
+FORMAL_WE_OBTAIN = "យើងបាន"
+FORMAL_HOWEVER = "តែ"
+FORMAL_AND = "ហើយ"
+FORMAL_AND_ALT = "និង"
+FORMAL_THEREFORE_STEP = "នោះ"
+FORMAL_IMPLIES = "នាំឱ្យ"
 FORMAL_BECAUSE = "ព្រោះ"
+FORMAL_DOMAIN = "លក្ខខណ្ឌ"
+FORMAL_LET = "តាង"
+FORMAL_FROM_EQ1 = "តាម (1):"
+FORMAL_FROM_EQ2 = "តាម (2):"
+FORMAL_THEREFORE = "ដូចនេះ"
+FORMAL_THEREFORE_ALT = "ដូច្នេះ"
+
+# Legacy aliases kept 100% backwards-compatible
+FORMAL_EQUATION = "គេមាន"
+FORMAL_WITH = "ដោយ"
+FORMAL_COMPUTE_DELTA = "គេបាន"
+FORMAL_CHANGE_VAR = "តាង"
+
+MOEYS_CONNECTORS: dict[str, str] = {
+    "គេមាន": "Given",
+    "យើងមាន": "We have",
+    "តាមរូបមន្ត": "By formula",
+    "ដោយ": "Since",
+    "គេបាន": "We get",
+    "យើងបាន": "We get",
+    "តែ": "Where",
+    "ហើយ": "And",
+    "និង": "And",
+    "នោះ": "Therefore",
+    "នាំឱ្យ": "Implies",
+    "ព្រោះ": "Because",
+    "លក្ខខណ្ឌ": "Domain",
+    "តាង": "Let",
+    "តាម (1):": "From (1):",
+    "តាម (2):": "From (2):",
+    "ដូចនេះ": "Therefore",
+    "ដូច្នេះ": "Therefore",
+    "ករណី": "Case",
+    "ករណីទី ១": "Case 1",
+    "ករណីទី ២": "Case 2",
+    "សមីការសម្គាល់": "Characteristic eq.",
+}
+
+
+def resolve_moeys_connector_en(connector_km: str | None) -> str | None:
+    """Map an official Khmer MoEYS exam connector to its concise English label."""
+    if not connector_km:
+        return None
+    key = connector_km.strip()
+    if not key:
+        return None
+    if key in MOEYS_CONNECTORS:
+        return MOEYS_CONNECTORS[key]
+    cleaned = key.rstrip(":").strip()
+    if cleaned in MOEYS_CONNECTORS:
+        return MOEYS_CONNECTORS[cleaned]
+    for km_prefix, en_label in MOEYS_CONNECTORS.items():
+        if key.startswith(km_prefix):
+            return en_label
+    return None
+
 
 # TODO: Needs MoEYS verification
 FORMAL_NO_REAL_ROOTS_LATEX = r"\text{ (សមីការគ្មានឫសពិត)}"
 
 # TODO: Needs MoEYS verification
-FORMAL_INDETERMINATE_0_0_LATEX = r"\text{ (រាងមិនកំណត់ } \frac{0}{0}\text{)}"
+FORMAL_INDETERMINATE_0_0_LATEX = r"\text{ (មានរាងមិនកំណត់ } \frac{0}{0}\text{)}"
 
 # TODO: Needs MoEYS verification
-FORMAL_INDETERMINATE_INF_INF_LATEX = r"\text{ (រាងមិនកំណត់ } \frac{\infty}{\infty}\text{)}"
+FORMAL_INDETERMINATE_INF_INF_LATEX = r"\text{ (មានរាងមិនកំណត់ } \frac{\infty}{\infty}\text{)}"
 
 # TODO: Needs MoEYS verification
-FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX = r"\text{ (រាងមិនកំណត់ } \infty - \infty\text{)}"
+FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX = r"\text{ (មានរាងមិនកំណត់ } \infty - \infty\text{)}"
 
 # TODO: Needs MoEYS verification
-FORMAL_INDETERMINATE_ZERO_INF_LATEX = r"\text{ (រាងមិនកំណត់ } 0 \cdot \infty\text{)}"
+FORMAL_INDETERMINATE_ZERO_INF_LATEX = r"\text{ (មានរាងមិនកំណត់ } 0 \cdot \infty\text{)}"
 
 # TODO: Needs MoEYS verification
-FORMAL_INDETERMINATE_ONE_INF_LATEX = r"\text{ (រាងមិនកំណត់ } 1^{\infty}\text{)}"
+FORMAL_INDETERMINATE_ONE_INF_LATEX = r"\text{ (មានរាងមិនកំណត់ } 1^{\infty}\text{)}"
 
 # TODO: Needs MoEYS verification
 FORMAL_DNE_LATEX = r"\text{គ្មានលីមីត}"
-
-# TODO: Needs MoEYS verification
-FORMAL_CHANGE_VAR = "តាង"
 
 
 # ---------------------------------------------------------------------------
@@ -516,7 +565,7 @@ UNSUPPORTED_INTEGRAL_FORM_EN = (
 FORMAL_CHAR_EQ = "សមីការសម្គាល់"
 
 # TODO: Needs MoEYS verification
-FORMAL_GENERAL_SOL = "ចម្លើយទូទៅ"
+FORMAL_GENERAL_SOL = "ដូចនេះ"
 
 
 def ode_rearrange_explanation() -> tuple[str, str]:
@@ -977,25 +1026,25 @@ UNSUPPORTED_VERIFICATION_FAILED_EN = (
 # TODO: Needs MoEYS verification
 FORMAL_CONDITION = "លក្ខខណ្ឌ"
 # TODO: Needs MoEYS verification
-FORMAL_SYSTEM_GIVEN = "គេមានប្រព័ន្ធសមីការ"
+FORMAL_SYSTEM_GIVEN = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_BY_ELIMINATION = "តាមវិធីបូកបំបាត់"
+FORMAL_BY_ELIMINATION = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_BY_SUBSTITUTION = "តាមវិធីជំនួស"
+FORMAL_BY_SUBSTITUTION = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_SUBSTITUTE_BACK = "ជំនួសចូល"
+FORMAL_SUBSTITUTE_BACK = "តាម (1):"
 # TODO: Needs MoEYS verification
-FORMAL_EXPAND = "ពន្លាត និងបង្រួម"
+FORMAL_EXPAND = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_FACTOR = "ដាក់ជាផលគុណកត្តា"
+FORMAL_FACTOR = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_SIMPLIFY_FRAC = "សម្រួលប្រភាគ"
+FORMAL_SIMPLIFY_FRAC = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_PRIME_FACTOR = "បំបែកជាផលគុណកត្តាបឋម"
+FORMAL_PRIME_FACTOR = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_GCD_LABEL = "តួចែករួមធំបំផុត (ត.រ.ធ / PGCD)"
+FORMAL_GCD_LABEL = "ដូចនេះ"
 # TODO: Needs MoEYS verification
-FORMAL_LCM_LABEL = "ពហុគុណរួមតូចបំផុត (ព.រ.ត / PPCM)"
+FORMAL_LCM_LABEL = "ដូចនេះ"
 
 
 def linear_eq_state_explanation() -> tuple[str, str]:
@@ -1252,25 +1301,25 @@ UNSUPPORTED_NT_FORM_EN = (
 # ---------------------------------------------------------------------------
 
 # TODO: Needs MoEYS verification
-FORMAL_EXP_EQ = "សមីការអ៊ិចស្ប៉ូណង់ស្យែល"
+FORMAL_EXP_EQ = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_EXP_INEQ = "វិសមីការអ៊ិចស្ប៉ូណង់ស្យែល"
+FORMAL_EXP_INEQ = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_LOG_EQ = "សមីការលោការីត"
+FORMAL_LOG_EQ = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_LOG_INEQ = "វិសមីការលោការីត"
+FORMAL_LOG_INEQ = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_LOG_SIMPLIFY = "គណនាកន្សោមលោការីត"
+FORMAL_LOG_SIMPLIFY = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_COMPLEX_CALC = "គណនាចំនួនកុំផ្លិច"
+FORMAL_COMPLEX_CALC = "គេបាន"
 # TODO: Needs MoEYS verification
-FORMAL_COMPLEX_MODULUS = "ម៉ូឌុលនៃចំនួនកុំផ្លិច"
+FORMAL_COMPLEX_MODULUS = "តាមរូបមន្ត"
 # TODO: Needs MoEYS verification
-FORMAL_COMPLEX_ARG = "អាគុយម៉ង់នៃចំនួនកុំផ្លិច"
+FORMAL_COMPLEX_ARG = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_COMPLEX_TRIG = "ទម្រង់ត្រីកោណមាត្រ"
+FORMAL_COMPLEX_TRIG = "គេមាន"
 # TODO: Needs MoEYS verification
-FORMAL_COMPLEX_EQ = "ដោះស្រាយសមីការក្នុង ℂ"
+FORMAL_COMPLEX_EQ = "គេមាន"
 
 
 def exp_same_base_explanation() -> tuple[str, str]:

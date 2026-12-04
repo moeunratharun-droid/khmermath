@@ -451,7 +451,7 @@ def test_system_semicolon_separator() -> None:
 def test_system_substitution_method() -> None:
     res = route_and_solve(r"y = 2x - 1, 3x + y = 9")
     assert res.status == "solved"
-    assert any("ជំនួស" in s.formal_khmer_prefix for s in res.steps)
+    assert any("ជំនួស" in s.formal_latex for s in res.steps)
     assert res.final_answer_latex is not None
     assert "2" in res.final_answer_latex and "3" in res.final_answer_latex
 

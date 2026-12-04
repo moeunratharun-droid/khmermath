@@ -124,7 +124,7 @@ class DefiniteIntegralsSolver:
         steps = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix=kp.FORMAL_LET,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=f"I = \\int_{{{a_tex}}}^{{{b_tex}}} {tex_int(parsed.integrand)} \\, d{var_tex}",
                 explanation_km=km_st,
                 explanation_en=en_st,
@@ -132,6 +132,7 @@ class DefiniteIntegralsSolver:
             SolutionStep(
                 step_number=2,
                 formal_khmer_prefix="",
+                is_continuation=True,
                 formal_latex=f"= \\left[ {anti_tex} \\right]_{{{a_tex}}}^{{{b_tex}}}",
                 explanation_km=km_ev,
                 explanation_en=en_ev,
@@ -139,6 +140,7 @@ class DefiniteIntegralsSolver:
             SolutionStep(
                 step_number=3,
                 formal_khmer_prefix="",
+                is_continuation=True,
                 formal_latex=f"= {fb_wrapped} - {fa_wrapped} = {val_tex}",
                 explanation_km=km_ev,
                 explanation_en=en_ev,

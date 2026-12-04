@@ -121,9 +121,9 @@ class InfinityRadSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=(
-                        f"L = \\lim_{{{var_latex} \\to {inf_latex}}} {orig_frac_latex}"
+                        f"\\lim_{{{var_latex} \\to {inf_latex}}} {orig_frac_latex}"
                         f"{kp.FORMAL_INDETERMINATE_INF_INF_LATEX}"
                     ),
                     explanation_km=exp1_km,
@@ -248,9 +248,9 @@ class InfinityRadSolver:
                 DraftStep(
                     step=SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix=kp.FORMAL_LET,
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=(
-                            f"L = \\lim_{{{var_latex} \\to {inf_latex}}} \\left({expr_latex}\\right)"
+                            f"\\lim_{{{var_latex} \\to {inf_latex}}} \\left({expr_latex}\\right)"
                             f"{kp.FORMAL_INDETERMINATE_INF_MINUS_INF_LATEX}"
                         ),
                         explanation_km=exp1_km,
@@ -330,8 +330,8 @@ class InfinityRadSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
-                    formal_latex=f"L = \\lim_{{{var_latex} \\to {inf_latex}}} \\left({expr_latex}\\right)",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"\\lim_{{{var_latex} \\to {inf_latex}}} \\left({expr_latex}\\right)",
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
                 ),

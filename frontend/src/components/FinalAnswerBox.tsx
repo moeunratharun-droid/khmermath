@@ -12,7 +12,8 @@ interface FinalAnswerBoxProps {
 }
 
 /**
- * Flat verified Final Answer card with Topic pill and subtle emerald SymPy Verified badge.
+ * Authentic Cambodian BacII boxed `ដូចនេះ` (or `Therefore:` in EN mode) final conclusion
+ * with compact Topic pill and subtle emerald SymPy Verified badge.
  */
 export function FinalAnswerBox({
   language,
@@ -21,6 +22,8 @@ export function FinalAnswerBox({
   topicLabel,
 }: FinalAnswerBoxProps) {
   const t = UI_STRINGS[language];
+  const conclusionLabel =
+    language === "en" ? "Therefore:" : khmerPrefix || "ដូចនេះ";
 
   return (
     <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none">
@@ -53,18 +56,16 @@ export function FinalAnswerBox({
         </span>
       </div>
 
-      {/* Subtle Inner Final Answer Surface */}
-      <div className="mt-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5 text-center dark:border-[#232327] dark:bg-[#0C0C0E]">
-        <p className="khmer-safe text-[11px] font-semibold text-[#64748B] dark:text-[#71717A]">
-          {t.finalAnswerHeading}
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 overflow-x-auto">
-          <span className="khmer-safe text-sm font-bold text-[#0A84FF] dark:text-[#A1A1AA]">
-            {khmerPrefix}
-          </span>
+      {/* Authentic Boxed `ដូចនេះ` Conclusion Row */}
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <span className="khmer-safe shrink-0 text-sm font-bold text-[#0A84FF] dark:text-[#E4E4E7]">
+          {conclusionLabel}
+        </span>
+
+        <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden no-scrollbar rounded-xl border-[1.5px] border-[#BFDBFE] bg-[#EFF6FF]/55 px-4 py-2.5 text-center dark:border-[#323238] dark:bg-[#16161A]">
           <MathDisplay
             latex={answerLatex}
-            className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]"
+            className="inline-block py-0.5 text-base font-bold text-[#0F172A] sm:text-lg dark:text-[#FAFAFA]"
           />
         </div>
       </div>

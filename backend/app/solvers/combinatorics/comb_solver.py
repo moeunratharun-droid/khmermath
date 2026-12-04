@@ -57,7 +57,7 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="តាមនិយមន័យ",
+                    formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
                     formal_latex=rf"{n}! = 1",
                     explanation_km=km,
                     explanation_en=en,
@@ -68,7 +68,7 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="យើងមាន",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=rf"{n}! = {chain}",
                     explanation_km=km,
                     explanation_en=en,
@@ -77,8 +77,9 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="ដូចនេះ",
-                    formal_latex=rf"{n}! = {sp.latex(val)}",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
+                    formal_latex=rf"= {sp.latex(val)}",
                     explanation_km="គណនាផលគុណទាំងអស់ដើម្បីទទួលបានតម្លៃចុងក្រោយ។",
                     explanation_en="Multiply the integer factors to obtain the exact factorial value.",
                 )
@@ -98,7 +99,7 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="សម្រួល",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=rf"\frac{{{a}!}}{{{b}!}} = 1",
                     explanation_km="ភាគយក និងភាគបែងស្មើគ្នា ដូច្នេះផលធៀបស្មើ 1។",
                     explanation_en="Numerator and denominator are identical, so the ratio equals 1.",
@@ -110,7 +111,7 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="ពន្លាត និងសម្រួល",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=rf"\frac{{{a}!}}{{{b}!}} = \frac{{{chain} \cdot {b}!}}{{{b}!}} = {chain}",
                     explanation_km=km,
                     explanation_en=en,
@@ -119,8 +120,9 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="ដូចនេះ",
-                    formal_latex=rf"\frac{{{a}!}}{{{b}!}} = {sp.latex(val)}",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
+                    formal_latex=rf"= {sp.latex(val)}",
                     explanation_km="គណនាផលគុណកត្តាដែលនៅសល់។",
                     explanation_en="Multiply the remaining factors after cancellation.",
                 )
@@ -131,7 +133,7 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="ពន្លាត និងសម្រួល",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=rf"\frac{{{a}!}}{{{b}!}} = \frac{{{a}!}}{{{chain} \cdot {a}!}} = \frac{{1}}{{{chain}}}",
                     explanation_km=km,
                     explanation_en=en,
@@ -140,8 +142,9 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="ដូចនេះ",
-                    formal_latex=rf"\frac{{{a}!}}{{{b}!}} = {sp.latex(val)}",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
+                    formal_latex=rf"= {sp.latex(val)}",
                     explanation_km="គណនាភាគបែងដើម្បីទទួលបានប្រភាគសម្រួលចុងក្រោយ។",
                     explanation_en="Compute the denominator to obtain the exact simplified fraction.",
                 )
@@ -183,13 +186,14 @@ class CombinatoricsSolver:
             chain = _factor_chain_latex(n, diff)
             km_c, en_c = kp.comb_factorial_cancel_explanation(n, diff)
             if diff == 0:
-                cancel_tex = rf"A_{{{n}}}^{{{k}}} = \frac{{{chain}}}{{0!}} = {sp.latex(val)}"
+                cancel_tex = rf"= \frac{{{chain}}}{{0!}} = {sp.latex(val)}"
             else:
-                cancel_tex = rf"A_{{{n}}}^{{{k}}} = \frac{{{chain} \cdot {diff}!}}{{{diff}!}} = {chain} = {sp.latex(val)}"
+                cancel_tex = rf"= \frac{{{chain} \cdot {diff}!}}{{{diff}!}} = {chain} = {sp.latex(val)}"
             steps.append(
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="សម្រួល និងគណនា",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
                     formal_latex=cancel_tex,
                     explanation_km=km_c,
                     explanation_en=en_c,
@@ -238,9 +242,10 @@ class CombinatoricsSolver:
             steps.append(
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="សម្រួលកត្តារួម",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
                     formal_latex=(
-                        rf"C_{{{n}}}^{{{k}}} = \frac{{{num_chain} \cdot {big}!}}{{{small}! \cdot {big}!}} "
+                        rf"= \frac{{{num_chain} \cdot {big}!}}{{{small}! \cdot {big}!}} "
                         rf"= \frac{{{sp.latex(num_prod)}}}{{{sp.latex(den_val)}}} = {sp.latex(val)}"
                     ),
                     explanation_km=km_c,
@@ -282,14 +287,14 @@ class CombinatoricsSolver:
         steps: list[SolutionStep] = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix="គណនាតួនីមួយៗ",
+                formal_khmer_prefix=kp.FORMAL_GIVEN,
                 formal_latex=r", \quad ".join(atom_notes) if atom_notes else sp.latex(parsed.expr),
                 explanation_km=km_e,
                 explanation_en=en_e,
             ),
             SolutionStep(
                 step_number=2,
-                formal_khmer_prefix="ដូចនេះ",
+                formal_khmer_prefix=kp.FORMAL_THEREFORE,
                 formal_latex=rf"{parsed.raw_latex} = {sp.latex(val)}",
                 explanation_km="ជំនួសតម្លៃនីមួយៗចូលកន្សោមដើម រួចគណនាលទ្ធផលចុងក្រោយ។",
                 explanation_en="Substitute each evaluated term back into the expression to obtain the exact result.",
@@ -339,14 +344,14 @@ class CombinatoricsSolver:
         steps: list[SolutionStep] = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix="លក្ខខណ្ឌ",
+                formal_khmer_prefix=kp.FORMAL_DOMAIN,
                 formal_latex=rf"{v_name} \in \mathbb{{N}}, \; {v_name} \ge {min_n}",
                 explanation_km=km_dom,
                 explanation_en=en_dom,
             ),
             SolutionStep(
                 step_number=2,
-                formal_khmer_prefix="ពន្លាតសមីការ",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=rf"{sp.latex(lhs_poly)} = {sp.latex(rhs_poly)} \iff {sp.latex(num_expanded)} = 0",
                 explanation_km=km_exp,
                 explanation_en=en_exp,
@@ -381,7 +386,7 @@ class CombinatoricsSolver:
         steps.append(
             SolutionStep(
                 step_number=3,
-                formal_khmer_prefix="ដោះស្រាយ និងផ្ទៀងផ្ទាត់",
+                formal_khmer_prefix=kp.FORMAL_THEREFORE_STEP,
                 formal_latex=solve_latex,
                 explanation_km=km_flt,
                 explanation_en=en_flt,

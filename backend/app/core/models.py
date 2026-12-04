@@ -6,7 +6,9 @@ from tap-to-reveal explanations (`explanation_km`, `explanation_en`).
 """
 
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.templates.khmer_phrases import resolve_moeys_connector_en
 
 
 class SolveRequest(BaseModel):
@@ -24,12 +26,49 @@ class SolutionStep(BaseModel):
         default="",
         description="Optional Khmer exam connector before the LaTeX (always Khmer)",
     )
+    connector_km: Optional[str] = Field(
+        default=None,
+        description="Standard MoEYS Khmer margin connector (e.g. គេមាន, គេបាន, នោះ, ដូចនេះ)",
+    )
+    connector_en: Optional[str] = Field(
+        default=None,
+        description="Concise English equivalent of connector_km for EN UI mode",
+    )
+    inline_note_km: Optional[str] = Field(
+        default=None,
+        description="Optional short inline Khmer justification (e.g. ព្រោះ e^x > 0)",
+    )
+    inline_note_en: Optional[str] = Field(
+        default=None,
+        description="Optional short inline English justification for EN UI mode",
+    )
+    is_continuation: bool = Field(
+        default=False,
+        description="True when this line continues an aligned '=' or '=>' chain without a new margin connector",
+    )
     explanation_km: str = Field(
         ..., description="Short Khmer explanation revealed only on tap"
     )
     explanation_en: str = Field(
         ..., description="Short English explanation revealed only on tap"
     )
+
+    @model_validator(mode="after")
+    def _sync_moeys_connectors(self) -> "SolutionStep":
+        """Keep legacy `formal_khmer_prefix`, `connector_km`/`connector_en`, and `is_continuation` in sync."""
+        if self.connector_km and not self.formal_khmer_prefix:
+            self.formal_khmer_prefix = self.connector_km
+        elif self.formal_khmer_prefix and not self.connector_km:
+            self.connector_km = self.formal_khmer_prefix
+
+        if self.connector_km and not self.connector_en:
+            self.connector_en = resolve_moeys_connector_en(self.connector_km)
+
+        if not self.connector_km and not self.formal_khmer_prefix:
+            stripped_tex = self.formal_latex.lstrip()
+            if stripped_tex.startswith(("=", r"\Rightarrow", r"\Leftrightarrow", r"\iff", r"\implies")):
+                self.is_continuation = True
+        return self
 
 
 class SolveResponse(BaseModel):

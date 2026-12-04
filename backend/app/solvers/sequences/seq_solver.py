@@ -70,15 +70,16 @@ class SequenceSolver:
             steps = [
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="តាមរូបមន្ត",
+                    formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
                     formal_latex=rf"{sum_header} = {count} \cdot \left({sp.latex(expr)}\right)",
                     explanation_km=km,
                     explanation_en=en,
                 ),
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="ដូចនេះ",
-                    formal_latex=rf"{sum_header} = {sp.latex(val)}",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
+                    formal_latex=rf"= {sp.latex(val)}",
                     explanation_km="គុណចំនួនតួនឹងតម្លៃថេរដើម្បីទទួលបានផលបូកចុងក្រោយ។",
                     explanation_en="Multiply the number of terms by the constant to get the exact sum.",
                 ),
@@ -132,14 +133,14 @@ class SequenceSolver:
                 steps = [
                     SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix="កំណត់តួដំបូង និងតួចុង",
+                        formal_khmer_prefix=kp.FORMAL_GIVEN,
                         formal_latex=rf"u_1 = {sp.latex(fa)}, \; u_{{{count}}} = {sp.latex(fb)}, \; N = {b} - {a} + 1 = {count}",
                         explanation_km=km,
                         explanation_en=en,
                     ),
                     SolutionStep(
                         step_number=2,
-                        formal_khmer_prefix="ដូចនេះ",
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=rf"{sum_header} = \frac{{{count}}}{{2}}\left({sp.latex(fa)} + {sp.latex(fb)}\right) = {sp.latex(val)}",
                         explanation_km="ជំនួសចូលរូបមន្តផលបូកស្វ៊ីតនព្វន្ត S = (N/2)(u₁ + u_N)។",
                         explanation_en="Substitute into the arithmetic series sum S = (N/2)(u₁ + u_N).",
@@ -256,14 +257,14 @@ class SequenceSolver:
                 steps = [
                     SolutionStep(
                         step_number=1,
-                        formal_khmer_prefix="កំណត់តួដំបូង និងផលធៀប",
+                        formal_khmer_prefix=kp.FORMAL_GIVEN,
                         formal_latex=rf"u_1 = {sp.latex(u1)}, \; q = {sp.latex(q)}, \; N = {count}",
                         explanation_km=km,
                         explanation_en=en,
                     ),
                     SolutionStep(
                         step_number=2,
-                        formal_khmer_prefix="ដូចនេះ",
+                        formal_khmer_prefix=kp.FORMAL_WE_GET,
                         formal_latex=formula_tex,
                         explanation_km="ជំនួសចូលរូបមន្តផលបូកធរណីមាត្រ S = u₁(1 - q^N)/(1 - q)។",
                         explanation_en="Substitute into the geometric sum formula S = u₁(1 − q^N)/(1 − q).",
@@ -295,15 +296,16 @@ class SequenceSolver:
             steps = [
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix="ពន្លាតតួនីមួយៗ",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=rf"{sum_header} = {expanded_tex}",
                     explanation_km=km_ex,
                     explanation_en=en_ex,
                 ),
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="ដូចនេះ",
-                    formal_latex=rf"{sum_header} = {sp.latex(val)}",
+                    formal_khmer_prefix="",
+                    is_continuation=True,
+                    formal_latex=rf"= {sp.latex(val)}",
                     explanation_km="បូកបញ្ចូលតួទាំងអស់ដើម្បីទទួលបានផលបូកចុងក្រោយ។",
                     explanation_en="Add all expanded terms to get the exact finite sum.",
                 ),
@@ -357,7 +359,7 @@ class SequenceSolver:
         steps: list[SolutionStep] = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix="តួទូទៅ",
+                formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
                 formal_latex=rf"u_{{{n}}} = u_1 + ({n}-1)d = {sp.latex(u1)} + {n - 1} \cdot {d_tex} = {sp.latex(un)}",
                 explanation_km=km_un,
                 explanation_en=en_un,
@@ -377,7 +379,7 @@ class SequenceSolver:
         steps.append(
             SolutionStep(
                 step_number=2,
-                formal_khmer_prefix="ផលបូក n តួដំបូង",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=rf"S_{{{n}}} = \frac{{{n}}}{{2}}(u_1 + u_{{{n}}}) = \frac{{{n}}}{{2}}\left({sp.latex(u1)} + {sp.latex(un)}\right) = {sp.latex(sn)}",
                 explanation_km=km_sn,
                 explanation_en=en_sn,
@@ -416,7 +418,7 @@ class SequenceSolver:
         steps: list[SolutionStep] = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix="តួទូទៅ",
+                formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
                 formal_latex=rf"u_{{{n}}} = u_1 \cdot q^{{{n}-1}} = {sp.latex(u1)} \cdot {q_tex}^{{{n - 1}}} = {sp.latex(un)}",
                 explanation_km=km_un,
                 explanation_en=en_un,
@@ -444,7 +446,7 @@ class SequenceSolver:
         steps.append(
             SolutionStep(
                 step_number=2,
-                formal_khmer_prefix="ផលបូក n តួដំបូង",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=sn_tex,
                 explanation_km=km_sn,
                 explanation_en=en_sn,

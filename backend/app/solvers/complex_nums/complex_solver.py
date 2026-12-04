@@ -239,24 +239,27 @@ class ComplexSolver:
         cos_v = sp.simplify(a / r)
         sin_v = sp.simplify(b / r)
         z_tex = fmt_complex(z_val)
-        theta_tex = sp.latex(theta)
-        theta_arg = f"\\left({theta_tex}\\right)" if theta.could_extract_minus_sign() else theta_tex
+        theta_tex = sp.latex(theta).replace(r"- \frac", r"-\frac")
         r_prefix = "" if r == 1 else f"{sp.latex(r)}"
-        trig_tex = f"{r_prefix}\\left(\\cos {theta_arg} + i\\sin {theta_arg}\\right)"
+        # Cambodian MoEYS square-bracket trigonometric form: r[\cos(\theta) + i\sin(\theta)]
+        trig_tex = f"{r_prefix}\\left[\\cos\\left({theta_tex}\\right) + i\\sin\\left({theta_tex}\\right)\\right]"
+        unit_tex = fmt_complex(cos_v + sp.I * sin_v)
+        factored_tex = f"{r_prefix}\\left({unit_tex}\\right)" if r != 1 else unit_tex
 
         km_a, en_a = kp.complex_argument_explanation()
         steps = [
             SolutionStep(
                 step_number=1,
-                formal_khmer_prefix=kp.FORMAL_COMPLEX_TRIG,
-                formal_latex=f"z = {z_tex} \\Rightarrow r = |z| = {sp.latex(r)}",
+                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                formal_latex=f"z = {z_tex} \\Rightarrow r = |z| = \\sqrt{{{sp.latex(a**2 + b**2)}}} = {sp.latex(r)}",
                 explanation_km=km_a,
                 explanation_en=en_a,
             ),
             SolutionStep(
                 step_number=2,
-                formal_khmer_prefix="",
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
                 formal_latex=(
+                    f"z = {factored_tex} \\quad "
                     f"\\begin{{cases}} \\cos\\theta = {sp.latex(cos_v)} \\\\ "
                     f"\\sin\\theta = {sp.latex(sin_v)} \\end{{cases}} \\Rightarrow \\theta = {theta_tex}"
                 ),
@@ -348,7 +351,7 @@ class ComplexSolver:
                             steps = [
                                 SolutionStep(
                                     step_number=1,
-                                    formal_khmer_prefix=kp.FORMAL_COMPLEX_CALC,
+                                    formal_khmer_prefix=kp.FORMAL_GIVEN,
                                     formal_latex=(
                                         f"w = {w_tex} \\Rightarrow r = {sp.latex(r)},\\; "
                                         f"\\theta = {th_tex}"
@@ -358,11 +361,11 @@ class ComplexSolver:
                                 ),
                                 SolutionStep(
                                     step_number=2,
-                                    formal_khmer_prefix="",
+                                    formal_khmer_prefix=kp.FORMAL_THEREFORE_STEP,
                                     formal_latex=(
                                         f"\\left({w_tex}\\right)^{{{n}}} = "
-                                        f"{sp.latex(r_n)}\\left(\\cos\\left({nth_tex}\\right) + "
-                                        f"i\\sin\\left({nth_tex}\\right)\\right)"
+                                        f"{sp.latex(r_n)}\\left[\\cos\\left({nth_tex}\\right) + "
+                                        f"i\\sin\\left({nth_tex}\\right)\\right]"
                                     ),
                                     explanation_km=km_dm,
                                     explanation_en=en_dm,
@@ -370,6 +373,7 @@ class ComplexSolver:
                                 SolutionStep(
                                     step_number=3,
                                     formal_khmer_prefix="",
+                                    is_continuation=True,
                                     formal_latex=f"= {final_tex}",
                                     explanation_km=km_dm,
                                     explanation_en=en_dm,

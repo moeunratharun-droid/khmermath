@@ -17,9 +17,19 @@ export interface SolutionStep {
   id: string;
   /** Short Khmer exam phrase before the math expression (always stays in Khmer). */
   khmerLead?: string;
+  /** Official MoEYS Khmer left-margin connector (e.g. គេមាន, គេបាន, នោះ, ដូចនេះ). */
+  connectorKm?: string;
+  /** Concise English equivalent of connectorKm for EN UI mode. */
+  connectorEn?: string;
+  /** Optional short inline Khmer justification (e.g. ព្រោះ e^x > 0). */
+  inlineNoteKm?: string;
+  /** Optional short inline English justification for EN UI mode. */
+  inlineNoteEn?: string;
+  /** True when this line continues an aligned `=` or `⇒` chain without a new margin connector. */
+  isContinuation?: boolean;
   /** LaTeX expression rendered by KaTeX on the formal solution line. */
   latex: string;
-  /** Optional Khmer trailing note on the exam line, e.g. "(រាងមិនកំណត់ 0/0)". */
+  /** Optional Khmer trailing note on the exam line, e.g. "(មានរាងមិនកំណត់ 0/0)". */
   khmerNote?: string;
   /** Short "why" explanation revealed only when the student taps this line. */
   explanation: {

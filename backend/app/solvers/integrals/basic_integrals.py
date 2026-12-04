@@ -111,7 +111,7 @@ def find_basic_antiderivative(
     steps = [
         SolutionStep(
             step_number=1,
-            formal_khmer_prefix=kp.FORMAL_LET,
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
             formal_latex=f"I = \\int {tex_int(integrand)} \\, d{var_tex}",
             explanation_km=km_st,
             explanation_en=en_st,

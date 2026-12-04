@@ -94,8 +94,8 @@ class OneSidedSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
-                    formal_latex=f"L = \\lim_{{{var_latex} \\to {side_latex}}} {orig_frac_latex}",
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"\\lim_{{{var_latex} \\to {side_latex}}} {orig_frac_latex}",
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
                 ),

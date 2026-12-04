@@ -414,9 +414,9 @@ class ExpLogLimitsSolver:
             DraftStep(
                 step=SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_LET,
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
                     formal_latex=(
-                        f"L = \\lim_{{{var_tex} \\to {point_tex}}} {orig_tex}{indet_tex}"
+                        f"\\lim_{{{var_tex} \\to {point_tex}}} {orig_tex}{indet_tex}"
                     ),
                     explanation_km=exp1_km,
                     explanation_en=exp1_en,
