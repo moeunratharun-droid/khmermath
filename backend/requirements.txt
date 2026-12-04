@@ -3,3 +3,5 @@ fastapi
 uvicorn
 sympy
 pydantic
+httpx
+python-dotenv

@@ -13,6 +13,7 @@ import { solveProblemApi } from "@/lib/api";
 import { QUICK_EXAMPLES } from "@/data/mockSolutions";
 import { Header, type ThemeMode } from "@/components/Header";
 import { FormulaDrawer } from "@/components/FormulaDrawer";
+import { CameraScanModal } from "@/components/CameraScanModal";
 import {
   MathInputPad,
   type MathInputPadHandle,
@@ -53,7 +54,18 @@ export default function Home() {
   const [isSolving, setIsSolving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFormulasOpen, setIsFormulasOpen] = useState<boolean>(false);
+  const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
+  const [showScanNotice, setShowScanNotice] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
+  const scanNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scanNoticeTimerRef.current !== null) {
+        window.clearTimeout(scanNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const theme = useSyncExternalStore(
     subscribeTheme,
@@ -87,6 +99,7 @@ export default function Home() {
       }
 
       setErrorMessage(null);
+      setShowScanNotice(false);
       setIsSolving(true);
 
       try {
@@ -112,6 +125,35 @@ export default function Home() {
       mathPadRef.current.insertLatex(symbolLatex);
     } else {
       setLatexInput((prev) => prev + symbolLatex);
+    }
+  }, []);
+
+  const handleCameraScanned = useCallback((scannedLatex: string) => {
+    setIsCameraOpen(false);
+    setErrorMessage(null);
+    setResult(null);
+
+    if (mathPadRef.current) {
+      mathPadRef.current.setLatexAndFocus(scannedLatex);
+    } else {
+      setLatexInput(scannedLatex);
+    }
+
+    setShowScanNotice(true);
+    if (scanNoticeTimerRef.current !== null) {
+      window.clearTimeout(scanNoticeTimerRef.current);
+    }
+    scanNoticeTimerRef.current = window.setTimeout(() => {
+      setShowScanNotice(false);
+      scanNoticeTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  const handleDismissScanNotice = useCallback(() => {
+    setShowScanNotice(false);
+    if (scanNoticeTimerRef.current !== null) {
+      window.clearTimeout(scanNoticeTimerRef.current);
+      scanNoticeTimerRef.current = null;
     }
   }, []);
 
@@ -153,8 +195,11 @@ export default function Home() {
               value={latexInput}
               onChange={handleInputChange}
               onSolve={(latex) => void handleSolve(latex)}
+              onOpenCameraScan={() => setIsCameraOpen(true)}
               isSolving={isSolving}
               errorMessage={errorMessage}
+              scanNotice={showScanNotice ? t.scanReadyNotice : null}
+              onDismissScanNotice={handleDismissScanNotice}
             />
           </div>
 
@@ -220,6 +265,13 @@ export default function Home() {
         language={language}
         onClose={() => setIsFormulasOpen(false)}
         onInsertSymbol={handleInsertSymbolFromDrawer}
+      />
+
+      <CameraScanModal
+        isOpen={isCameraOpen}
+        language={language}
+        onClose={() => setIsCameraOpen(false)}
+        onScanned={handleCameraScanned}
       />
     </div>
   );

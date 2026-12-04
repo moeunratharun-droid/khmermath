@@ -331,3 +331,109 @@ export async function solveProblemApi(latex: string): Promise<SolveResponse> {
     supportedTopics: SUPPORTED_TOPICS,
   };
 }
+
+export type OcrConfidence = "high" | "medium" | "low";
+
+export type OcrResponse =
+  | {
+      status: "ok";
+      latex: string;
+      confidence: OcrConfidence;
+    }
+  | {
+      status: "no_math";
+      latex: "";
+      messageKm: string;
+      messageEn: string;
+    }
+  | {
+      status: "error";
+      httpStatus: number;
+      messageKm: string;
+      messageEn: string;
+    };
+
+interface ApiOcrRawResponse {
+  status?: string;
+  latex?: string;
+  confidence?: string;
+  message_km?: string;
+  message_en?: string;
+  detail?: string;
+}
+
+/**
+ * Call FastAPI `POST /api/ocr` to transcribe a cropped math image into clean LaTeX.
+ * Never solves the problem — only extracts LaTeX for MathLive review.
+ */
+export async function scanMathImage(
+  imageBase64: string,
+  mimeType: string = "image/jpeg"
+): Promise<OcrResponse> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/ocr`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image_base64: imageBase64,
+        mime_type: mimeType,
+      }),
+    });
+
+    let data: ApiOcrRawResponse = {};
+    try {
+      data = (await response.json()) as ApiOcrRawResponse;
+    } catch {
+      data = {};
+    }
+
+    if (!response.ok) {
+      return {
+        status: "error",
+        httpStatus: response.status,
+        messageKm:
+          data.message_km ??
+          "មិនអាចស្កេនរូបភាពបាននៅពេលនេះទេ។ សូមសាកល្បងម្តងទៀត។",
+        messageEn:
+          data.message_en ??
+          "Could not scan the image right now. Please try again.",
+      };
+    }
+
+    if (data.status === "ok" && typeof data.latex === "string" && data.latex.trim()) {
+      const conf =
+        data.confidence === "high" ||
+        data.confidence === "medium" ||
+        data.confidence === "low"
+          ? data.confidence
+          : "medium";
+      return {
+        status: "ok",
+        latex: data.latex.trim(),
+        confidence: conf,
+      };
+    }
+
+    return {
+      status: "no_math",
+      latex: "",
+      messageKm:
+        data.message_km ??
+        "មិនឃើញលំហាត់គណិតវិទ្យាក្នុងរូបភាពទេ សូមកាត់រូបឱ្យចំលំហាត់ ឬថតម្តងទៀត",
+      messageEn:
+        data.message_en ??
+        "No math expression detected. Please crop tightly around one problem and try again.",
+    };
+  } catch {
+    return {
+      status: "error",
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេសម្រាប់ស្កេនបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។",
+      messageEn:
+        "Could not reach the scan server. Please check your connection and try again.",
+    };
+  }
+}

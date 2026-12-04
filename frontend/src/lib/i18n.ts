@@ -9,6 +9,8 @@ export interface UiStrings {
   clearButton: string;
   copyLatexLabel: string;
   copiedLabel: string;
+  scanMathLabel: string;
+  scanReadyNotice: string;
   formulasButton: string;
   formulasTitle: string;
   sympyVerified: string;
@@ -39,6 +41,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     clearButton: "លុប",
     copyLatexLabel: "ចម្លង LaTeX",
     copiedLabel: "បានចម្លង",
+    scanMathLabel: "ស្កេនលំហាត់",
+    scanReadyNotice: "ស្កេនរួចរាល់ — សូមពិនិត្យរូបមន្តមុនចុចដោះស្រាយ",
     formulasButton: "រូបមន្ត",
     formulasTitle: "បណ្ណរូបមន្តគណិតវិទ្យា",
     sympyVerified: "ផ្ទៀងផ្ទាត់ SymPy",
@@ -68,6 +72,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     clearButton: "Clear",
     copyLatexLabel: "Copy LaTeX",
     copiedLabel: "Copied",
+    scanMathLabel: "Scan Math",
+    scanReadyNotice: "Scanned — check the expression before solving",
     formulasButton: "Formulas",
     formulasTitle: "Formula Reference",
     sympyVerified: "SymPy Verified",

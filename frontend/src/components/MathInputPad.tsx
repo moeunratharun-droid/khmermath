@@ -14,6 +14,7 @@ import { MathDisplay } from "@/components/MathDisplay";
 
 export interface MathInputPadHandle {
   insertLatex: (latex: string) => void;
+  setLatexAndFocus: (latex: string) => void;
 }
 
 interface MathInputPadProps {
@@ -21,8 +22,11 @@ interface MathInputPadProps {
   value: string;
   onChange: (latex: string) => void;
   onSolve: (latex: string) => void;
+  onOpenCameraScan?: () => void;
   isSolving?: boolean;
   errorMessage?: string | null;
+  scanNotice?: string | null;
+  onDismissScanNotice?: () => void;
 }
 
 type KeypadTab = "numbers" | "functions" | "calculus";
@@ -138,7 +142,17 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
 
 export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
   function MathInputPad(
-    { language, value, onChange, onSolve, isSolving = false, errorMessage },
+    {
+      language,
+      value,
+      onChange,
+      onSolve,
+      onOpenCameraScan,
+      isSolving = false,
+      errorMessage,
+      scanNotice,
+      onDismissScanNotice,
+    },
     ref
   ) {
     const t = UI_STRINGS[language];
@@ -232,10 +246,19 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
       onChange(next);
     }
 
-    // Expose direct insertion so the Formulas drawer's clickable symbols insert cleanly.
+    // Expose direct insertion and scanned-expression injection + focus.
     useImperativeHandle(ref, () => ({
       insertLatex: (latex: string) => {
         handleInsert(latex);
+      },
+      setLatexAndFocus: (latex: string) => {
+        lastExternalValueRef.current = latex;
+        const mf = mathFieldRef.current;
+        if (mf) {
+          mf.setValue(latex, { silenceNotifications: true });
+          mf.focus();
+        }
+        onChange(latex);
       },
     }));
 
@@ -312,8 +335,33 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
               )}
             </div>
 
-            {/* Subtle Copy LaTeX & Clear (×) Actions */}
+            {/* Subtle Camera Scan, Copy LaTeX & Clear (×) Actions */}
             <div className="flex shrink-0 items-center gap-1">
+              {onOpenCameraScan && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onOpenCameraScan}
+                  aria-label={t.scanMathLabel}
+                  title={t.scanMathLabel}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                </button>
+              )}
+
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -383,6 +431,22 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
             <p className="khmer-safe mt-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#DC2626] dark:border-[#3F2024] dark:bg-[#26181A] dark:text-[#F87171]">
               {errorMessage}
             </p>
+          )}
+
+          {scanNotice && !errorMessage && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#475569] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#A1A1AA]">
+              <span className="khmer-safe">{scanNotice}</span>
+              {onDismissScanNotice && (
+                <button
+                  type="button"
+                  onClick={onDismissScanNotice}
+                  aria-label={language === "km" ? "បិទសារ" : "Dismiss notice"}
+                  className="shrink-0 rounded p-0.5 text-[#64748B] transition-colors hover:text-[#0F172A] dark:text-[#71717A] dark:hover:text-[#FAFAFA]"
+                >
+                  ×
+                </button>
+              )}
+            </div>
           )}
         </div>
 

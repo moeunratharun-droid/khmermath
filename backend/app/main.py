@@ -9,6 +9,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.ocr import router as ocr_router
 from app.api.solve import router as solve_router
 
 app = FastAPI(
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(solve_router)
+app.include_router(ocr_router)
 
 
 @app.get("/health")
