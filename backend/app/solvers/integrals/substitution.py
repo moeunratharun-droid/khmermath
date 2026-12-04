@@ -145,7 +145,7 @@ def find_substitution_antiderivative(
                 )
                 return steps, anti_x
 
-    # Handle `c * tan(ax)` -> rewrite as `sin(ax)/cos(ax)` with `u = cos(ax)`
+    # Handle `c * tan(ax + b)` -> rewrite as `sin/cos` with `u = cos(ax + b)`
     if not coeff.has(x) and isinstance(core, sp.tan):
         arg = core.args[0]
         d_arg = sp.diff(arg, x)
@@ -153,6 +153,22 @@ def find_substitution_antiderivative(
             u_expr = sp.cos(arg)
             du_dx = sp.diff(u_expr, x)
             ratio = sp.simplify(-coeff / d_arg)
+            integrand_u = ratio / u
+            anti_u = ratio * sp.log(sp.Abs(u))
+            anti_x = ratio * sp.log(sp.Abs(u_expr))
+            steps = _build_sub_steps(
+                integrand, x, u_expr, du_dx, integrand_u, u, anti_u, anti_x
+            )
+            return steps, anti_x
+
+    # Handle `c * cot(ax + b)` -> rewrite as `cos/sin` with `u = sin(ax + b)`
+    if not coeff.has(x) and isinstance(core, sp.cot):
+        arg = core.args[0]
+        d_arg = sp.diff(arg, x)
+        if not d_arg.has(x) and d_arg != 0:
+            u_expr = sp.sin(arg)
+            du_dx = sp.diff(u_expr, x)
+            ratio = sp.simplify(coeff / d_arg)
             integrand_u = ratio / u
             anti_u = ratio * sp.log(sp.Abs(u))
             anti_x = ratio * sp.log(sp.Abs(u_expr))
@@ -175,6 +191,34 @@ def find_substitution_antiderivative(
             integrand_u = ratio * sp.exp(u)
             anti_u = ratio * sp.exp(u)
             anti_x = ratio * sp.exp(u_expr)
+            steps = _build_sub_steps(
+                integrand, x, u_expr, du_dx, integrand_u, u, anti_u, anti_x
+            )
+            return steps, anti_x
+
+    # ------------------------------------------------------------------
+    # 3b. `c * u' * sin(u)` -> `-c * cos(u) + C`, `c * u' * cos(u)` -> `c * sin(u) + C`
+    # ------------------------------------------------------------------
+    for trig_node in integrand.atoms(sp.sin, sp.cos):
+        u_expr = trig_node.args[0]
+        if not u_expr.has(x) or u_expr == x:
+            continue
+        du_dx = sp.diff(u_expr, x)
+        if du_dx == 0:
+            continue
+        try:
+            ratio = sp.simplify(integrand / (trig_node * du_dx))
+        except Exception:
+            continue
+        if not ratio.has(x) and ratio.is_real and ratio != 0:
+            if isinstance(trig_node, sp.sin):
+                integrand_u = ratio * sp.sin(u)
+                anti_u = -ratio * sp.cos(u)
+                anti_x = -ratio * sp.cos(u_expr)
+            else:
+                integrand_u = ratio * sp.cos(u)
+                anti_u = ratio * sp.sin(u)
+                anti_x = ratio * sp.sin(u_expr)
             steps = _build_sub_steps(
                 integrand, x, u_expr, du_dx, integrand_u, u, anti_u, anti_x
             )
@@ -209,7 +253,124 @@ def find_substitution_antiderivative(
             )
             return steps, anti_x
 
+    # ------------------------------------------------------------------
+    # 5. MoEYS Rational Functions: polynomial division & distinct-linear partial fractions
+    # ------------------------------------------------------------------
+    rat_res = _find_rational_antiderivative(integrand, x)
+    if rat_res is not None:
+        return rat_res
+
     return None
+
+
+def _integrate_linear_recip_term(term: sp.Expr, x: sp.Symbol) -> Optional[sp.Expr]:
+    """Integrate a polynomial term OR `A / (a*x + b)` cleanly into `A/a * ln|a*x + b|`."""
+    basic = _integrate_single_basic_term(term, x)
+    if basic is not None:
+        return basic
+
+    num, den = sp.fraction(sp.together(term))
+    if num.has(x) or not den.has(x):
+        return None
+    lin = _extract_linear(den, x)
+    if lin is None:
+        return None
+    a, b = lin
+    # Factor out numeric content from `a*x + b` so `1/(2x - 2)` gives `(1/2)*ln|x - 1|`
+    monic_arg = sp.simplify(x + b / a)
+    if a.is_Integer and b.is_Integer:
+        g = sp.gcd(sp.Abs(a), sp.Abs(b))
+        clean_den = sp.simplify(den / g) if g > 1 else den
+        clean_a = sp.simplify(a / g) if g > 1 else a
+        return sp.simplify(num / a) * sp.log(sp.Abs(clean_den if clean_a != 1 else monic_arg))
+    return sp.simplify(num / a) * sp.log(sp.Abs(monic_arg))
+
+
+def _find_rational_antiderivative(
+    integrand: sp.Expr, x: sp.Symbol
+) -> Optional[tuple[list[SolutionStep], sp.Expr]]:
+    """
+    Handle Grade 12 rational functions `P(x) / Q(x)`:
+      1. Polynomial long division when `deg(P) >= deg(Q)` (`P/Q = q(x) + r(x)/Q(x)`).
+      2. Distinct real linear partial fractions (`sp.apart`) -> `sum(A_i/a_i * ln|a_i x + b_i|)`.
+    """
+    if integrand.atoms(sp.sin, sp.cos, sp.tan, sp.cot, sp.exp, sp.log):
+        return None
+
+    num, den = sp.fraction(sp.together(integrand))
+    if den == 1 or not den.has(x):
+        return None
+
+    try:
+        p_num = sp.Poly(sp.expand(num), x)
+        p_den = sp.Poly(sp.expand(den), x)
+    except (sp.PolynomialError, sp.GeneratorsNeeded):
+        return None
+
+    if p_den.degree() < 1 or p_den.degree() > 3:
+        return None
+
+    decomposed = sp.apart(num / den, x)
+    if decomposed == integrand and p_num.degree() < p_den.degree():
+        return None
+
+    # Expand polynomial quotient part while keeping proper fractions separated
+    terms_to_integrate: list[sp.Expr] = []
+    for t in sp.Add.make_args(decomposed):
+        tn, td = sp.fraction(sp.together(t))
+        if not td.has(x):
+            terms_to_integrate.extend(sp.Add.make_args(sp.expand(t)))
+        else:
+            terms_to_integrate.append(t)
+
+    anti_parts: list[sp.Expr] = []
+    for t in terms_to_integrate:
+        a_part = _integrate_linear_recip_term(t, x)
+        if a_part is None:
+            return None
+        anti_parts.append(a_part)
+
+    antideriv = sp.Add(*anti_parts)
+    var_tex = tex_int(x)
+    km_st, en_st = kp.integral_state_explanation(is_definite=False)
+    is_div = p_num.degree() >= p_den.degree()
+    km_dec = (
+        "ចែកពហុធា និងបំបែកជាប្រភាគងាយ ដើម្បីគណនាព្រីមីទីវតាមរូបមន្តគោល។"
+        if is_div
+        else "បំបែកជាប្រភាគងាយតាមវិធីប្រភាគភាគបែងដឺក្រេទី ១ រួចគណនាព្រីមីទីវ។"
+    )
+    en_dec = (
+        "Perform polynomial long division and partial fractions to integrate term by term."
+        if is_div
+        else "Decompose into partial fractions over distinct linear factors and integrate."
+    )
+
+    steps = [
+        SolutionStep(
+            step_number=1,
+            formal_khmer_prefix=kp.FORMAL_WE_GET,
+            formal_latex=f"I = \\int {tex_int(integrand)} \\, d{var_tex}",
+            explanation_km=km_st,
+            explanation_en=en_st,
+        ),
+        SolutionStep(
+            step_number=2,
+            formal_khmer_prefix="",
+            is_continuation=True,
+            formal_latex=f"= \\int \\left({tex_int(decomposed)}\\right) \\, d{var_tex}",
+            explanation_km=km_dec,
+            explanation_en=en_dec,
+        ),
+        SolutionStep(
+            step_number=3,
+            formal_khmer_prefix="",
+            is_continuation=True,
+            formal_latex=f"= {tex_int(antideriv)} + C",
+            explanation_km=km_dec,
+            explanation_en=en_dec,
+        ),
+    ]
+    return steps, antideriv
 
 
 class SubstitutionIntegralsSolver:
