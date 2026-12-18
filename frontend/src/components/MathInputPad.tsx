@@ -142,6 +142,11 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
     { id: "c-arg", label: "arg", insert: "\\arg(#0)", ariaLabel: "Complex argument", compact: true },
     { id: "c-y0", label: "y(0)=", insert: "y(0)=", ariaLabel: "Initial condition y(0)", compact: true },
     { id: "c-yp0", label: "y'(0)=", insert: "y'(0)=", ariaLabel: "Initial condition y'(0)", compact: true },
+    // Row 8 (Batch 5A: 3D Vectors & Space Geometry templates)
+    { id: "c-vecu", latexLabel: "\\vec{u}", insert: "\\vec{u}=(#0,#?,#?)", ariaLabel: "3D vector template", compact: true },
+    { id: "c-vecdot", latexLabel: "\\vec{u}\\cdot\\vec{v}", insert: "\\vec{u}\\cdot\\vec{v}", ariaLabel: "3D dot product", compact: true },
+    { id: "c-veccross", latexLabel: "\\vec{u}\\times\\vec{v}", insert: "\\vec{u}\\times\\vec{v}", ariaLabel: "3D cross product", compact: true },
+    { id: "c-distmp", latexLabel: "d(M,P)", insert: "d(M(#0,#?,#?), #?)", ariaLabel: "Point to plane distance", compact: true },
   ],
 };
 

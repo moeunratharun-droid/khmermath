@@ -1897,3 +1897,197 @@ def complex_conj_eq_setup_explanation() -> tuple[str, str]:
         "Let z = x + yi ⇒ z̄ = x − yi (x, y ∈ ℝ), substitute into the equation, and equate real and imaginary parts.",
     )
 
+
+# ---------------------------------------------------------------------------
+# Batch 5A — Conic Sections (Grade 12 MoEYS)
+# ---------------------------------------------------------------------------
+
+def conic_given_explanation(conic_name_km: str, conic_name_en: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"សមីការដែលបានឱ្យជាសមីការនៃ{conic_name_km}។ យើងបម្លែងទៅជាទម្រង់ស្តង់ដា ដើម្បីទាញរកធាតុសំខាន់ៗ។",
+        f"The given equation represents a {conic_name_en}. Convert to standard canonical form to read off its geometric elements.",
+    )
+
+
+def conic_group_complete_square_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ផ្ដុំតួតាម x និងតាម y ទាញមេគុណរួម រួចបំពេញជាការ៉េ (a ± b)² ដើម្បីបង្កើតទម្រង់ស្តង់ដា។",
+        "Group x and y terms, factor out leading coefficients, and complete the square to obtain canonical form.",
+    )
+
+
+def conic_standard_form_explanation(conic_name_km: str, conic_name_en: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ចែកអង្គទាំងពីរនឹងអង្គខាងស្តាំដើម្បីទទួលបានសមីការទម្រង់ស្តង់ដានៃ{conic_name_km}។",
+        f"Divide both sides by the right-hand constant to get the standard canonical equation of the {conic_name_en}.",
+    )
+
+
+def conic_parabola_params_explanation(is_horizontal: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_horizontal:
+        return (
+            "ផ្ទឹមនឹងទម្រង់ស្តង់ដា (y - k)² = 4p(x - h) ដើម្បីរកកំពូល S(h, k), ប៉ារ៉ាម៉ែត្រ p, កំណុំ F(h + p, k), បន្ទាត់ប្រាប់ទិស x = h - p និងអ័ក្សឆ្លុះ y = k។",
+            "Compare with (y − k)² = 4p(x − h) to extract vertex S(h, k), parameter p, focus F(h + p, k), directrix x = h − p, and axis y = k.",
+        )
+    return (
+        "ផ្ទឹមនឹងទម្រង់ស្តង់ដា (x - h)² = 4p(y - k) ដើម្បីរកកំពូល S(h, k), ប៉ារ៉ាម៉ែត្រ p, កំណុំ F(h, k + p), បន្ទាត់ប្រាប់ទិស y = k - p និងអ័ក្សឆ្លុះ x = h។",
+        "Compare with (x − h)² = 4p(y − k) to extract vertex S(h, k), parameter p, focus F(h, k + p), directrix y = k − p, and axis x = h.",
+    )
+
+
+def conic_ellipse_params_explanation(is_horizontal: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    axis_km = "អ័ក្សធំស្របអ័ក្ស Ox" if is_horizontal else "អ័ក្សធំស្របអ័ក្ស Oy"
+    axis_en = "horizontal major axis (parallel to Ox)" if is_horizontal else "vertical major axis (parallel to Oy)"
+    return (
+        f"ដោយ {axis_km} យើងទាញបានផ្ចិត I(h, k), a, b និងគណនា c = √(a² - b²) និងអ៊ិចសង់ទ្រីស៊ីតេ e = c/a។",
+        f"With a {axis_en}, extract center I(h, k), semi-axes a and b, focal distance c = √(a² − b²), and eccentricity e = c/a.",
+    )
+
+
+def conic_hyperbola_params_explanation(is_horizontal: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    axis_km = "អ័ក្សពិតស្របអ័ក្ស Ox" if is_horizontal else "អ័ក្សពិតស្របអ័ក្ស Oy"
+    axis_en = "horizontal transverse axis" if is_horizontal else "vertical transverse axis"
+    return (
+        f"ដោយ {axis_km} យើងទាញបានផ្ចិត I(h, k), a, b គណនា c = √(a² + b²), អ៊ិចសង់ទ្រីស៊ីតេ e = c/a និងសមីការអាស៊ីមតូត។",
+        f"With a {axis_en}, extract center I(h, k), a and b, compute c = √(a² + b²), eccentricity e = c/a, and asymptotes.",
+    )
+
+
+def conic_circle_params_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ផ្ទឹមនឹងទម្រង់ស្តង់ដា (x - h)² + (y - k)² = R² ដើម្បីទាញរកផ្ចិត I(h, k) និងកាំ R = √(R²) > 0។",
+        "Compare with (x − h)² + (y − k)² = R² to extract center I(h, k) and radius R > 0.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_CONIC_KM = (
+    "សមីការកោនិចនេះមិនទាន់គាំទ្រ ឬមានតួ xy បង្វិល។ សូមបញ្ចូលសមីការប៉ារ៉ាបូល អេលីប អ៊ីពែបូល ឬរង្វង់ស្របអ័ក្ស។"
+)
+UNSUPPORTED_CONIC_EN = (
+    "This conic equation is not supported (or contains a rotated xy term). Enter an axis-aligned parabola, ellipse, hyperbola, or circle."
+)
+UNSUPPORTED_CONIC_CIRCLE_EMPTY_KM = (
+    "សមីការនេះមិនមែនជារង្វង់ទេ ព្រោះអង្គខាងស្តាំ R² ≤ 0 (ជាសំណុំទទេ ∅ ឬចំណុចតែមួយ)។"
+)
+UNSUPPORTED_CONIC_CIRCLE_EMPTY_EN = (
+    "This equation is not a valid circle because R² ≤ 0 (empty set or a single degenerate point)."
+)
+UNSUPPORTED_CONIC_ELLIPSE_EMPTY_KM = (
+    "សមីការនេះមិនមែនជាអេលីបទេ ព្រោះអង្គខាងស្តាំ ≤ 0 (ជាសំណុំទទេ ∅ ឬចំណុចតែមួយ)។"
+)
+UNSUPPORTED_CONIC_ELLIPSE_EMPTY_EN = (
+    "This equation is not a valid ellipse because the right-hand side is ≤ 0 (empty set or single degenerate point)."
+)
+UNSUPPORTED_CONIC_HYPERBOLA_DEGEN_KM = (
+    "សមីការនេះជាអ៊ីពែបូលបាក់ទ្រង់ទ្រាយ (បន្ទាត់ប្រសព្វពីរ) ព្រោះអង្គខាងស្តាំស្មើ 0។"
+)
+UNSUPPORTED_CONIC_HYPERBOLA_DEGEN_EN = (
+    "This equation is a degenerate hyperbola (a pair of intersecting lines) because the right-hand side equals 0."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 5A — 3D Vectors & Space Geometry (Grade 12 MoEYS)
+# ---------------------------------------------------------------------------
+
+def vec3d_dot_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ផលគុណស្កាលែនៃវ៉ិចទ័រពីរក្នុងលំហគឺ u⃗·v⃗ = x₁x₂ + y₁y₂ + z₁z₂។ បើលទ្ធផលស្មើ 0 នោះវ៉ិចទ័រទាំងពីរកែងគ្នា (u⃗ ⊥ v⃗)។",
+        "The 3D dot product is u·v = x₁x₂ + y₁y₂ + z₁z₂. If the result is 0, the vectors are perpendicular (u ⊥ v).",
+    )
+
+
+def vec3d_cross_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាផលគុណវ៉ិចទ័រ u⃗ × v⃗ តាមដេទែមីណង់លំដាប់ ២×២ ទាំងបីកូអរដោនេ។",
+        "Compute the cross product u × v using the three 2×2 minor determinants.",
+    )
+
+
+def vec3d_magnitude_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រវែង (ណម) នៃវ៉ិចទ័រ u⃗ = (a, b, c) គឺ ‖u⃗‖ = √(a² + b² + c²)។",
+        "The magnitude (norm) of u = (a, b, c) is ‖u‖ = √(a² + b² + c²).",
+    )
+
+
+def vec3d_angle_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាមុំ θ រវាងវ៉ិចទ័រពីរមិនសូន្យតាមរូបមន្ត cos θ = (u⃗·v⃗) / (‖u⃗‖‖v⃗‖) រួចទាញរក θ ∈ [0, π]។",
+        "Compute the angle θ between two non-zero vectors via cos θ = (u·v)/(‖u‖‖v‖) and deduce θ ∈ [0, π].",
+    )
+
+
+def vec3d_vectors_from_points_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាកូអរដោនេវ៉ិចទ័រ AB→ = (x_B - x_A, y_B - y_A, z_B - z_A) និង AC→ = (x_C - x_A, y_C - y_A, z_C - z_A)។",
+        "Compute direction vectors AB = B − A and AC = C − A by subtracting coordinates.",
+    )
+
+
+def vec3d_triangle_area_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ក្រឡាផ្ទៃត្រីកោណ ABC ស្មើពាក់កណ្តាលណមនៃផលគុណវ៉ិចទ័រ៖ S_ABC = (1/2)‖AB→ × AC→‖។",
+        "The area of triangle ABC equals half the magnitude of the cross product: S_ABC = (1/2)‖AB × AC‖.",
+    )
+
+
+def vec3d_plane_point_normal_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្លង់ (P) កាត់តាមចំណុច M(x₀, y₀, z₀) និងមានវ៉ិចទ័រណរម៉ាល់ n⃗ = (a, b, c) មានសមីការ a(x - x₀) + b(y - y₀) + c(z - z₀) = 0។",
+        "A plane through M(x₀, y₀, z₀) with normal n = (a, b, c) has equation a(x − x₀) + b(y − y₀) + c(z − z₀) = 0.",
+    )
+
+
+def vec3d_plane_gcd_simplify_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សម្រួលវ៉ិចទ័រណរម៉ាល់ ឬសមីការប្លង់ដោយចែកនឹងតួចែករួមធំបំផុត ដើម្បីបានទម្រង់ ax + by + cz + d = 0 ស្អាតបំផុត។",
+        "Simplify the normal vector or plane equation by dividing out the GCD to obtain the cleanest ax + by + cz + d = 0 form.",
+    )
+
+
+def vec3d_distance_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចម្ងាយពីចំណុច M(x₀, y₀, z₀) ទៅប្លង់ (P): ax + by + cz + d = 0 គឺ d(M, (P)) = |ax₀ + by₀ + cz₀ + d| / √(a² + b² + c²)។",
+        "The distance from M(x₀, y₀, z₀) to plane ax + by + cz + d = 0 is |ax₀ + by₀ + cz₀ + d| / √(a² + b² + c²).",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_VEC3D_KM = (
+    "ទម្រង់លំហាត់វ៉ិចទ័រ ឬធរណីមាត្រក្នុងលំហនេះមិនទាន់គាំទ្រទេ។ សូមសាកល្បង u⃗·v⃗, u⃗×v⃗, ‖u⃗‖, ∠, S_ABC, សមីការប្លង់ ឬ d(M, P)។"
+)
+UNSUPPORTED_VEC3D_EN = (
+    "This 3D vector or space geometry format is not supported yet. Try dot/cross product, magnitude, angle, triangle area, plane equation, or point-to-plane distance."
+)
+UNSUPPORTED_VEC3D_ZERO_VECTOR_KM = (
+    "មិនអាចគណនាបានទេ ព្រោះមានវ៉ិចទ័រសូន្យ 0⃗ = (0, 0, 0)។"
+)
+UNSUPPORTED_VEC3D_ZERO_VECTOR_EN = (
+    "Cannot compute with a zero vector (0, 0, 0)."
+)
+UNSUPPORTED_VEC3D_COLLINEAR_PLANE_KM = (
+    "ចំណុចទាំងបីរត់ត្រង់គ្នា (AB→ × AC→ = 0⃗) ដូច្នេះមិនអាចកំណត់សមីការប្លង់តែមួយបានទេ។"
+)
+UNSUPPORTED_VEC3D_COLLINEAR_PLANE_EN = (
+    "The three points are collinear (AB × AC = 0), so they do not determine a unique plane."
+)
+
+

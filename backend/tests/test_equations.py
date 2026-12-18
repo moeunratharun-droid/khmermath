@@ -192,7 +192,7 @@ def test_unsupported_cubic_equation() -> None:
 
 
 def test_unsupported_two_variable_equation() -> None:
-    res = route_and_solve(r"x^2 + y^2 = 1")
+    res = route_and_solve(r"x^3 + y^3 = 1")
     assert res.status == "unsupported"
     assert res.domain == "equations"
 

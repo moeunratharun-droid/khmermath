@@ -288,6 +288,58 @@ class SequenceDraft:
     final_answer_latex: str
 
 
+@dataclass
+class ConicDraft:
+    """Unverified axis-aligned Conic Section draft for independent SymPy verification."""
+
+    steps: list[SolutionStep]
+    conic_type: Literal["parabola", "ellipse", "hyperbola", "circle"]
+    orientation: Literal["horizontal", "vertical", "none"]
+    original_poly: sp.Expr  # expanded LHS - RHS in (x, y)
+    canonical_poly: sp.Expr  # canonical LHS - RHS in (x, y)
+    x_symbol: sp.Symbol
+    y_symbol: sp.Symbol
+    center_or_vertex: tuple[sp.Expr, sp.Expr]
+    vertices: list[tuple[sp.Expr, sp.Expr]]
+    foci: list[tuple[sp.Expr, sp.Expr]]
+    p_val: sp.Expr | None = None
+    directrix_axis: Literal["x", "y"] | None = None
+    directrix_val: sp.Expr | None = None
+    a_val: sp.Expr | None = None
+    b_val: sp.Expr | None = None
+    c_val: sp.Expr | None = None
+    radius_val: sp.Expr | None = None
+    eccentricity: sp.Expr | None = None
+    asymptote_slope: sp.Expr | None = None
+    final_answer_latex: str = ""
+
+
+@dataclass
+class Vector3DDraft:
+    """Unverified 3D Vector & Space Geometry draft for independent SymPy verification."""
+
+    steps: list[SolutionStep]
+    kind: Literal[
+        "dot",
+        "cross",
+        "magnitude",
+        "angle",
+        "triangle_area",
+        "plane_point_normal",
+        "plane_three_points",
+        "point_plane_distance",
+    ]
+    vec_u: tuple[sp.Expr, sp.Expr, sp.Expr] | None = None
+    vec_v: tuple[sp.Expr, sp.Expr, sp.Expr] | None = None
+    points: list[tuple[sp.Expr, sp.Expr, sp.Expr]] | None = None
+    plane_coeffs: tuple[sp.Expr, sp.Expr, sp.Expr, sp.Expr] | None = None  # (a, b, c, d) for ax+by+cz+d=0
+    scalar_result: sp.Expr | None = None
+    vector_result: tuple[sp.Expr, sp.Expr, sp.Expr] | None = None
+    angle_cos: sp.Expr | None = None
+    angle_rad: sp.Expr | None = None
+    final_answer_latex: str = ""
+
+
 class BaseSolver(ABC):
     """Abstract base class for all MoEYS domain solvers."""
 

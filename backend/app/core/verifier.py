@@ -31,6 +31,7 @@ from app.solvers.base import (
     BiquadraticDraft,
     CombinatoricsDraft,
     ComplexDraft,
+    ConicDraft,
     DerivativeDraft,
     ExponentialDraft,
     InequalityDraft,
@@ -46,6 +47,7 @@ from app.solvers.base import (
     SolverDraft,
     System2x2Draft,
     TrigEqDraft,
+    Vector3DDraft,
 )
 
 
@@ -1409,5 +1411,275 @@ def verify_sequence_solution(parsed: ParsedSequence, draft: SequenceDraft) -> bo
             if draft.sn_value is None or not _expressions_equal(draft.sn_value, truth_sn):
                 return False
         return True
+    except Exception:
+        return False
+
+
+def verify_conic_solution(draft: ConicDraft) -> bool:
+    """
+    Independently verify a Conic Section draft in SymPy:
+      1. Canonical polynomial matches original `LHS - RHS` up to a non-zero real scalar.
+      2. Every extracted vertex satisfies the original conic equation.
+      3. Geometric invariants hold (`c^2 = a^2 - b^2` for ellipse, `c^2 = a^2 + b^2`
+         for hyperbola, `|SF| = d(S, D) = |p|` for parabola, `R > 0` for circle).
+    """
+    if not draft.steps:
+        return False
+
+    try:
+        x, y = draft.x_symbol, draft.y_symbol
+        orig_poly = sp.Poly(sp.expand(draft.original_poly), x, y)
+        canon_poly = sp.Poly(sp.expand(draft.canonical_poly), x, y)
+
+        lm = canon_poly.LM()
+        c_canon = sp.simplify(canon_poly.coeff_monomial(lm))
+        c_orig = sp.simplify(orig_poly.coeff_monomial(lm))
+        if c_canon == 0 or c_orig == 0:
+            return False
+
+        scale = sp.simplify(c_orig / c_canon)
+        if not _is_finite_real_number(scale) or scale == 0:
+            return False
+        if sp.simplify(sp.expand(draft.original_poly - scale * draft.canonical_poly)) != 0:
+            return False
+
+        # Verify every extracted vertex lies on the original conic
+        if not draft.vertices:
+            return False
+        for vx, vy in draft.vertices:
+            if sp.simplify(draft.original_poly.subs({x: vx, y: vy})) != 0:
+                return False
+
+        h, k = draft.center_or_vertex
+
+        if draft.conic_type == "parabola":
+            if (
+                draft.p_val is None
+                or draft.p_val == 0
+                or len(draft.foci) != 1
+                or draft.directrix_axis is None
+                or draft.directrix_val is None
+            ):
+                return False
+            fx, fy = draft.foci[0]
+            dist_sf = sp.simplify(sp.sqrt((fx - h) ** 2 + (fy - k) ** 2))
+            abs_p = sp.simplify(sp.Abs(draft.p_val))
+            if not _expressions_equal(dist_sf, abs_p):
+                return False
+            dist_sd = (
+                sp.simplify(sp.Abs(h - draft.directrix_val))
+                if draft.directrix_axis == "x"
+                else sp.simplify(sp.Abs(k - draft.directrix_val))
+            )
+            return _expressions_equal(dist_sd, abs_p)
+
+        if draft.conic_type == "circle":
+            if draft.radius_val is None or not (draft.radius_val.is_real and draft.radius_val > 0):
+                return False
+            for vx, vy in draft.vertices:
+                if sp.simplify((vx - h) ** 2 + (vy - k) ** 2 - draft.radius_val**2) != 0:
+                    return False
+            return True
+
+        if draft.conic_type == "ellipse":
+            if (
+                draft.a_val is None
+                or draft.b_val is None
+                or draft.c_val is None
+                or draft.eccentricity is None
+                or len(draft.foci) != 2
+            ):
+                return False
+            if not (
+                draft.a_val.is_real
+                and draft.b_val.is_real
+                and draft.a_val > draft.b_val
+                and draft.b_val > 0
+            ):
+                return False
+            if sp.simplify(draft.c_val**2 - (draft.a_val**2 - draft.b_val**2)) != 0:
+                return False
+            if not _expressions_equal(draft.eccentricity, draft.c_val / draft.a_val):
+                return False
+            for fx, fy in draft.foci:
+                if not _expressions_equal(sp.sqrt((fx - h) ** 2 + (fy - k) ** 2), draft.c_val):
+                    return False
+            return True
+
+        if draft.conic_type == "hyperbola":
+            if (
+                draft.a_val is None
+                or draft.b_val is None
+                or draft.c_val is None
+                or draft.eccentricity is None
+                or draft.asymptote_slope is None
+                or len(draft.foci) != 2
+            ):
+                return False
+            if not (draft.a_val.is_real and draft.b_val.is_real and draft.a_val > 0 and draft.b_val > 0):
+                return False
+            if sp.simplify(draft.c_val**2 - (draft.a_val**2 + draft.b_val**2)) != 0:
+                return False
+            if not _expressions_equal(draft.eccentricity, draft.c_val / draft.a_val):
+                return False
+            for fx, fy in draft.foci:
+                if not _expressions_equal(sp.sqrt((fx - h) ** 2 + (fy - k) ** 2), draft.c_val):
+                    return False
+            expected_slope = (
+                draft.b_val / draft.a_val
+                if draft.orientation == "horizontal"
+                else draft.a_val / draft.b_val
+            )
+            return _expressions_equal(draft.asymptote_slope, expected_slope)
+
+        return False
+    except Exception:
+        return False
+
+
+def verify_vectors_3d_solution(draft: Vector3DDraft) -> bool:
+    """
+    Independently verify 3D Vector & Space Geometry results using `sympy.Matrix`
+    and `sympy.geometry` (`Point3D`, `Plane`).
+    """
+    if not draft.steps:
+        return False
+
+    try:
+        if draft.kind == "dot":
+            if draft.vec_u is None or draft.vec_v is None or draft.scalar_result is None:
+                return False
+            mu = sp.Matrix(draft.vec_u)
+            mv = sp.Matrix(draft.vec_v)
+            truth = sp.simplify(mu.dot(mv))
+            return _expressions_equal(draft.scalar_result, truth)
+
+        if draft.kind == "cross":
+            if draft.vec_u is None or draft.vec_v is None or draft.vector_result is None:
+                return False
+            mu = sp.Matrix(draft.vec_u)
+            mv = sp.Matrix(draft.vec_v)
+            truth = mu.cross(mv)
+            res = sp.Matrix(draft.vector_result)
+            if any(sp.simplify(truth[i] - res[i]) != 0 for i in range(3)):
+                return False
+            # Verify orthogonality: (u x v) · u == 0 and (u x v) · v == 0
+            if sp.simplify(res.dot(mu)) != 0 or sp.simplify(res.dot(mv)) != 0:
+                return False
+            return True
+
+        if draft.kind == "magnitude":
+            if draft.vec_u is None or draft.scalar_result is None:
+                return False
+            mu = sp.Matrix(draft.vec_u)
+            truth = sp.simplify(mu.norm())
+            return _expressions_equal(draft.scalar_result, truth)
+
+        if draft.kind == "angle":
+            if (
+                draft.vec_u is None
+                or draft.vec_v is None
+                or draft.angle_cos is None
+                or draft.angle_rad is None
+            ):
+                return False
+            mu = sp.Matrix(draft.vec_u)
+            mv = sp.Matrix(draft.vec_v)
+            nu = sp.simplify(mu.norm())
+            nv = sp.simplify(mv.norm())
+            if nu == 0 or nv == 0:
+                return False
+            truth_cos = sp.simplify(mu.dot(mv) / (nu * nv))
+            if not _expressions_equal(draft.angle_cos, truth_cos):
+                return False
+            if not _expressions_equal(sp.cos(draft.angle_rad), truth_cos):
+                return False
+            ang_f = float(draft.angle_rad.evalf())
+            return -1e-9 <= ang_f <= float(sp.pi.evalf()) + 1e-9
+
+        if draft.kind == "triangle_area":
+            if (
+                draft.points is None
+                or len(draft.points) != 3
+                or draft.vector_result is None
+                or draft.scalar_result is None
+            ):
+                return False
+            mA, mB, mC = (sp.Matrix(p) for p in draft.points)
+            cr = (mB - mA).cross(mC - mA)
+            res_cr = sp.Matrix(draft.vector_result)
+            if any(sp.simplify(cr[i] - res_cr[i]) != 0 for i in range(3)):
+                return False
+            truth_area = sp.simplify(sp.Rational(1, 2) * cr.norm())
+            return _expressions_equal(draft.scalar_result, truth_area)
+
+        if draft.kind == "plane_point_normal":
+            if (
+                draft.points is None
+                or len(draft.points) != 1
+                or draft.vec_u is None
+                or draft.plane_coeffs is None
+            ):
+                return False
+            a, b, c, d = draft.plane_coeffs
+            n_plane = sp.Matrix([a, b, c])
+            if n_plane.norm() == 0:
+                return False
+            # Normal vector must be parallel to given normal
+            if any(sp.simplify(x) != 0 for x in n_plane.cross(sp.Matrix(draft.vec_u))):
+                return False
+            mx, my, mz = draft.points[0]
+            return sp.simplify(a * mx + b * my + c * mz + d) == 0
+
+        if draft.kind == "plane_three_points":
+            if (
+                draft.points is None
+                or len(draft.points) != 3
+                or draft.plane_coeffs is None
+            ):
+                return False
+            a, b, c, d = draft.plane_coeffs
+            n_plane = sp.Matrix([a, b, c])
+            if n_plane.norm() == 0:
+                return False
+            for px, py, pz in draft.points:
+                if sp.simplify(a * px + b * py + c * pz + d) != 0:
+                    return False
+            # Cross-check with sympy.geometry.Plane
+            pA, pB, pC = (sp.Point3D(*p) for p in draft.points)
+            geo_plane = sp.Plane(pA, pB, pC)
+            geo_n = sp.Matrix(geo_plane.normal_vector)
+            return all(sp.simplify(x) == 0 for x in n_plane.cross(geo_n))
+
+        if draft.kind == "point_plane_distance":
+            if (
+                draft.points is None
+                or len(draft.points) != 1
+                or draft.plane_coeffs is None
+                or draft.scalar_result is None
+            ):
+                return False
+            a, b, c, d = draft.plane_coeffs
+            n_plane = sp.Matrix([a, b, c])
+            if n_plane.norm() == 0:
+                return False
+            mx, my, mz = draft.points[0]
+            truth_formula = sp.simplify(
+                sp.Abs(a * mx + b * my + c * mz + d) / sp.sqrt(a**2 + b**2 + c**2)
+            )
+            if not _expressions_equal(draft.scalar_result, truth_formula):
+                return False
+            # Cross-check with sympy.geometry.Plane.distance(Point3D)
+            if a != 0:
+                p0 = sp.Point3D(-d / a, 0, 0)
+            elif b != 0:
+                p0 = sp.Point3D(0, -d / b, 0)
+            else:
+                p0 = sp.Point3D(0, 0, -d / c)
+            geo_plane = sp.Plane(p0, normal_vector=(a, b, c))
+            geo_dist = sp.simplify(geo_plane.distance(sp.Point3D(mx, my, mz)))
+            return _expressions_equal(draft.scalar_result, geo_dist)
+
+        return False
     except Exception:
         return False

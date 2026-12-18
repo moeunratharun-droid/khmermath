@@ -97,6 +97,14 @@ const SUPPORTED_TOPICS: BilingualText[] = [
     en: "Sequences & Finite Sums: Sigma Sums (∑), Arithmetic & Geometric Sequences",
   },
   {
+    km: "កោនិច៖ ប៉ារ៉ាបូល, អេលីប, អ៊ីពែបូល និងរង្វង់ (ទម្រង់ទូទៅ និងស្តង់ដា)",
+    en: "Conic Sections: Parabola, Ellipse, Hyperbola & Circle (Standard & General Form)",
+  },
+  {
+    km: "វ៉ិចទ័រក្នុងលំហ៖ ផលគុណស្កាលែ/វ៉ិចទ័រ, មុំ, ក្រឡាផ្ទៃត្រីកោណ, សមីការប្លង់ និងចម្ងាយ d(M, P)",
+    en: "3D Vectors & Space Geometry: Dot/Cross Product, Angle, Area, Planes & Distance",
+  },
+  {
     km: "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១ និងទី ២ (y' + ay = b, ay'' + by' + cy = 0)",
     en: "1st & 2nd-Order Linear Differential Equations (ODEs)",
   },
@@ -183,6 +191,18 @@ function getDomainLabel(domain: string): BilingualText {
       en: "Sequences & Sums",
     };
   }
+  if (domain === "conics") {
+    return {
+      km: "កោនិច (ប៉ារ៉ាបូល អេលីប អ៊ីពែបូល រង្វង់)",
+      en: "Conic Sections",
+    };
+  }
+  if (domain === "vectors_3d") {
+    return {
+      km: "វ៉ិចទ័រ និងធរណីមាត្រក្នុងលំហ",
+      en: "3D Vectors & Space Geometry",
+    };
+  }
   if (domain === "inequalities") {
     return {
       km: "វិសមីការ",
@@ -246,6 +266,12 @@ function getFormalIntroKhmer(domain: string): string {
   }
   if (domain === "sequences") {
     return "គណនាស្វ៊ីត និងផលបូក";
+  }
+  if (domain === "conics") {
+    return "សិក្សាសមីការកោនិច";
+  }
+  if (domain === "vectors_3d") {
+    return "គណនាវ៉ិចទ័រ និងធរណីមាត្រក្នុងលំហ";
   }
   if (domain === "inequalities") {
     return "ដោះស្រាយវិសមីការ";

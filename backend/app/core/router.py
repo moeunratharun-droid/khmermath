@@ -18,6 +18,7 @@ from app.solvers.arithmetic.evaluator import ArithmeticSolver
 from app.solvers.base import BaseSolver
 from app.solvers.combinatorics.classifier import CombinatoricsClassifier
 from app.solvers.complex_nums.classifier import ComplexNumbersClassifier
+from app.solvers.conics.classifier import ConicsClassifier
 from app.solvers.derivatives.classifier import DerivativesClassifier
 from app.solvers.diff_eq.classifier import DiffEqClassifier
 from app.solvers.equations.classifier import EquationsClassifier
@@ -31,6 +32,7 @@ from app.solvers.number_theory.classifier import NumberTheoryClassifier
 from app.solvers.polynomials.classifier import PolynomialsClassifier
 from app.solvers.sequences.classifier import SequencesClassifier
 from app.solvers.trig_eq.classifier import TrigEqClassifier
+from app.solvers.vectors_3d.classifier import Vectors3DClassifier
 from app.templates import khmer_phrases as kp
 
 
@@ -53,7 +55,9 @@ class MathRouter:
                 LogarithmsClassifier(),      # Log eval/eq/ineq before algebraic eq/ineq
                 TrigEqClassifier(),          # Trig equations before algebraic equations
                 InequalitiesClassifier(),
+                Vectors3DClassifier(),       # Must precede SystemsClassifier for comma-separated 3D geometry
                 SystemsClassifier(),         # Must precede EquationsClassifier for 2x2 systems
+                ConicsClassifier(),          # Axis-aligned 2-var degree-2 conics before single-var equations
                 EquationsClassifier(),
                 NumberTheoryClassifier(),    # Must precede Polynomials for gcd/lcm/factor/prime
                 PolynomialsClassifier(),     # Must precede Arithmetic for algebraic x expressions
