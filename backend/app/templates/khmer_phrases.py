@@ -1759,3 +1759,141 @@ UNSUPPORTED_SEQUENCE_KM = (
 UNSUPPORTED_SEQUENCE_EN = (
     "This sequence or summation form is not supported yet (finite sigma sums, arithmetic, and geometric sequences are supported)."
 )
+
+
+# ---------------------------------------------------------------------------
+# Wave 2 — Pure MoEYS BacII Upgrades (Trig Eq, ODEs, Exp/Log, Complex Numbers)
+# ---------------------------------------------------------------------------
+
+def trig_double_angle_explanation(identity_label: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើរូបមន្តមុំឌុប {identity_label} ដើម្បីបម្លែងឱ្យមានមុំដូចគ្នា រួចដាក់ជាផលគុណកត្តា ឬដោះស្រាយសមីការដឺក្រេទី ២។",
+        f"Apply the double-angle identity {identity_label} to unify the angle, then factor or solve the quadratic.",
+    )
+
+
+def trig_cofunction_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើរូបមន្តមុំបំពេញ cos(α) = sin(π/2 - α) ដើម្បីបម្លែងសមីការទៅជារាង sin(A) = sin(B)។",
+        "Apply the co-function identity cos(α) = sin(π/2 − α) to rewrite as sin(A) = sin(B).",
+    )
+
+
+def trig_linear_ab_explanation(r_tex: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ចែកអង្គទាំងពីរនឹង R = √(a² + b²) = {r_tex} ដើម្បីបម្លែង a·sin(u) + b·cos(u) = c ទៅជា sin(u ± α) = c/R។",
+        f"Divide both sides by R = √(a² + b²) = {r_tex} to rewrite a·sin(u) + b·cos(u) = c as sin(u ± α) = c/R.",
+    )
+
+
+def trig_sum_to_product_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តបម្លែងផលបូក/ផលដកទៅជាផលគុណ រួចឱ្យកត្តានីមួយៗស្មើ 0។",
+        "Apply the sum-to-product identity and set each trigonometric factor equal to 0.",
+    )
+
+
+def ode_homogeneous_part_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោះស្រាយសមីការអូម៉ូសែនភ្ជាប់ (E₀) ដើម្បីរកចម្លើយទូទៅ y₀។",
+        "Solve the associated homogeneous equation (E₀) first to obtain y₀.",
+    )
+
+
+def ode_particular_uc_explanation(form_desc: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"រកចម្លើយពិសេស y_p តាមវិធីមេគុណមិនកំណត់ ({form_desc}) រួចជំនួសចូលសមីការដើម្បីផ្ទឹមមេគុណ។",
+        f"Find a particular solution y_p using undetermined coefficients ({form_desc}) and match coefficients.",
+    )
+
+
+def ode_general_sum_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចម្លើយទូទៅនៃសមីការឌីផេរ៉ង់ស្យែលមិនអូម៉ូសែនគឺ y = y₀ + y_p។",
+        "The general solution of the non-homogeneous ODE is y = y₀ + y_p.",
+    )
+
+
+def ode_ivp_sub_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជំនួសលក្ខខណ្ឌដើមចូលក្នុងចម្លើយទូទៅ (និង y' បើជាលំដាប់ទី ២) ដើម្បីកំណត់តម្លៃថេរ រួចទាញរកចម្លើយពិសេស។",
+        "Substitute the initial condition(s) into the general solution (and y' for 2nd-order) to find the constants.",
+    )
+
+
+def exp_shifted_rewrite_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើលក្ខណៈស្វ័យគុណ a^(x+k) = a^k · a^x ដើម្បីបម្លែងទៅជាសមីការដឺក្រេទី ២ តាម t = a^x (t > 0)។",
+        "Rewrite using a^(x+k) = a^k · a^x so the equation becomes quadratic in t = a^x (t > 0).",
+    )
+
+
+def exp_diff_base_ln_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដោយគោលទាំងពីរខុសគ្នា និងវិជ្ជមាន បំពាក់ ln ទាំងសងខាងដើម្បីទម្លាក់ស្វ័យគុណ រួចដោះស្រាយរក x។",
+        "Since the two positive bases differ, apply ln to both sides to bring down the exponents and solve for x.",
+    )
+
+
+def exp_quad_ineq_sub_explanation(base_tex: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"តាង t = {base_tex} (t > 0) ដោះស្រាយវិសមីការដឺក្រេទី ២ តាម t រួចប្រសព្វនឹងលក្ខខណ្ឌ t > 0។",
+        f"Substitute t = {base_tex} (t > 0), solve the quadratic inequality in t, and intersect with t > 0.",
+    )
+
+
+def log_change_base_explanation(base_tex: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ប្រើរូបមន្តប្ដូរគោល log_(a^k)(u) = (1/k) log_a(u) ដើម្បីឱ្យមានគោលដូចគ្នា {base_tex}។",
+        f"Apply the change-of-base identity log_(a^k)(u) = (1/k) log_a(u) to unify all logarithms to base {base_tex}.",
+    )
+
+
+def log_quad_ineq_sub_explanation(log_tex: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"តាង t = {log_tex} ដោះស្រាយវិសមីការដឺក្រេទី ២ តាម t រួចបម្លែងត្រឡប់ទៅរក x និងប្រសព្វនឹងលក្ខខណ្ឌ x > 0។",
+        f"Substitute t = {log_tex}, solve the quadratic inequality in t, convert back to x, and intersect with x > 0.",
+    )
+
+
+def complex_sqrt_system_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាង z = x + yi (x, y ∈ ℝ) ជាឫសការ៉េនៃ a + bi នោះយើងបានប្រព័ន្ធ x² - y² = a, x² + y² = √(a² + b²), និង 2xy = b។",
+        "Let z = x + yi (x, y ∈ ℝ) be a square root of a + bi to form the MoEYS system x² − y² = a, x² + y² = |a + bi|, 2xy = b.",
+    )
+
+
+def complex_sqrt_signs_explanation(b_pos: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if b_pos:
+        return (
+            "ដោយ 2xy = b > 0 នោះ x និង y មានសញ្ញាដូចគ្នា ដូច្នេះទាញបានឫសការ៉េទាំងពីរ។",
+            "Since 2xy = b > 0, x and y have the same sign, giving both complex square roots.",
+        )
+    return (
+        "ដោយ 2xy = b < 0 នោះ x និង y មានសញ្ញាផ្ទុយគ្នា ដូច្នេះទាញបានឫសការ៉េទាំងពីរ។",
+        "Since 2xy = b < 0, x and y have opposite signs, giving both complex square roots.",
+    )
+
+
+def complex_conj_eq_setup_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាង z = x + yi ⇒ z̄ = x - yi (x, y ∈ ℝ) ជំនួសចូលសមីការ រួចផ្ទឹមផ្នែកពិត និងផ្នែកនិម្មិត។",
+        "Let z = x + yi ⇒ z̄ = x − yi (x, y ∈ ℝ), substitute into the equation, and equate real and imaginary parts.",
+    )
+

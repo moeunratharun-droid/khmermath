@@ -138,12 +138,13 @@ class IntegralDraft:
 
 @dataclass
 class ODEDraft:
-    """Unverified ODE general solution draft for independent SymPy diff substitution verification."""
+    """Unverified ODE solution draft (general or IVP) for independent SymPy verification."""
 
     steps: list[SolutionStep]
-    general_solution_expr: sp.Expr  # y(x) in terms of x and C (or C_1, C_2)
+    general_solution_expr: sp.Expr  # y(x) in terms of x and C (or C_1, C_2), or particular IVP y(x)
     final_answer_latex: str
     constants: list[sp.Symbol]
+    is_ivp: bool = False
 
 
 @dataclass
@@ -245,7 +246,7 @@ class ComplexDraft:
     """Unverified complex number draft for independent SymPy complex verification."""
 
     steps: list[SolutionStep]
-    kind: Literal["algebraic", "modulus", "argument", "trig_form", "equation"]
+    kind: Literal["algebraic", "modulus", "argument", "trig_form", "equation", "sqrt"]
     final_expr: sp.Expr | None
     roots: list[sp.Expr] | None
     r_val: sp.Expr | None

@@ -114,6 +114,8 @@ class ComplexSolver:
             return self._solve_argument(parsed)
         if parsed.kind == "trig_form":
             return self._solve_trig_form(parsed)
+        if parsed.kind == "sqrt":
+            return self._solve_complex_sqrt_expr(parsed)
         if parsed.kind == "equation":
             return self._solve_equation(parsed)
         if parsed.kind == "algebraic":
@@ -485,6 +487,11 @@ class ComplexSolver:
         z_tex = sp.latex(z)
 
         diff = sp.expand(parsed.lhs - parsed.rhs)
+
+        # Wave 2: Conjugate linear equation mixing `z` and `\bar{z}` / `\overline{z}`
+        if diff.has(sp.conjugate):
+            return self._solve_conjugate_linear_eq(parsed, diff, z)
+
         try:
             poly = sp.Poly(diff, z)
         except (sp.PolynomialError, sp.GeneratorsNeeded):
@@ -566,6 +573,18 @@ class ComplexSolver:
         C = sp.simplify(sp.expand_complex(poly.nth(0)))
         if A == 0:
             return None
+
+        # Wave 2: Pure complex square root equation `z^2 = a + bi` (`b != 0`) -> MoEYS 3-eq system
+        if B == 0:
+            w = sp.simplify(sp.expand_complex(-C / A))
+            _wa, wb = w.as_real_imag()
+            if sp.simplify(wb) != 0:
+                return self._build_complex_sqrt_draft(
+                    w=w,
+                    kind="equation",
+                    z_tex=z_tex,
+                    header_latex=parsed.raw_latex,
+                )
 
         disc = sp.simplify(sp.expand_complex(B**2 - 4 * A * C))
         disc_re, disc_im = disc.as_real_imag()
@@ -664,4 +683,195 @@ class ComplexSolver:
             r_val=None,
             theta_val=None,
             final_answer_latex=ans_tex,
+        )
+
+    # -----------------------------------------------------------------------
+    # 6. Wave 2: Complex Square Roots (`ឫសការ៉េនៃចំនួនកុំផ្លិច`) & Conjugate Linear Eq
+    # -----------------------------------------------------------------------
+
+    def _solve_complex_sqrt_expr(self, parsed: ParsedComplex) -> Optional[ComplexDraft]:
+        if parsed.expr is None:
+            return None
+        w = sp.simplify(sp.expand_complex(parsed.expr))
+        return self._build_complex_sqrt_draft(
+            w=w,
+            kind="sqrt",
+            z_tex="z",
+            header_latex=f"z^2 = {fmt_complex(w)}",
+        )
+
+    def _build_complex_sqrt_draft(
+        self,
+        w: sp.Expr,
+        kind: str,
+        z_tex: str,
+        header_latex: str,
+    ) -> Optional[ComplexDraft]:
+        """
+        Solve `z^2 = a + bi` (`b != 0`) using the exact MoEYS BacII 3-equation system:
+          `x^2 - y^2 = a`, `x^2 + y^2 = sqrt(a^2 + b^2)`, `2xy = b`.
+        """
+        a, b = w.as_real_imag()
+        a, b = sp.simplify(a), sp.simplify(b)
+        if b == 0:
+            return None
+
+        r = sp.simplify(sp.sqrt(a**2 + b**2))
+        x_sq = sp.simplify((r + a) / 2)
+        y_sq = sp.simplify((r - a) / 2)
+        x0 = sp.simplify(sp.sqrt(x_sq))
+        y0 = sp.simplify(sp.sqrt(y_sq))
+
+        b_pos = float(b.evalf()) > 0
+        if b_pos:
+            z1 = sp.simplify(x0 + sp.I * y0)
+            z2 = sp.simplify(-x0 - sp.I * y0)
+            sign_note_km = f"ព្រោះ 2xy = {sp.latex(b)} > 0 ⇒ x និង y មានសញ្ញាដូចគ្នា"
+            sign_note_en = f"since 2xy = {sp.latex(b)} > 0 ⇒ x and y have the same sign"
+        else:
+            z1 = sp.simplify(x0 - sp.I * y0)
+            z2 = sp.simplify(-x0 + sp.I * y0)
+            sign_note_km = f"ព្រោះ 2xy = {sp.latex(b)} < 0 ⇒ x និង y មានសញ្ញាផ្ទុយគ្នា"
+            sign_note_en = f"since 2xy = {sp.latex(b)} < 0 ⇒ x and y have opposite signs"
+
+        km_sys, en_sys = kp.complex_sqrt_system_explanation()
+        km_sgn, en_sgn = kp.complex_sqrt_signs_explanation(b_pos)
+        ans_tex = f"{z_tex}_1 = {fmt_complex(z1)},\\; {z_tex}_2 = {fmt_complex(z2)}"
+
+        steps = [
+            SolutionStep(
+                step_number=1,
+                formal_khmer_prefix=kp.FORMAL_LET,
+                formal_latex=f"{z_tex} = x + yi \\; (x, y \\in \\mathbb{{R}}) \\Rightarrow {header_latex}",
+                explanation_km=km_sys,
+                explanation_en=en_sys,
+            ),
+            SolutionStep(
+                step_number=2,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                formal_latex=(
+                    rf"\begin{{cases}} x^2 - y^2 = {sp.latex(a)} \\ "
+                    rf"x^2 + y^2 = \sqrt{{{sp.latex(sp.simplify(a**2 + b**2))}}} = {sp.latex(r)} \\ "
+                    rf"2xy = {sp.latex(b)} \end{{cases}}"
+                ),
+                explanation_km=km_sys,
+                explanation_en=en_sys,
+            ),
+            SolutionStep(
+                step_number=3,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                formal_latex=(
+                    rf"\begin{{cases}} x^2 = {sp.latex(x_sq)} \Rightarrow x = \pm {sp.latex(x0)} \\ "
+                    rf"y^2 = {sp.latex(y_sq)} \Rightarrow y = \pm {sp.latex(y0)} \end{{cases}}"
+                ),
+                explanation_km="បូក និងដកសមីការ (1) និង (2) ដើម្បីទាញរក x² និង y²។",
+                explanation_en="Add and subtract the first two equations to obtain x² and y².",
+            ),
+            SolutionStep(
+                step_number=4,
+                formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                formal_latex=ans_tex,
+                inline_note_km=sign_note_km,
+                inline_note_en=sign_note_en,
+                explanation_km=km_sgn,
+                explanation_en=en_sgn,
+            ),
+        ]
+
+        return ComplexDraft(
+            steps=steps,
+            kind=kind,  # type: ignore[arg-type]
+            final_expr=None,
+            roots=[z1, z2],
+            r_val=None,
+            theta_val=None,
+            final_answer_latex=ans_tex,
+        )
+
+    def _solve_conjugate_linear_eq(
+        self, parsed: ParsedComplex, diff: sp.Expr, z: sp.Symbol
+    ) -> Optional[ComplexDraft]:
+        """
+        Solve linear complex equations mixing `z` and `\\bar{z}` / `\\overline{z}`
+        by substituting `z = x + yi`, `\\bar{z} = x - yi` and equating real & imaginary parts.
+        """
+        rx, ry = sp.symbols("x y", real=True)
+        expanded_xy = sp.expand_complex(diff.subs(z, rx + sp.I * ry))
+        re_part, im_part = expanded_xy.as_real_imag()
+        re_part = sp.expand(re_part)
+        im_part = sp.expand(im_part)
+
+        # Ensure both real & imaginary equations are linear (total degree <= 1) in (x, y)
+        try:
+            p_re = sp.Poly(re_part, rx, ry)
+            p_im = sp.Poly(im_part, rx, ry)
+            if p_re.total_degree() > 1 or p_im.total_degree() > 1:
+                return None
+        except (sp.PolynomialError, sp.GeneratorsNeeded):
+            return None
+
+        sol_set = sp.linsolve([re_part, im_part], [rx, ry])
+        if not sol_set or len(sol_set) != 1:
+            return None
+        x_val, y_val = next(iter(sol_set))
+        if x_val.free_symbols or y_val.free_symbols:
+            return None
+        x_val, y_val = sp.simplify(x_val), sp.simplify(y_val)
+        root = sp.simplify(x_val + sp.I * y_val)
+
+        z_tex = sp.latex(z)
+        root_tex = fmt_complex(root)
+        km_cj, en_cj = kp.complex_conj_eq_setup_explanation()
+
+        steps = [
+            SolutionStep(
+                step_number=1,
+                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                formal_latex=parsed.raw_latex,
+                explanation_km="សរសេរសមីការចំនួនកុំផ្លិចដែលមានកុំផ្លិចឆ្លាស់។",
+                explanation_en="State the given complex equation involving the conjugate.",
+            ),
+            SolutionStep(
+                step_number=2,
+                formal_khmer_prefix=kp.FORMAL_LET,
+                formal_latex=rf"{z_tex} = x + yi \Rightarrow \overline{{{z_tex}}} = x - yi \quad (x, y \in \mathbb{{R}})",
+                explanation_km=km_cj,
+                explanation_en=en_cj,
+            ),
+            SolutionStep(
+                step_number=3,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                formal_latex=rf"\left({sp.latex(re_part)}\right) + \left({sp.latex(im_part)}\right)i = 0",
+                inline_note_km="ផ្ទឹមផ្នែកពិត និងផ្នែកនិម្មិត",
+                inline_note_en="equating real and imaginary parts",
+                explanation_km=km_cj,
+                explanation_en=en_cj,
+            ),
+            SolutionStep(
+                step_number=4,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                formal_latex=(
+                    rf"\begin{{cases}} {sp.latex(re_part)} = 0 \\ {sp.latex(im_part)} = 0 \end{{cases}} "
+                    rf"\Rightarrow \begin{{cases}} x = {sp.latex(x_val)} \\ y = {sp.latex(y_val)} \end{{cases}}"
+                ),
+                explanation_km="ដោះស្រាយប្រព័ន្ធសមីការដឺក្រេទី ១ តាម x និង y។",
+                explanation_en="Solve the 2×2 real linear system for x and y.",
+            ),
+            SolutionStep(
+                step_number=5,
+                formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                formal_latex=f"{z_tex} = {root_tex}",
+                explanation_km="ជំនួសតម្លៃ x និង y ចូលក្នុង z = x + yi ដើម្បីទទួលបានចម្លើយ។",
+                explanation_en="Substitute x and y back into z = x + yi to obtain the solution.",
+            ),
+        ]
+
+        return ComplexDraft(
+            steps=steps,
+            kind="equation",
+            final_expr=root,
+            roots=[root],
+            r_val=None,
+            theta_val=None,
+            final_answer_latex=f"{z_tex} = {root_tex}",
         )

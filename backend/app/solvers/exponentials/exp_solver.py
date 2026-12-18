@@ -274,43 +274,89 @@ class ExponentialSolver:
                 final_answer_latex=ans_tex,
             )
 
-        # Subcase B: `c1 * a^{u(x)} = c2 * d^{v(x)}` where `d = a^k`
+        # Subcase B: `c1 * a^{u(x)} = c2 * d^{v(x)}` where `d = a^k` OR different bases via `ln`
         if lhs_e is not None and rhs_e is not None:
             c1, b1, u1 = lhs_e
             c2, b2, u2 = rhs_e
-            k_base = _exact_rational_log(b2, b1)
-            if k_base is None:
-                return None
             ratio_c = sp.simplify(c2 / c1)
             if not (ratio_c.is_real and bool(ratio_c > 0)):
                 return None
-            k_c = _exact_rational_log(ratio_c, b1)
-            if k_c is None:
-                return None
 
-            rhs_exponent = sp.expand(k_base * u2 + k_c)
-            roots = _solve_alg_equation_poly(u1 - rhs_exponent, x)
+            k_base = _exact_rational_log(b2, b1)
+            k_c = _exact_rational_log(ratio_c, b1) if k_base is not None else None
+            if k_base is not None and k_c is not None:
+                rhs_exponent = sp.expand(k_base * u2 + k_c)
+                roots = _solve_alg_equation_poly(u1 - rhs_exponent, x)
+                if roots is None:
+                    return None
+
+                km_sb, en_sb = kp.exp_same_base_explanation()
+                steps = [
+                    SolutionStep(
+                        step_number=1,
+                        formal_khmer_prefix=kp.FORMAL_EXP_EQ,
+                        formal_latex=f"{_tex(parsed.lhs)} = {_tex(parsed.rhs)}",
+                        explanation_km=km_sb,
+                        explanation_en=en_sb,
+                    ),
+                    SolutionStep(
+                        step_number=2,
+                        formal_khmer_prefix="",
+                        formal_latex=(
+                            f"\\Leftrightarrow {_tex(b1)}^{{{_tex(u1)}}} = {_tex(b1)}^{{{_tex(rhs_exponent)}}} "
+                            f"\\Leftrightarrow {_tex(u1)} = {_tex(rhs_exponent)}"
+                        ),
+                        explanation_km=km_sb,
+                        explanation_en=en_sb,
+                    ),
+                ]
+                if not roots:
+                    ans_tex = r"S = \emptyset \; \text{(គ្មានឫស)}"
+                elif len(roots) == 1:
+                    ans_tex = f"{var_tex} = {_tex(roots[0])}"
+                else:
+                    ans_tex = f"{var_tex}_1 = {_tex(roots[0])},\\; {var_tex}_2 = {_tex(roots[1])}"
+                steps.append(
+                    SolutionStep(
+                        step_number=3,
+                        formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                        formal_latex=ans_tex,
+                        explanation_km=kp.linear_eq_divide_explanation(x.name)[0],
+                        explanation_en=kp.linear_eq_divide_explanation(x.name)[1],
+                    )
+                )
+                return ExponentialDraft(
+                    steps=steps,
+                    is_inequality=False,
+                    roots=roots,
+                    solution_set=None,
+                    final_answer_latex=ans_tex,
+                )
+
+            # Wave 2: Different positive bases `c1 * b1^{u1} = c2 * b2^{u2}` -> apply `ln` to both sides
+            ln_lhs = (sp.log(c1) if c1 != 1 else sp.Integer(0)) + u1 * sp.log(b1)
+            ln_rhs = (sp.log(c2) if c2 != 1 else sp.Integer(0)) + u2 * sp.log(b2)
+            roots = _solve_alg_equation_poly(ln_lhs - ln_rhs, x)
             if roots is None:
                 return None
 
-            km_sb, en_sb = kp.exp_same_base_explanation()
+            km_ln, en_ln = kp.exp_diff_base_ln_explanation()
             steps = [
                 SolutionStep(
                     step_number=1,
-                    formal_khmer_prefix=kp.FORMAL_EXP_EQ,
+                    formal_khmer_prefix=kp.FORMAL_GIVEN,
                     formal_latex=f"{_tex(parsed.lhs)} = {_tex(parsed.rhs)}",
-                    explanation_km=km_sb,
-                    explanation_en=en_sb,
+                    explanation_km=km_ln,
+                    explanation_en=en_ln,
                 ),
                 SolutionStep(
                     step_number=2,
-                    formal_khmer_prefix="",
-                    formal_latex=(
-                        f"\\Leftrightarrow {_tex(b1)}^{{{_tex(u1)}}} = {_tex(b1)}^{{{_tex(rhs_exponent)}}} "
-                        f"\\Leftrightarrow {_tex(u1)} = {_tex(rhs_exponent)}"
-                    ),
-                    explanation_km=km_sb,
-                    explanation_en=en_sb,
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=f"{_tex(ln_lhs)} = {_tex(ln_rhs)}",
+                    inline_note_km=r"បំពាក់ \ln ទាំងសងខាង",
+                    inline_note_en=r"taking \ln of both sides",
+                    explanation_km=km_ln,
+                    explanation_en=en_ln,
                 ),
             ]
             if not roots:
@@ -438,6 +484,10 @@ class ExponentialSolver:
 
             std_t = sp.expand(A * t**2 + B * t + C)
             disc = sp.simplify(B**2 - 4 * A * C)
+            try:
+                disc_num = float(disc.evalf())
+            except Exception:
+                continue
 
             base_pow_tex = f"e^{{{var_tex}}}" if base == sp.E else f"{sp.latex(base)}^{{{var_tex}}}"
             km_sub, en_sub = kp.exp_quadratic_sub_explanation(base_pow_tex)
@@ -459,7 +509,7 @@ class ExponentialSolver:
                 ),
             ]
 
-            if disc < 0:
+            if disc_num < -1e-12:
                 km_d, en_d = kp.quadratic_delta_explanation(_tex(disc))
                 ans_tex = r"S = \emptyset \; \text{(គ្មានឫស)}"
                 steps.append(
@@ -480,7 +530,7 @@ class ExponentialSolver:
                 )
 
             sq = sp.simplify(sp.sqrt(disc))
-            if disc == 0:
+            if abs(disc_num) <= 1e-12:
                 t_cands = [sp.simplify(-B / (2 * A))]
             else:
                 t1 = sp.simplify((-B - sq) / (2 * A))
@@ -492,7 +542,7 @@ class ExponentialSolver:
             valid_t: list[sp.Expr] = []
             t_parts: list[str] = []
             for tc in t_cands:
-                if bool(tc > 0):
+                if float(tc.evalf()) > 1e-12:
                     valid_t.append(tc)
                     t_parts.append(f"t = {_tex(tc)} \\; \\text{{(យក)}}")
                 else:
@@ -720,6 +770,188 @@ class ExponentialSolver:
                 is_inequality=True,
                 roots=None,
                 solution_set=sol_set,
+                final_answer_latex=ans_tex,
+            )
+
+        # Case C (Wave 2): Quadratic-in-e^x / a^x Inequality (`A a^{2x} + B a^x + C <op> 0`)
+        return self._try_quadratic_in_exp_ineq(parsed)
+
+    def _try_quadratic_in_exp_ineq(
+        self, parsed: ParsedExponential
+    ) -> Optional[ExponentialDraft]:
+        """Solve `A a^{2x} + B a^x + C <op> 0` via `t = a^x (t > 0)` and base monotonicity."""
+        x = parsed.var
+        var_tex = sp.latex(x)
+        op = parsed.op
+        op_tex = _OP_LATEX[op]
+        diff = sp.expand(parsed.lhs - parsed.rhs)
+
+        candidate_bases: list[sp.Expr] = []
+        if any(e_node.args[0].has(x) for e_node in diff.atoms(sp.exp)):
+            candidate_bases.append(sp.E)
+        for p_node in diff.atoms(sp.Pow):
+            if p_node.exp.has(x) and not p_node.base.has(x):
+                b_val = sp.simplify(p_node.base)
+                if b_val.is_real and bool(b_val > 0) and b_val != 1:
+                    if b_val not in candidate_bases:
+                        candidate_bases.append(b_val)
+        candidate_bases.sort(key=lambda b: float(b.evalf()))
+
+        t = sp.Symbol("t", real=True)
+        for base in candidate_bases:
+            def _to_t(node: sp.Expr) -> Optional[sp.Expr]:
+                if not node.has(x):
+                    return node
+                if isinstance(node, sp.Add):
+                    parts = [_to_t(arg) for arg in node.args]
+                    return None if any(p is None for p in parts) else sp.Add(*parts)  # type: ignore[arg-type]
+                if isinstance(node, sp.Mul):
+                    parts = [_to_t(arg) for arg in node.args]
+                    return None if any(p is None for p in parts) else sp.Mul(*parts)  # type: ignore[arg-type]
+                if isinstance(node, sp.exp) and base == sp.E:
+                    arg = sp.expand(node.args[0])
+                    try:
+                        p_arg = sp.Poly(arg, x)
+                    except sp.PolynomialError:
+                        return None
+                    if p_arg.degree() != 1:
+                        return None
+                    m_c, c0 = sp.simplify(p_arg.nth(1)), sp.simplify(p_arg.nth(0))
+                    return sp.exp(c0) * (t ** int(m_c)) if m_c.is_Integer else None
+                if isinstance(node, sp.Pow) and not node.base.has(x) and node.exp.has(x):
+                    k_b = _exact_rational_log(sp.simplify(node.base), base)
+                    if k_b is None:
+                        return None
+                    arg = sp.expand(node.exp)
+                    try:
+                        p_arg = sp.Poly(arg, x)
+                    except sp.PolynomialError:
+                        return None
+                    if p_arg.degree() != 1:
+                        return None
+                    m_c, c0 = sp.simplify(p_arg.nth(1)), sp.simplify(p_arg.nth(0))
+                    deg_t = sp.simplify(k_b * m_c)
+                    return (base ** (k_b * c0)) * (t ** int(deg_t)) if deg_t.is_Integer else None
+                return None
+
+            poly_t_expr = _to_t(diff)
+            if poly_t_expr is None or poly_t_expr.has(x):
+                continue
+
+            num_t, den_t = sp.fraction(sp.together(poly_t_expr))
+            if den_t.has(t):
+                try:
+                    d_poly = sp.Poly(sp.expand(den_t), t)
+                    if len(d_poly.terms()) != 1:
+                        continue
+                except sp.PolynomialError:
+                    continue
+                poly_t_expr = sp.expand(num_t)
+
+            try:
+                poly_t = sp.Poly(sp.expand(poly_t_expr), t)
+            except (sp.PolynomialError, sp.GeneratorsNeeded):
+                continue
+            if poly_t.degree() != 2:
+                continue
+
+            A, B, C = sp.simplify(poly_t.nth(2)), sp.simplify(poly_t.nth(1)), sp.simplify(poly_t.nth(0))
+            eff_op = op
+            if float(A.evalf()) < 0:
+                A, B, C = sp.simplify(-A), sp.simplify(-B), sp.simplify(-C)
+                eff_op = _OP_FLIP[eff_op]
+
+            std_t = sp.expand(A * t**2 + B * t + C)
+            t_set = sp.solveset(_REL_MAP[eff_op](std_t, 0), t, domain=sp.Interval.open(0, sp.oo))
+            if isinstance(t_set, sp.ConditionSet):
+                return None
+
+            base_gt_one = bool(base > 1)
+
+            def _map_t_set_to_x(s_t: sp.Set) -> Optional[sp.Set]:
+                if s_t is sp.S.EmptySet:
+                    return sp.S.EmptySet
+                if isinstance(s_t, sp.FiniteSet):
+                    pts = []
+                    for pt in s_t:
+                        xv, _ = _format_log_base(pt, base)
+                        pts.append(xv)
+                    return sp.FiniteSet(*pts)
+                if isinstance(s_t, sp.Interval):
+                    l_t, r_t = s_t.start, s_t.end
+                    l_open, r_open = s_t.left_open, s_t.right_open
+                    if l_t == 0:
+                        x_l = -sp.oo if base_gt_one else sp.oo
+                        xl_open = True
+                    else:
+                        x_l, _ = _format_log_base(l_t, base)
+                        xl_open = l_open
+                    if r_t is sp.oo:
+                        x_r = sp.oo if base_gt_one else -sp.oo
+                        xr_open = True
+                    else:
+                        x_r, _ = _format_log_base(r_t, base)
+                        xr_open = r_open
+                    if base_gt_one:
+                        return sp.Interval(x_l, x_r, left_open=xl_open, right_open=xr_open)
+                    return sp.Interval(x_r, x_l, left_open=xr_open, right_open=xl_open)
+                if isinstance(s_t, sp.Union):
+                    mapped = [_map_t_set_to_x(arg) for arg in s_t.args]
+                    if any(m is None for m in mapped):
+                        return None
+                    return sp.Union(*mapped)  # type: ignore[arg-type]
+                return None
+
+            x_set = _map_t_set_to_x(t_set)
+            if x_set is None:
+                return None
+
+            base_pow_tex = f"e^{{{var_tex}}}" if base == sp.E else f"{sp.latex(base)}^{{{var_tex}}}"
+            km_qi, en_qi = kp.exp_quad_ineq_sub_explanation(base_pow_tex)
+            km_mono, en_mono = kp.exp_ineq_monotonicity_explanation(base_gt_one)
+            base_note = f"{_tex(base)} > 1" if base_gt_one else f"0 < {_tex(base)} < 1"
+            t_set_tex = set_to_interval_latex(t_set, "t")
+            ans_tex = set_to_interval_latex(x_set, var_tex)
+
+            steps = [
+                SolutionStep(
+                    step_number=1,
+                    formal_khmer_prefix=kp.FORMAL_GIVEN,
+                    formal_latex=f"{_tex(parsed.lhs)} {op_tex} {_tex(parsed.rhs)}",
+                    explanation_km="សរសេរវិសមីការអ៊ិចស្ប៉ូណង់ស្យែលដែលគេឱ្យ។",
+                    explanation_en="Write the given exponential inequality.",
+                ),
+                SolutionStep(
+                    step_number=2,
+                    formal_khmer_prefix=kp.FORMAL_LET,
+                    formal_latex=f"t = {base_pow_tex} \\; (t > 0) \\Rightarrow {_tex(std_t)} {_OP_LATEX[eff_op]} 0",
+                    explanation_km=km_qi,
+                    explanation_en=en_qi,
+                ),
+                SolutionStep(
+                    step_number=3,
+                    formal_khmer_prefix=kp.FORMAL_WE_GET,
+                    formal_latex=t_set_tex,
+                    inline_note_km="ព្រោះ t > 0",
+                    inline_note_en="since t > 0",
+                    explanation_km=km_qi,
+                    explanation_en=en_qi,
+                ),
+                SolutionStep(
+                    step_number=4,
+                    formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                    formal_latex=ans_tex,
+                    inline_note_km=f"ព្រោះ {base_note}",
+                    inline_note_en=f"since {base_note}",
+                    explanation_km=km_mono,
+                    explanation_en=en_mono,
+                ),
+            ]
+            return ExponentialDraft(
+                steps=steps,
+                is_inequality=True,
+                roots=None,
+                solution_set=x_set,
                 final_answer_latex=ans_tex,
             )
 

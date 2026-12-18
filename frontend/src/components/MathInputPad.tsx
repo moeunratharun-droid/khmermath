@@ -137,6 +137,11 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
     { id: "c-cnk", latexLabel: "C_{\\square}^{\\square}", insert: "C_{#0}^{#?}", ariaLabel: "Combination C n k" },
     { id: "c-sum", latexLabel: "\\sum_{k=1}^{\\square}", insert: "\\sum_{k=1}^{#0} #?", ariaLabel: "Finite sigma sum" },
     { id: "c-k", latexLabel: "k", insert: "k", ariaLabel: "Index variable k" },
+    // Row 7 (Wave 2: Complex conjugate bar, arg, ODE initial conditions)
+    { id: "c-zbar", latexLabel: "\\bar{z}", insert: "\\overline{#0}", ariaLabel: "Complex conjugate bar" },
+    { id: "c-arg", label: "arg", insert: "\\arg(#0)", ariaLabel: "Complex argument", compact: true },
+    { id: "c-y0", label: "y(0)=", insert: "y(0)=", ariaLabel: "Initial condition y(0)", compact: true },
+    { id: "c-yp0", label: "y'(0)=", insert: "y'(0)=", ariaLabel: "Initial condition y'(0)", compact: true },
   ],
 };
 

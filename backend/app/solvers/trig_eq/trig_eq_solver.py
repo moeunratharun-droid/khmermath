@@ -186,6 +186,93 @@ def _extract_linear_arg(arg: sp.Expr, x: sp.Symbol) -> Optional[tuple[sp.Expr, s
     return p, q
 
 
+def _dedupe_trig_families(
+    raw_pairs: list[tuple[sp.Expr, sp.Expr]],
+) -> list[tuple[sp.Expr, sp.Expr]]:
+    """
+    Merge and deduplicate periodic families `(base_x, period_coeff_pi)` representing
+    `x = base_x + period_coeff_pi * k * pi` (with `period_coeff_pi > 0`).
+    1. Drops any family already strictly contained inside another family.
+    2. Merges pairs with equal period `2*P` whose bases differ by an odd multiple of `P*pi`
+       into a single cleaner family with period `P`.
+    """
+    # Normalize periods positive and simplify bases
+    cleaned: list[tuple[sp.Expr, sp.Expr]] = [
+        (sp.simplify(b), sp.simplify(sp.Abs(p))) for b, p in raw_pairs
+    ]
+
+    # Sort smallest period first so broader families swallow narrower duplicates
+    cleaned.sort(key=lambda item: float(item[1].evalf()))
+
+    def _is_subset(b_sub: sp.Expr, p_sub: sp.Expr, b_sup: sp.Expr, p_sup: sp.Expr) -> bool:
+        try:
+            ratio_p = sp.simplify(p_sub / p_sup)
+            if not ratio_p.is_Integer or int(ratio_p) <= 0:
+                return False
+            shift = sp.simplify((b_sub - b_sup) / (p_sup * sp.pi))
+            return bool(shift.is_Integer)
+        except Exception:
+            return False
+
+    # Pass 1: Remove families already covered by a broader or identical family
+    unique: list[tuple[sp.Expr, sp.Expr]] = []
+    for b, p in cleaned:
+        if any(_is_subset(b, p, ub, up) for ub, up in unique):
+            continue
+        unique.append((b, p))
+
+    # Pass 2: Merge half-period complementary pairs `(b1, P)` + `(b1 + P/2 * pi, P)` -> `(b1, P/2)`
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(unique)):
+            b1, p1 = unique[i]
+            half_p = sp.simplify(p1 / 2)
+            for j in range(i + 1, len(unique)):
+                b2, p2 = unique[j]
+                if sp.simplify(p1 - p2) == 0:
+                    try:
+                        half_shift = sp.simplify((b2 - b1) / (half_p * sp.pi))
+                        if half_shift.is_Integer and int(half_shift) % 2 != 0:
+                            # Pick smaller |base| for cleanest display
+                            chosen_b = b1 if abs(float(b1.evalf())) <= abs(float(b2.evalf())) else b2
+                            unique[i] = (chosen_b, half_p)
+                            unique.pop(j)
+                            merged = True
+                            break
+                    except Exception:
+                        pass
+            if merged:
+                break
+
+    # Final subset sweep in case merging created a broader family covering another
+    unique.sort(key=lambda item: float(item[1].evalf()))
+    final: list[tuple[sp.Expr, sp.Expr]] = []
+    for b, p in unique:
+        if any(_is_subset(b, p, fb, fp) for fb, fp in final):
+            continue
+        final.append((b, p))
+    return final
+
+
+_UNIT_SPECIAL_ANGLES: list[tuple[sp.Expr, sp.Expr, sp.Expr]] = [
+    # (cos(alpha), sin(alpha), alpha) for alpha in [0, pi/2]
+    (sp.Integer(1), sp.Integer(0), sp.Integer(0)),
+    (sp.sqrt(3) / 2, sp.Rational(1, 2), sp.pi / 6),
+    (sp.sqrt(2) / 2, sp.sqrt(2) / 2, sp.pi / 4),
+    (sp.Rational(1, 2), sp.sqrt(3) / 2, sp.pi / 3),
+    (sp.Integer(0), sp.Integer(1), sp.pi / 2),
+]
+
+
+def _match_special_alpha(cos_val: sp.Expr, sin_val: sp.Expr) -> Optional[sp.Expr]:
+    """Match `(cos_val, sin_val)` with `cos_val >= 0, sin_val >= 0` to a standard special angle."""
+    for c_t, s_t, ang in _UNIT_SPECIAL_ANGLES:
+        if sp.simplify(cos_val - c_t) == 0 and sp.simplify(sin_val - s_t) == 0:
+            return ang
+    return None
+
+
 class TrigEqSolver:
     """MoEYS Grade 11–12 Trigonometric Equations solver."""
 
@@ -199,33 +286,49 @@ class TrigEqSolver:
         if not trig_atoms:
             return None
 
-        # Verify all trig atoms share the same linear argument u = p*x + q
+        # Check if all trig atoms share the same linear argument u = p*x + q
         first_arg = sp.simplify(trig_atoms[0].args[0])
         lin = _extract_linear_arg(first_arg, x)
         if lin is None:
             return None
-        for atom in trig_atoms[1:]:
-            if sp.simplify(atom.args[0] - first_arg) != 0:
-                return None
+        same_arg = all(sp.simplify(atom.args[0] - first_arg) == 0 for atom in trig_atoms[1:])
 
-        p, q = lin
-        u = first_arg
+        if same_arg:
+            p, q = lin
+            u = first_arg
 
-        # Map function types present
-        by_fn: dict[str, sp.Expr] = {}
-        for atom in trig_atoms:
-            by_fn[atom.func.__name__] = atom
+            by_fn: dict[str, sp.Expr] = {}
+            for atom in trig_atoms:
+                by_fn[atom.func.__name__] = atom
 
-        # Case 1: Single trig function present (linear or quadratic)
-        if len(by_fn) == 1:
-            fn_name, atom = next(iter(by_fn.items()))
-            return self._solve_single_fn(parsed, diff, x, u, p, q, fn_name, atom)
+            # Case 1: Single trig function present (linear or quadratic)
+            if len(by_fn) == 1:
+                fn_name, atom = next(iter(by_fn.items()))
+                return self._solve_single_fn(parsed, diff, x, u, p, q, fn_name, atom)
 
-        # Case 2: Both sin(u) and cos(u) present -> check homogeneous linear OR Pythagorean rewrite
-        if set(by_fn.keys()) == {"sin", "cos"}:
-            sin_a = by_fn["sin"]
-            cos_a = by_fn["cos"]
-            return self._solve_sin_cos_mix(parsed, diff, x, u, p, q, sin_a, cos_a)
+            # Case 2: Both sin(u) and cos(u) present -> homogeneous, linear a sin + b cos = c, or Pythagorean
+            if set(by_fn.keys()) == {"sin", "cos"}:
+                sin_a = by_fn["sin"]
+                cos_a = by_fn["cos"]
+                return self._solve_sin_cos_mix(parsed, diff, x, u, p, q, sin_a, cos_a)
+
+            return None
+
+        # Multi-argument Grade 12 MoEYS equations:
+        # Case 3: Double-angle (2u and u) equations
+        da_draft = self._try_double_angle(parsed, diff, x, trig_atoms)
+        if da_draft is not None:
+            return da_draft
+
+        # Case 4: Sum-to-product (`sin(A) ± sin(B) = 0`, `cos(A) ± cos(B) = 0`)
+        stp_draft = self._try_sum_to_product(parsed, diff, x, trig_atoms)
+        if stp_draft is not None:
+            return stp_draft
+
+        # Case 5: Direct co-function (`sin(A) = ±cos(B)`)
+        cf_draft = self._try_cofunction(parsed, diff, x, trig_atoms)
+        if cf_draft is not None:
+            return cf_draft
 
         return None
 
@@ -408,12 +511,13 @@ class TrigEqSolver:
         if expr_sc.has(x):
             return None
 
-        # Subcase A: Homogeneous linear a*sin(u) + b*cos(u) = 0
+        # Subcase A: Linear a*sin(u) + b*cos(u) = c
         try:
             poly_sc = sp.Poly(expr_sc, s_sym, c_sym)
         except Exception:
             return None
-        if poly_sc.total_degree() == 1 and sp.simplify(expr_sc.subs({s_sym: 0, c_sym: 0})) == 0:
+        const_term = sp.simplify(expr_sc.subs({s_sym: 0, c_sym: 0}))
+        if poly_sc.total_degree() == 1 and const_term == 0:
             a_coeff = sp.simplify(poly_sc.coeff_monomial(s_sym))
             b_coeff = sp.simplify(poly_sc.coeff_monomial(c_sym))
             if a_coeff != 0 and b_coeff != 0:
@@ -431,6 +535,73 @@ class TrigEqSolver:
                     )
                 ]
                 return self._solve_basic(parsed, x, u, p, q, "tan", tan_val, prefix_steps=prefix)
+
+        # Subcase A2: Classical linear `a*sin(u) + b*cos(u) = c` (`c != 0`) via R = sqrt(a^2 + b^2)
+        if poly_sc.total_degree() == 1 and const_term != 0:
+            a_coeff = sp.simplify(poly_sc.coeff_monomial(s_sym))
+            b_coeff = sp.simplify(poly_sc.coeff_monomial(c_sym))
+            c_rhs = sp.simplify(-const_term)
+            if a_coeff != 0 and b_coeff != 0:
+                # Normalize a_coeff > 0 so sin(u ± alpha) has clean leading + sign
+                try:
+                    if float(a_coeff.evalf()) < 0:
+                        a_coeff, b_coeff, c_rhs = -a_coeff, -b_coeff, -c_rhs
+                except Exception:
+                    return None
+                r_val = sp.simplify(sp.sqrt(a_coeff**2 + b_coeff**2))
+                a_over_r = sp.simplify(a_coeff / r_val)
+                b_over_r = sp.simplify(b_coeff / r_val)
+                c_over_r = sp.simplify(c_rhs / r_val)
+                r_tex = sp.latex(r_val)
+                km_ab, en_ab = kp.trig_linear_ab_explanation(r_tex)
+
+                b_neg = b_over_r.could_extract_minus_sign()
+                b_mag = sp.simplify(-b_over_r if b_neg else b_over_r)
+                sign_op = "-" if b_neg else "+"
+
+                step1 = SolutionStep(
+                    step_number=1,
+                    formal_khmer_prefix=kp.FORMAL_GIVEN,
+                    formal_latex=(
+                        rf"{sp.latex(a_over_r)}{_fn_latex('sin', u)} {sign_op} "
+                        rf"{sp.latex(b_mag)}{_fn_latex('cos', u)} = {sp.latex(c_over_r)}"
+                    ),
+                    inline_note_km=f"ដោយចែកនឹង R = {r_tex}",
+                    inline_note_en=f"dividing by R = {r_tex}",
+                    explanation_km=km_ab,
+                    explanation_en=en_ab,
+                )
+
+                # Immediate domain check |c/R| > 1 -> S = empty (even if alpha is non-special)
+                try:
+                    if abs(float(c_over_r.evalf())) > 1.0 + 1e-12:
+                        km_ns, en_ns = kp.trig_no_solution_domain_explanation("sin")
+                        step2 = SolutionStep(
+                            step_number=2,
+                            formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                            formal_latex=r"S = \emptyset",
+                            inline_note_km=rf"ព្រោះ |\sin(\cdot)| \le 1 តែ \left|{sp.latex(c_over_r)}\right| > 1",
+                            inline_note_en=rf"since |\sin(\cdot)| \le 1 and |{sp.latex(c_over_r)}| > 1",
+                            explanation_km=km_ns,
+                            explanation_en=en_ns,
+                        )
+                        return TrigEqDraft(
+                            steps=[step1, step2],
+                            k_symbol=K_SYM,
+                            families=[],
+                            no_solution=True,
+                            final_answer_latex=r"S = \emptyset",
+                        )
+                except Exception:
+                    return None
+
+                alpha = _match_special_alpha(a_over_r, b_mag)
+                if alpha is not None:
+                    shifted_u = sp.simplify(u - alpha if b_neg else u + alpha)
+                    shifted_q = sp.simplify(q - alpha if b_neg else q + alpha)
+                    return self._solve_basic(
+                        parsed, x, shifted_u, p, shifted_q, "sin", c_over_r, prefix_steps=[step1]
+                    )
 
         # Subcase B: Pythagorean rewrite sin^2(u) = 1 - cos^2(u)
         poly_s = sp.Poly(expr_sc, s_sym)
@@ -620,11 +791,488 @@ class TrigEqSolver:
         if not all_families:
             return None
 
-        final_tex = r"; \; ".join(all_lines) + r" \quad (k \in \mathbb{Z})"
+        # Deduplicate/merge overlapping periodic branches
+        raw_pairs: list[tuple[sp.Expr, sp.Expr]] = []
+        for fam in all_families:
+            per_x = sp.simplify(sp.diff(fam, K_SYM) / sp.pi)
+            base_x = sp.simplify(fam.subs(K_SYM, 0))
+            raw_pairs.append((base_x, per_x))
+        deduped = _dedupe_trig_families(raw_pairs)
+        clean_families = [sp.simplify(b + per * K_SYM * sp.pi) for b, per in deduped]
+        clean_lines = [_format_family_latex(x.name, b, per) for b, per in deduped]
+
+        final_tex = r"; \; ".join(clean_lines) + r" \quad (k \in \mathbb{Z})"
         return TrigEqDraft(
             steps=steps,
             k_symbol=K_SYM,
-            families=all_families,
+            families=clean_families,
+            no_solution=False,
+            final_answer_latex=final_tex,
+        )
+
+    # -----------------------------------------------------------------------
+    # Wave 2: Double-Angle, Sum-to-Product & Co-Function Trig Equations
+    # -----------------------------------------------------------------------
+
+    def _finalize_branches(
+        self,
+        x: sp.Symbol,
+        steps: list[SolutionStep],
+        branch_specs: list[tuple[str, sp.Expr, sp.Expr, sp.Expr, sp.Expr]],
+    ) -> Optional[TrigEqDraft]:
+        """
+        Solve a list of basic trig factor branches `(fn_name, u_expr, p, q, rhs_val)`,
+        append `ករណី` steps, deduplicate overlapping periodic families, and build `TrigEqDraft`.
+        """
+        n_step = len(steps) + 1
+        raw_pairs: list[tuple[sp.Expr, sp.Expr]] = []
+
+        for fn_name, u_expr, p, q, c_val in branch_specs:
+            try:
+                solved_u = _solve_basic_u_branches(fn_name, c_val)
+            except ValueError:
+                return None
+            fn_u_tex = _fn_latex(fn_name, u_expr)
+            if solved_u is None:
+                km_ns, en_ns = kp.trig_no_solution_domain_explanation(fn_name)
+                steps.append(
+                    SolutionStep(
+                        step_number=n_step,
+                        formal_khmer_prefix="ករណី",
+                        formal_latex=rf"{fn_u_tex} = {sp.latex(c_val)} \implies S = \emptyset",
+                        inline_note_km=rf"ព្រោះ -1 \le \{fn_name} \le 1",
+                        inline_note_en=rf"since -1 \le \{fn_name} \le 1",
+                        explanation_km=km_ns,
+                        explanation_en=en_ns,
+                    )
+                )
+                n_step += 1
+                continue
+
+            u_branches, _, _ = solved_u
+            branch_lines: list[str] = []
+            for base_u, per_u in u_branches:
+                base_x = sp.simplify((base_u - q) / p)
+                per_x = sp.simplify(sp.Abs(per_u / p))
+                raw_pairs.append((base_x, per_x))
+                branch_lines.append(_format_family_latex(x.name, base_x, per_x))
+
+            km_g, en_g = kp.trig_general_form_explanation(fn_name)
+            steps.append(
+                SolutionStep(
+                    step_number=n_step,
+                    formal_khmer_prefix="ករណី",
+                    formal_latex=rf"{fn_u_tex} = {sp.latex(c_val)} \iff " + r" \text{ ឬ } ".join(branch_lines),
+                    explanation_km=km_g,
+                    explanation_en=en_g,
+                )
+            )
+            n_step += 1
+
+        if not raw_pairs:
+            return TrigEqDraft(
+                steps=steps,
+                k_symbol=K_SYM,
+                families=[],
+                no_solution=True,
+                final_answer_latex=r"S = \emptyset",
+            )
+
+        deduped = _dedupe_trig_families(raw_pairs)
+        clean_families = [sp.simplify(b + per * K_SYM * sp.pi) for b, per in deduped]
+        clean_lines = [_format_family_latex(x.name, b, per) for b, per in deduped]
+        final_tex = r"; \; ".join(clean_lines) + r" \quad (k \in \mathbb{Z})"
+
+        return TrigEqDraft(
+            steps=steps,
+            k_symbol=K_SYM,
+            families=clean_families,
+            no_solution=False,
+            final_answer_latex=final_tex,
+        )
+
+    def _try_double_angle(
+        self,
+        parsed: ParsedTrigEq,
+        diff: sp.Expr,
+        x: sp.Symbol,
+        trig_atoms: list[sp.Expr],
+    ) -> Optional[TrigEqDraft]:
+        """
+        Support double-angle equations pairing `2u` and `u`:
+          - `sin(2u) = ±cos(u)`, `a*sin(2u) + b*cos(u) = 0` -> `cos(u)(2a*sin(u) + b) = 0`
+          - `sin(2u) = ±sin(u)`, `a*sin(2u) + b*sin(u) = 0` -> `sin(u)(2a*cos(u) + b) = 0`
+          - `cos(2u)` with `sin(u)` -> `cos(2u) = 1 - 2*sin^2(u)` (quadratic in `sin(u)`)
+          - `cos(2u)` with `cos(u)` -> `cos(2u) = 2*cos^2(u) - 1` (quadratic in `cos(u)`)
+        """
+        # Collect unique linear arguments
+        unique_args: list[tuple[sp.Expr, sp.Expr, sp.Expr]] = []
+        for atom in trig_atoms:
+            if not isinstance(atom, (sp.sin, sp.cos)):
+                return None
+            arg = sp.simplify(atom.args[0])
+            lin = _extract_linear_arg(arg, x)
+            if lin is None:
+                return None
+            if not any(sp.simplify(arg - ex[0]) == 0 for ex in unique_args):
+                unique_args.append((arg, lin[0], lin[1]))
+
+        if len(unique_args) != 2:
+            return None
+
+        # Identify (u_small, u_big) where u_big == 2 * u_small
+        (arg1, p1, q1), (arg2, p2, q2) = unique_args
+        if sp.simplify(arg2 - 2 * arg1) == 0:
+            u, p, q, two_u = arg1, p1, q1, arg2
+        elif sp.simplify(arg1 - 2 * arg2) == 0:
+            u, p, q, two_u = arg2, p2, q2, arg1
+        else:
+            return None
+
+        sin_2u = sp.sin(two_u)
+        cos_2u = sp.cos(two_u)
+        sin_u = sp.sin(u)
+        cos_u = sp.cos(u)
+
+        has_sin_2u = diff.has(sin_2u)
+        has_cos_2u = diff.has(cos_2u)
+        has_sin_u = diff.has(sin_u)
+        has_cos_u = diff.has(cos_u)
+
+        # Subcase 1: `cos(2u)` paired with ONLY `sin(u)` -> `1 - 2 sin^2(u)`
+        if has_cos_2u and not has_sin_2u and has_sin_u and not has_cos_u:
+            rewritten = sp.expand(diff.subs(cos_2u, 1 - 2 * sin_u**2))
+            km_id, en_id = kp.trig_double_angle_explanation("cos(2u) = 1 - 2sin²(u)")
+            u_tex = sp.latex(u)
+            prefix = [
+                SolutionStep(
+                    step_number=1,
+                    formal_khmer_prefix=kp.FORMAL_GIVEN,
+                    formal_latex=rf"{sp.latex(parsed.lhs)} = {sp.latex(parsed.rhs)}",
+                    explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                    explanation_en="State the given trigonometric equation.",
+                ),
+                SolutionStep(
+                    step_number=2,
+                    formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
+                    formal_latex=rf"\cos({sp.latex(two_u)}) = 1 - 2\sin^2({u_tex}) \implies {sp.latex(rewritten)} = 0",
+                    explanation_km=km_id,
+                    explanation_en=en_id,
+                ),
+            ]
+            return self._solve_single_fn(
+                parsed, rewritten, x, u, p, q, "sin", sin_u, prefix_steps=prefix
+            )
+
+        # Subcase 2: `cos(2u)` paired with ONLY `cos(u)` -> `2 cos^2(u) - 1`
+        if has_cos_2u and not has_sin_2u and has_cos_u and not has_sin_u:
+            rewritten = sp.expand(diff.subs(cos_2u, 2 * cos_u**2 - 1))
+            km_id, en_id = kp.trig_double_angle_explanation("cos(2u) = 2cos²(u) - 1")
+            u_tex = sp.latex(u)
+            prefix = [
+                SolutionStep(
+                    step_number=1,
+                    formal_khmer_prefix=kp.FORMAL_GIVEN,
+                    formal_latex=rf"{sp.latex(parsed.lhs)} = {sp.latex(parsed.rhs)}",
+                    explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                    explanation_en="State the given trigonometric equation.",
+                ),
+                SolutionStep(
+                    step_number=2,
+                    formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
+                    formal_latex=rf"\cos({sp.latex(two_u)}) = 2\cos^2({u_tex}) - 1 \implies {sp.latex(rewritten)} = 0",
+                    explanation_km=km_id,
+                    explanation_en=en_id,
+                ),
+            ]
+            return self._solve_single_fn(
+                parsed, rewritten, x, u, p, q, "cos", cos_u, prefix_steps=prefix
+            )
+
+        # Subcase 3: `sin(2u)` paired with `cos(u)` or `sin(u)` -> `2 sin(u) cos(u)` & factor!
+        if has_sin_2u and not has_cos_2u:
+            s_sym, c_sym = sp.Symbol("_s2"), sp.Symbol("_c2")
+            expanded_sc = sp.expand(diff.subs(sin_2u, 2 * sin_u * cos_u).subs({sin_u: s_sym, cos_u: c_sym}))
+            if expanded_sc.has(x):
+                return None
+
+            # Factor `a * (2*s*c) + b * c = c * (2a*s + b)`
+            if has_cos_u and not has_sin_u:
+                try:
+                    rem = sp.simplify(expanded_sc / c_sym)
+                    poly_s = sp.Poly(sp.expand(rem), s_sym)
+                except Exception:
+                    return None
+                if poly_s.degree() == 1 and not rem.has(c_sym):
+                    a2 = sp.simplify(poly_s.nth(1))
+                    b0 = sp.simplify(poly_s.nth(0))
+                    if a2 != 0:
+                        sin_rhs = sp.simplify(-b0 / a2)
+                        km_id, en_id = kp.trig_double_angle_explanation("sin(2u) = 2sin(u)cos(u)")
+                        factored_expr = cos_u * (a2 * sin_u + b0)
+                        steps = [
+                            SolutionStep(
+                                step_number=1,
+                                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                                formal_latex=rf"{sp.latex(parsed.lhs)} = {sp.latex(parsed.rhs)}",
+                                explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                                explanation_en="State the given trigonometric equation.",
+                            ),
+                            SolutionStep(
+                                step_number=2,
+                                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                formal_latex=rf"{sp.latex(factored_expr)} = 0",
+                                inline_note_km=rf"ព្រោះ \sin({sp.latex(two_u)}) = 2\sin({sp.latex(u)})\cos({sp.latex(u)})",
+                                inline_note_en=rf"since \sin({sp.latex(two_u)}) = 2\sin({sp.latex(u)})\cos({sp.latex(u)})",
+                                explanation_km=km_id,
+                                explanation_en=en_id,
+                            ),
+                        ]
+                        return self._finalize_branches(
+                            x,
+                            steps,
+                            [
+                                ("cos", u, p, q, sp.Integer(0)),
+                                ("sin", u, p, q, sin_rhs),
+                            ],
+                        )
+
+            # Factor `a * (2*s*c) + b * s = s * (2a*c + b)`
+            if has_sin_u and not has_cos_u:
+                try:
+                    rem = sp.simplify(expanded_sc / s_sym)
+                    poly_c = sp.Poly(sp.expand(rem), c_sym)
+                except Exception:
+                    return None
+                if poly_c.degree() == 1 and not rem.has(s_sym):
+                    a2 = sp.simplify(poly_c.nth(1))
+                    b0 = sp.simplify(poly_c.nth(0))
+                    if a2 != 0:
+                        cos_rhs = sp.simplify(-b0 / a2)
+                        km_id, en_id = kp.trig_double_angle_explanation("sin(2u) = 2sin(u)cos(u)")
+                        factored_expr = sin_u * (a2 * cos_u + b0)
+                        steps = [
+                            SolutionStep(
+                                step_number=1,
+                                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                                formal_latex=rf"{sp.latex(parsed.lhs)} = {sp.latex(parsed.rhs)}",
+                                explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                                explanation_en="State the given trigonometric equation.",
+                            ),
+                            SolutionStep(
+                                step_number=2,
+                                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                                formal_latex=rf"{sp.latex(factored_expr)} = 0",
+                                inline_note_km=rf"ព្រោះ \sin({sp.latex(two_u)}) = 2\sin({sp.latex(u)})\cos({sp.latex(u)})",
+                                inline_note_en=rf"since \sin({sp.latex(two_u)}) = 2\sin({sp.latex(u)})\cos({sp.latex(u)})",
+                                explanation_km=km_id,
+                                explanation_en=en_id,
+                            ),
+                        ]
+                        return self._finalize_branches(
+                            x,
+                            steps,
+                            [
+                                ("sin", u, p, q, sp.Integer(0)),
+                                ("cos", u, p, q, cos_rhs),
+                            ],
+                        )
+
+        return None
+
+    def _try_sum_to_product(
+        self,
+        parsed: ParsedTrigEq,
+        diff: sp.Expr,
+        x: sp.Symbol,
+        trig_atoms: list[sp.Expr],
+    ) -> Optional[TrigEqDraft]:
+        """
+        Solve `sin(A) ± sin(B) = 0` and `cos(A) ± cos(B) = 0` via MoEYS sum-to-product identities.
+        """
+        terms = list(sp.Add.make_args(diff))
+        if len(terms) != 2:
+            return None
+
+        parsed_terms: list[tuple[sp.Expr, str, sp.Expr]] = []
+        for term in terms:
+            c, rest = term.as_independent(x, as_Add=False)
+            if c == 0 or not c.is_real or not isinstance(rest, (sp.sin, sp.cos)):
+                return None
+            arg = sp.simplify(rest.args[0])
+            if _extract_linear_arg(arg, x) is None:
+                return None
+            parsed_terms.append((sp.simplify(c), rest.func.__name__, arg))
+
+        (c1, fn1, A), (c2, fn2, B) = parsed_terms
+        if fn1 != fn2:
+            return None
+
+        is_sum = sp.simplify(c1 - c2) == 0
+        is_diff = sp.simplify(c1 + c2) == 0
+        if not (is_sum or is_diff):
+            return None
+
+        # Keep larger slope first for clean (A - B)/2
+        linA = _extract_linear_arg(A, x)
+        linB = _extract_linear_arg(B, x)
+        if linA is None or linB is None:
+            return None
+        if abs(float(linA[0].evalf())) < abs(float(linB[0].evalf())):
+            A, B = B, A
+
+        half_sum = sp.simplify((A + B) / 2)
+        half_diff = sp.simplify((A - B) / 2)
+
+        if fn1 == "sin" and is_sum:
+            f1_name, f2_name, lead_tex = "sin", "cos", "2"
+        elif fn1 == "sin" and is_diff:
+            f1_name, f2_name, lead_tex = "cos", "sin", "2"
+        elif fn1 == "cos" and is_sum:
+            f1_name, f2_name, lead_tex = "cos", "cos", "2"
+        else:  # cos - cos
+            f1_name, f2_name, lead_tex = "sin", "sin", "-2"
+
+        km_stp, en_stp = kp.trig_sum_to_product_explanation()
+        steps = [
+            SolutionStep(
+                step_number=1,
+                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                formal_latex=rf"{sp.latex(parsed.lhs)} = {sp.latex(parsed.rhs)}",
+                explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                explanation_en="State the given trigonometric equation.",
+            ),
+            SolutionStep(
+                step_number=2,
+                formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
+                formal_latex=rf"{lead_tex}{_fn_latex(f1_name, half_sum)}{_fn_latex(f2_name, half_diff)} = 0",
+                explanation_km=km_stp,
+                explanation_en=en_stp,
+            ),
+        ]
+
+        branch_specs: list[tuple[str, sp.Expr, sp.Expr, sp.Expr, sp.Expr]] = []
+        for fn_i, arg_i in ((f1_name, half_sum), (f2_name, half_diff)):
+            lin_i = _extract_linear_arg(arg_i, x)
+            if lin_i is not None:
+                branch_specs.append((fn_i, arg_i, lin_i[0], lin_i[1], sp.Integer(0)))
+            else:
+                # Constant factor: if it equals 0, every x is a solution (unsupported identity)
+                fn_obj = sp.sin if fn_i == "sin" else sp.cos
+                if sp.simplify(fn_obj(arg_i)) == 0:
+                    return None
+
+        if not branch_specs:
+            return None
+        return self._finalize_branches(x, steps, branch_specs)
+
+    def _try_cofunction(
+        self,
+        parsed: ParsedTrigEq,
+        diff: sp.Expr,
+        x: sp.Symbol,
+        trig_atoms: list[sp.Expr],
+    ) -> Optional[TrigEqDraft]:
+        """
+        Solve general `sin(A) = cos(B)` or `sin(A) = -cos(B)` via co-function:
+          `cos(B) = sin(pi/2 - B)` and `-cos(B) = sin(B - pi/2)`.
+        """
+        terms = list(sp.Add.make_args(diff))
+        if len(terms) != 2:
+            return None
+
+        sin_item = None
+        cos_item = None
+        for term in terms:
+            c, rest = term.as_independent(x, as_Add=False)
+            if c == 0 or not c.is_real:
+                return None
+            if isinstance(rest, sp.sin) and _extract_linear_arg(rest.args[0], x) is not None:
+                sin_item = (sp.simplify(c), sp.simplify(rest.args[0]))
+            elif isinstance(rest, sp.cos) and _extract_linear_arg(rest.args[0], x) is not None:
+                cos_item = (sp.simplify(c), sp.simplify(rest.args[0]))
+            else:
+                return None
+
+        if sin_item is None or cos_item is None:
+            return None
+
+        cs, A = sin_item
+        cc, B = cos_item
+        # sin(A) - cos(B) = 0  => cs = -cc  => sin(A) = cos(B) = sin(pi/2 - B)
+        # sin(A) + cos(B) = 0  => cs =  cc  => sin(A) = -cos(B) = sin(B - pi/2)
+        if sp.simplify(cs + cc) == 0:
+            rhs_angle = sp.simplify(sp.pi / 2 - B)
+            rhs_sign_tex = r"\cos"
+        elif sp.simplify(cs - cc) == 0:
+            rhs_angle = sp.simplify(B - sp.pi / 2)
+            rhs_sign_tex = r"-\cos"
+        else:
+            return None
+
+        # Solve A = rhs_angle + 2k*pi  OR  A = pi - rhs_angle + 2k*pi
+        raw_pairs: list[tuple[sp.Expr, sp.Expr]] = []
+        branch_lines: list[str] = []
+        for target_expr in (rhs_angle, sp.simplify(sp.pi - rhs_angle)):
+            lin_eq = sp.expand(A - target_expr)
+            lin_info = _extract_linear_arg(lin_eq, x)
+            if lin_info is None:
+                continue
+            p_eff, q_eff = lin_info
+            # p_eff * x + q_eff = 2k*pi => x = -q_eff/p_eff + (2/|p_eff|)k*pi
+            base_x = sp.simplify(-q_eff / p_eff)
+            per_x = sp.simplify(sp.Abs(2 / p_eff))
+            raw_pairs.append((base_x, per_x))
+            branch_lines.append(_format_family_latex(x.name, base_x, per_x))
+
+        if not raw_pairs:
+            return None
+
+        deduped = _dedupe_trig_families(raw_pairs)
+        clean_families = [sp.simplify(b + per * K_SYM * sp.pi) for b, per in deduped]
+        clean_lines = [_format_family_latex(x.name, b, per) for b, per in deduped]
+
+        km_cf, en_cf = kp.trig_cofunction_explanation()
+        km_g, en_g = kp.trig_general_form_explanation("sin")
+        steps = [
+            SolutionStep(
+                step_number=1,
+                formal_khmer_prefix=kp.FORMAL_GIVEN,
+                formal_latex=rf"{_fn_latex('sin', A)} = {rhs_sign_tex}\left({sp.latex(B)}\right)",
+                explanation_km="សរសេរសមីការត្រីកោណមាត្រដើម។",
+                explanation_en="State the given trigonometric equation.",
+            ),
+            SolutionStep(
+                step_number=2,
+                formal_khmer_prefix=kp.FORMAL_BY_FORMULA,
+                formal_latex=rf"{_fn_latex('sin', A)} = \sin\left({sp.latex(rhs_angle)}\right)",
+                explanation_km=km_cf,
+                explanation_en=en_cf,
+            ),
+            SolutionStep(
+                step_number=3,
+                formal_khmer_prefix=kp.FORMAL_WE_GET,
+                formal_latex=(
+                    rf"\begin{{cases}} {sp.latex(A)} = {sp.latex(rhs_angle)} + 2k\pi \\ "
+                    rf"{sp.latex(A)} = \pi - \left({sp.latex(rhs_angle)}\right) + 2k\pi \end{{cases}} \quad (k \in \mathbb{{Z}})"
+                ),
+                explanation_km=km_g,
+                explanation_en=en_g,
+            ),
+            SolutionStep(
+                step_number=4,
+                formal_khmer_prefix=kp.FORMAL_THEREFORE,
+                formal_latex=r"; \; ".join(clean_lines) + r" \quad (k \in \mathbb{Z})",
+                explanation_km="ដោះស្រាយទាញរក x ពីករណីនីមួយៗ។",
+                explanation_en="Isolate x from each branch.",
+            ),
+        ]
+
+        final_tex = r"; \; ".join(clean_lines) + r" \quad (k \in \mathbb{Z})"
+        return TrigEqDraft(
+            steps=steps,
+            k_symbol=K_SYM,
+            families=clean_families,
             no_solution=False,
             final_answer_latex=final_tex,
         )

@@ -499,8 +499,10 @@ def verify_integral_solution(parsed: ParsedIntegral, draft: IntegralDraft) -> bo
 def verify_ode_solution(parsed: ParsedODE, draft: ODEDraft) -> bool:
     """
     Independently substitute `y(x) = draft.general_solution_expr` back into
-    `a*y'' + b*y' + c*y - d` using `sympy.diff()` and verify it simplifies to 0
-    identically for arbitrary constants `C` (1st-order) or `C_1, C_2` (2nd-order).
+    `a*y'' + b*y' + c*y - d(x)` using `sympy.diff()` and verify it simplifies to 0.
+    - For general solutions (`is_ivp == False`): verifies arbitrary constants and Wronskian != 0.
+    - For IVPs (`is_ivp == True`): verifies zero remaining arbitrary constants, exact satisfaction
+      of every initial condition `y(x0) == y0` / `y'(x0) == y0'`, and cross-checks `sp.dsolve`.
     """
     if not draft.steps:
         return False
@@ -508,7 +510,46 @@ def verify_ode_solution(parsed: ParsedODE, draft: ODEDraft) -> bool:
     x = parsed.var
     y_expr = draft.general_solution_expr
 
-    # Ensure required arbitrary constants are present
+    if draft.is_ivp:
+        if not parsed.initial_conditions or draft.constants:
+            return False
+        if not y_expr.free_symbols.issubset({x}):
+            return False
+        try:
+            # 1. Verify ODE residual == 0
+            dy = sp.diff(y_expr, x)
+            d2y = sp.diff(y_expr, x, 2)
+            residual = parsed.a * d2y + parsed.b * dy + parsed.c * y_expr - parsed.d
+            if sp.simplify(residual) != 0 and sp.simplify(sp.trigsimp(residual)) != 0:
+                return False
+
+            # 2. Verify every initial condition
+            for deriv_ord, x0, y0 in parsed.initial_conditions:
+                val = sp.diff(y_expr, x, deriv_ord).subs(x, x0)
+                ic_diff = sp.simplify(sp.trigsimp(val - y0))
+                if ic_diff != 0:
+                    return False
+
+            # 3. Cross-check against SymPy dsolve with ics
+            y_fn = sp.Function("y")
+            ode_eq = sp.Eq(
+                parsed.a * y_fn(x).diff(x, 2) + parsed.b * y_fn(x).diff(x) + parsed.c * y_fn(x),
+                parsed.d,
+            )
+            ics_dict = {
+                (y_fn(x0) if deriv_ord == 0 else y_fn(x).diff(x).subs(x, x0)): y0
+                for deriv_ord, x0, y0 in parsed.initial_conditions
+            }
+            dsolved = sp.dsolve(ode_eq, y_fn(x), ics=ics_dict)
+            if isinstance(dsolved, sp.Eq):
+                diff_dsolve = sp.simplify(sp.trigsimp(y_expr - dsolved.rhs))
+                if diff_dsolve != 0:
+                    return False
+            return True
+        except Exception:
+            return False
+
+    # General solution verification (1st or 2nd order, homogeneous or non-homogeneous)
     if parsed.order == 1 and len(draft.constants) != 1:
         return False
     if parsed.order == 2 and len(draft.constants) != 2:
@@ -517,7 +558,7 @@ def verify_ode_solution(parsed: ParsedODE, draft: ODEDraft) -> bool:
         if const not in y_expr.free_symbols:
             return False
 
-    # For 2nd-order ODEs, verify the two basis solutions are linearly independent (Wronskian != 0)
+    # For 2nd-order ODEs, verify the two homogeneous basis solutions are linearly independent
     if parsed.order == 2:
         c1, c2 = draft.constants
         y1_basis = sp.simplify(sp.diff(y_expr, c1))
@@ -1066,9 +1107,41 @@ def verify_complex_solution(parsed: ParsedComplex, draft: ComplexDraft) -> bool:
             rebuilt = draft.r_val * (sp.cos(draft.theta_val) + sp.I * sp.sin(draft.theta_val))
             return sp.simplify(sp.expand_complex(rebuilt - parsed.expr)) == 0
 
+        if parsed.kind == "sqrt":
+            if parsed.expr is None or draft.roots is None or len(draft.roots) != 2:
+                return False
+            r1, r2 = draft.roots
+            if sp.simplify(sp.expand_complex(r1 + r2)) != 0:
+                return False
+            for cr in draft.roots:
+                if sp.simplify(sp.expand_complex(cr**2 - parsed.expr)) != 0:
+                    return False
+            return True
+
         if parsed.kind == "equation":
             if parsed.lhs is None or parsed.rhs is None or parsed.var is None or draft.roots is None:
                 return False
+            diff_expr = parsed.lhs - parsed.rhs
+            # Conjugate equations (`\bar{z}` / `\overline{z}`): verify via z = x + iy real/imag system
+            if diff_expr.has(sp.conjugate):
+                if len(draft.roots) != 1:
+                    return False
+                z_root = sp.simplify(sp.expand_complex(draft.roots[0]))
+                # 1. Direct substitution check
+                sub_val = sp.simplify(sp.expand_complex(diff_expr.subs(parsed.var, z_root)))
+                if sub_val != 0:
+                    return False
+                # 2. Independent real/imag linear system cross-check
+                rx, ry = sp.symbols("_vx _vy", real=True)
+                expanded_xy = sp.expand_complex(diff_expr.subs(parsed.var, rx + sp.I * ry))
+                re_p, im_p = expanded_xy.as_real_imag()
+                sol_xy = sp.linsolve([sp.expand(re_p), sp.expand(im_p)], [rx, ry])
+                if not sol_xy or len(sol_xy) != 1:
+                    return False
+                ox, oy = next(iter(sol_xy))
+                oracle_z = sp.simplify(ox + sp.I * oy)
+                return sp.simplify(sp.expand_complex(z_root - oracle_z)) == 0
+
             oracle = [sp.simplify(sp.expand_complex(r)) for r in sp.solve(sp.Eq(parsed.lhs, parsed.rhs), parsed.var)]
             if len(draft.roots) != len(oracle):
                 return False
@@ -1189,7 +1262,7 @@ def verify_trig_eq_solution(parsed: ParsedTrigEq, draft: TrigEqDraft) -> bool:
 
         k = draft.k_symbol
         for fam in draft.families:
-            for k_val in (-1, 0, 1):
+            for k_val in (-1, 0, 1, 2):
                 x_val = sp.simplify(fam.subs(k, k_val))
                 if x_val.has(sp.zoo, sp.nan, sp.I, sp.oo, -sp.oo):
                     return False
@@ -1204,6 +1277,83 @@ def verify_trig_eq_solution(parsed: ParsedTrigEq, draft: TrigEqDraft) -> bool:
                             return False
                     except Exception:
                         return False
+
+        # Cross-check completeness in [0, 2*pi):
+        # 1) Exact substitution above already guarantees ZERO extraneous roots in draft.families.
+        # 2) Confirm every root found by SymPy in [0, 2*pi) (via Interval.Ropen + S.Reals ImageSets
+        #    + Weierstrass boundary points 0, pi) is covered by draft.families -> ZERO missing roots.
+        try:
+            two_pi = 2.0 * float(sp.pi.evalf())
+            oracle_vals: list[float] = []
+
+            def _add_oracle_val(sol_expr: sp.Expr) -> None:
+                try:
+                    sv = complex(sol_expr.evalf())
+                    if abs(sv.imag) > 1e-7:
+                        return
+                    rv = sv.real % two_pi
+                    if rv > two_pi - 1e-7:
+                        rv = 0.0
+                    # Confirm it truly satisfies diff == 0
+                    chk = diff.subs(x, sol_expr)
+                    if chk.has(sp.zoo, sp.nan, sp.oo, -sp.oo):
+                        return
+                    if abs(complex(chk.evalf())) > 1e-6:
+                        return
+                    if not any(abs(rv - ov) < 1e-5 for ov in oracle_vals):
+                        oracle_vals.append(rv)
+                except Exception:
+                    pass
+
+            oracle_2pi = sp.solveset(diff, x, domain=sp.Interval.Ropen(0, 2 * sp.pi))
+            if isinstance(oracle_2pi, sp.FiniteSet):
+                for sol in oracle_2pi:
+                    _add_oracle_val(sol)
+
+            # Also harvest from S.Reals ImageSets (covers cases where Interval intersection drops branches)
+            oracle_reals = sp.solveset(diff, x, domain=sp.S.Reals)
+            img_sets = (
+                list(oracle_reals.args)
+                if isinstance(oracle_reals, sp.Union)
+                else ([oracle_reals] if isinstance(oracle_reals, sp.ImageSet) else [])
+            )
+            for ims in img_sets:
+                if isinstance(ims, sp.ImageSet) and len(ims.lamda.variables) == 1:
+                    n_var = ims.lamda.variables[0]
+                    for nv in (-2, -1, 0, 1, 2):
+                        _add_oracle_val(ims.lamda.expr.subs(n_var, nv))
+
+            # Explicitly check boundary angles 0 and pi (Weierstrass tan(x/2) misses pi)
+            for boundary_pt in (sp.Integer(0), sp.pi):
+                _add_oracle_val(boundary_pt)
+
+            if oracle_vals:
+                draft_vals: list[float] = []
+                for fam in draft.families:
+                    k_coeff = sp.simplify(sp.diff(fam, k))
+                    try:
+                        step_num = abs(float(k_coeff.evalf()))
+                    except Exception:
+                        step_num = two_pi
+                    n_span = max(4, int(two_pi / max(step_num, 1e-3)) + 3)
+                    base_num = float(fam.subs(k, 0).evalf())
+                    k_center = int(round(-base_num / step_num)) if step_num > 1e-6 else 0
+                    for kv in range(k_center - n_span, k_center + n_span + 1):
+                        val = float(fam.subs(k, kv).evalf())
+                        if -1e-7 <= val < two_pi - 1e-7:
+                            rv = 0.0 if abs(val) < 1e-7 else val
+                            if not any(abs(rv - dv) < 1e-5 for dv in draft_vals):
+                                draft_vals.append(rv)
+
+                for ov in oracle_vals:
+                    if not any(
+                        abs(ov - dv) < 1e-4 or abs(abs(ov - dv) - two_pi) < 1e-4
+                        for dv in draft_vals
+                    ):
+                        return False
+        except Exception:
+            pass
+
         return True
     except Exception:
         return False

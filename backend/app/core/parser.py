@@ -74,7 +74,8 @@ class ParsedIntegral:
 class ParsedODE:
     """
     Structured representation of a constant-coefficient linear ODE in `y(x)`:
-        `a * y'' + b * y' + c * y = d` (order 1 if a == 0, order 2 if a != 0).
+        `a * y'' + b * y' + c * y = d(x)` (order 1 if a == 0, order 2 if a != 0),
+    with optional initial conditions `((deriv_order, x0, y0), ...)`.
     """
 
     var: sp.Symbol
@@ -86,6 +87,7 @@ class ParsedODE:
     lhs_raw_latex: str
     rhs_raw_latex: str
     raw_latex: str
+    initial_conditions: tuple[tuple[int, sp.Expr, sp.Expr], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ class ParsedLogarithm:
 class ParsedComplex:
     """Structured representation of a complex algebraic/modulus/arg/trig/equation problem."""
 
-    kind: str  # "algebraic", "modulus", "argument", "trig_form", "equation"
+    kind: str  # "algebraic", "modulus", "argument", "trig_form", "equation", "sqrt"
     expr: Optional[sp.Expr]
     lhs: Optional[sp.Expr]
     rhs: Optional[sp.Expr]
@@ -891,20 +893,75 @@ def parse_integral_latex(raw_latex: str) -> Optional[ParsedIntegral]:
     )
 
 
+def _split_top_level_ode_parts(text: str) -> list[str]:
+    """Split an ODE + optional initial conditions on top-level `,` or `;`."""
+    parts: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch in "({[":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch in (",", ";") and depth == 0:
+            segment = "".join(buf).strip()
+            if segment:
+                parts.append(segment)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+_ODE_IC_RE = re.compile(
+    r"^y\s*(?:(')|\^\s*\{\s*\\prime\s*\})?\s*\((.+)\)\s*=\s*(.+)$"
+)
+
+
 def parse_ode_latex(raw_latex: str) -> Optional[ParsedODE]:
     """
     Parse a 1st- or 2nd-order constant-coefficient linear ODE in `y(x)`:
-        `a * y'' + b * y' + c * y = d`
-    Supports `y''`, `y'`, `y^{\\prime}`, `\\frac{dy}{dx}`, `\\frac{d^2y}{dx^2}`
-    and unsimplified equations like `y'' = 4y` or `y' = 3y`.
+        `a * y'' + b * y' + c * y = d(x)`
+    Supports homogeneous, non-homogeneous (`d(x)` poly/exp/trig), and optional
+    comma/semicolon-separated initial conditions (`y(x0) = y0`, `y'(x0) = y0'`).
     """
     cleaned = _preprocess_latex(raw_latex)
-    parts = cleaned.split("=")
+    segments = _split_top_level_ode_parts(cleaned)
+    if not segments:
+        return None
+
+    ode_part = segments[0]
+    ic_parts = segments[1:]
+
+    parts = ode_part.split("=")
     if len(parts) != 2:
         return None
     lhs_raw, rhs_raw = parts[0].strip(), parts[1].strip()
     if not lhs_raw or not rhs_raw:
         return None
+
+    # Parse optional initial conditions
+    parsed_ics: list[tuple[int, sp.Expr, sp.Expr]] = []
+    for ic_str in ic_parts:
+        m = _ODE_IC_RE.match(ic_str.strip())
+        if not m:
+            return None
+        is_deriv = bool(m.group(1)) or (r"\prime" in ic_str.split("(", 1)[0])
+        x0_raw = m.group(2).strip()
+        y0_raw = m.group(3).strip()
+        try:
+            x0_val = sp.simplify(parse_latex_expression(x0_raw))
+            y0_val = sp.simplify(parse_latex_expression(y0_raw))
+        except Exception:
+            return None
+        if x0_val.free_symbols or y0_val.free_symbols:
+            return None
+        parsed_ics.append((1 if is_deriv else 0, x0_val, y0_val))
 
     def _replace_y_derivs(side: str) -> str:
         s = side
@@ -930,22 +987,23 @@ def parse_ode_latex(raw_latex: str) -> Optional[ParsedODE]:
     except Exception:
         return None
 
+    x = sp.Symbol("x")
     y2 = sp.Symbol("__Y2__")
     y1 = sp.Symbol("__Y1__")
     y0 = sp.Symbol("__Y0__")
-    for name, target in (("__Y2__", y2), ("__Y1__", y1), ("__Y0__", y0)):
+    for name, target in (("__Y2__", y2), ("__Y1__", y1), ("__Y0__", y0), ("x", x)):
         for sym in list(lhs_expr.free_symbols | rhs_expr.free_symbols):
             if sym.name == name and sym != target:
                 lhs_expr = lhs_expr.subs(sym, target)
                 rhs_expr = rhs_expr.subs(sym, target)
 
     diff_expr = sp.expand(lhs_expr - rhs_expr)
-    # Only allow symbols __Y2__, __Y1__, __Y0__ (constant coefficients & constant RHS)
-    allowed = {y2, y1, y0}
+    # Allow __Y2__, __Y1__, __Y0__, and independent variable `x` (for non-homogeneous RHS f(x))
+    allowed = {y2, y1, y0, x}
     if not diff_expr.free_symbols.issubset(allowed):
         return None
 
-    # Verify linearity in y2, y1, y0 (no y^2, y*y', etc.)
+    # Verify linearity in y2, y1, y0 with CONSTANT coefficients a, b, c
     a = sp.simplify(diff_expr.coeff(y2))
     b = sp.simplify(diff_expr.coeff(y1))
     c = sp.simplify(diff_expr.coeff(y0))
@@ -953,25 +1011,26 @@ def parse_ode_latex(raw_latex: str) -> Optional[ParsedODE]:
     rebuilt = sp.expand(a * y2 + b * y1 + c * y0 + const_term)
     if sp.simplify(rebuilt - diff_expr) != 0:
         return None
-    if any(v.has(y2, y1, y0) for v in (a, b, c, const_term)):
+    if any(v.has(y2, y1, y0, x) for v in (a, b, c)):
+        return None
+    if const_term.has(y2, y1, y0):
         return None
 
-    # Standard form: a*y'' + b*y' + c*y = d  (where d = -const_term)
+    # Standard form: a*y'' + b*y' + c*y = d(x)  (where d = -const_term)
     d = sp.simplify(-const_term)
 
     if a != 0:
         order = 2
-        # Normalize leading coefficient positive if helpful while preserving exact ODE
-        if d != 0:
-            # Phase Batch 1: 2nd-order homogeneous only (ay'' + by' + cy = 0)
-            return None
     elif b != 0:
         order = 1
     else:
         return None
 
+    if parsed_ics and len(parsed_ics) != order:
+        return None
+
     return ParsedODE(
-        var=sp.Symbol("x"),
+        var=x,
         a=a,
         b=b,
         c=c,
@@ -980,6 +1039,7 @@ def parse_ode_latex(raw_latex: str) -> Optional[ParsedODE]:
         lhs_raw_latex=lhs_raw,
         rhs_raw_latex=rhs_raw,
         raw_latex=raw_latex.strip(),
+        initial_conditions=tuple(parsed_ics),
     )
 
 
@@ -1329,13 +1389,32 @@ def _strip_latex_commands_for_ident_scan(cleaned: str) -> str:
     return s
 
 
+def _replace_conjugate_bars(expr_str: str) -> str:
+    """Convert `\\bar{...}`, `\\overline{...}`, `\\bar z`, `\\overline z` into `conjugate(...)`."""
+    s = expr_str
+    for cmd in (r"\overline", r"\bar"):
+        while True:
+            m = re.search(re.escape(cmd) + r"\s*\{", s)
+            if not m:
+                break
+            open_idx = s.find("{", m.start())
+            try:
+                inner, end_idx = _extract_braced_group(s, open_idx)
+            except ValueError:
+                break
+            s = s[: m.start()] + f"conjugate({inner})" + s[end_idx:]
+        s = re.sub(re.escape(cmd) + r"\s+([a-zA-Z])", r"conjugate(\1)", s)
+    return s
+
+
 def parse_complex_expression(latex_fragment: str) -> sp.Expr:
     """Parse a LaTeX expression treating standalone `i` as SymPy's imaginary unit `sp.I`."""
     cleaned = _preprocess_latex(latex_fragment)
     if not cleaned:
         raise ValueError("Empty complex expression")
 
-    py_expr = _replace_fracs(cleaned)
+    py_expr = _replace_conjugate_bars(cleaned)
+    py_expr = _replace_fracs(py_expr)
     py_expr = _replace_sqrt(py_expr)
     py_expr = _replace_logs(py_expr)
     py_expr = re.sub(r"\|\s*([^|]+?)\s*\|", r"Abs(\1)", py_expr)
@@ -1356,7 +1435,15 @@ def parse_complex_expression(latex_fragment: str) -> sp.Expr:
     )
     return parse_expr(
         py_expr,
-        local_dict={"e": sp.E, "i": sp.I, "I": sp.I, "Abs": sp.Abs, "arg": sp.arg, "cot": sp.cot},
+        local_dict={
+            "e": sp.E,
+            "i": sp.I,
+            "I": sp.I,
+            "Abs": sp.Abs,
+            "arg": sp.arg,
+            "cot": sp.cot,
+            "conjugate": sp.conjugate,
+        },
         transformations=transformations,
     )
 
@@ -1476,6 +1563,30 @@ def parse_complex_latex(raw_latex: str) -> Optional[ParsedComplex]:
             var=None,
             raw_latex=raw_latex.strip(),
         )
+
+    # 3b. Standalone complex square root `\sqrt{a + bi}` (`b != 0`)
+    if cleaned.startswith(r"\sqrt{"):
+        open_idx = cleaned.find("{")
+        try:
+            inner, end_idx = _extract_braced_group(cleaned, open_idx)
+        except ValueError:
+            inner, end_idx = "", -1
+        if inner and end_idx == len(cleaned):
+            try:
+                radicand = parse_complex_expression(inner)
+            except Exception:
+                radicand = None
+            if radicand is not None and not radicand.free_symbols:
+                _re_p, im_p = sp.simplify(sp.expand_complex(radicand)).as_real_imag()
+                if sp.simplify(im_p) != 0:
+                    return ParsedComplex(
+                        kind="sqrt",
+                        expr=radicand,
+                        lhs=None,
+                        rhs=None,
+                        var=None,
+                        raw_latex=raw_latex.strip(),
+                    )
 
     # 4. General complex algebraic expression (add, sub, mul, div, powers)
     try:

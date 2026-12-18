@@ -193,7 +193,7 @@ def test_unsupported_nonlinear_ode() -> None:
 
 
 def test_unsupported_nonhomogeneous_second_order_ode() -> None:
-    res = route_and_solve(r"y'' + y = 5")
+    res = route_and_solve(r"y'' + y = \tan(x)")
     assert res.status == "unsupported"
     assert res.domain == "diff_eq"
 
