@@ -13,3 +13,16 @@ You are helping a Software Development student build **KhmerMath**, a mobile-fir
 - **Theme:** Crisp white background (`#FFFFFF` / `#F8FAFC`) with royal blue (`#1D4ED8`) typography, borders, and primary buttons. Mobile-first (`360px` to `430px` primary viewport, centered cleanly on desktop).
 - **Bilingual Toggle (`ខ្មែរ | EN`):** Translates UI labels and tap-to-reveal explanations, while keeping the Formal Exam Solution in Khmer.
 - **Clarity:** Write clean, well-commented TypeScript and Python code that a student can easily read and learn from.
+
+## Auto-Handoff Rule (Run After Every Completed Task)
+
+At the end of EVERY coding, debugging, or audit task (right before your final reply):
+1. Overwrite `HANDOFF.md` in the repo root with a concise, factual summary (max ~60 lines) using this exact structure:
+   - **Updated:** current date & time
+   - **Git Status:** latest commit hash + message (`git log -1 --oneline`), branch sync status (`git status -sb`)
+   - **Completed This Run:** 3–6 bullets of what changed and key file paths touched
+   - **Test & Build Status:** exact `pytest` pass/fail count and `npx tsc --noEmit` result
+   - **Sample Outputs / Notes:** brief verification snippets (if requested) or any warnings/blockers
+   - **Next Step:** the exact next logical task
+2. Copy `HANDOFF.md` to `G:\My Drive\KhmerMath-Sync\KHMERMATH_HANDOFF.txt` (creating the `KhmerMath-Sync` folder if missing). If `G:\My Drive` is not mounted, warn the user in your reply.
+3. **Security Rule:** NEVER write `.env` contents, `GEMINI_API_KEY`, tokens, or secrets into `HANDOFF.md` or the Drive copy.
