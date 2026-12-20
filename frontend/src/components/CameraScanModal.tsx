@@ -451,12 +451,6 @@ export function CameraScanModal({
                 <span>{isKm ? "ជ្រើសរើសរូបភាព" : "Choose Image"}</span>
               </button>
 
-              <p className="khmer-safe rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-center text-xs leading-relaxed text-[#64748B] dark:border-[#232327] dark:bg-[#0C0C0E] dark:text-[#A1A1AA]">
-                {isKm
-                  ? "កាត់រូបឱ្យចំលំហាត់តែមួយ ដើម្បីឱ្យលទ្ធផលត្រឹមត្រូវបំផុត"
-                  : "Crop tightly around a single problem for best accuracy"}
-              </p>
-
               {scanError && (
                 <p className="khmer-safe rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#DC2626] dark:border-[#3F2024] dark:bg-[#26181A] dark:text-[#F87171]">
                   {scanError}
