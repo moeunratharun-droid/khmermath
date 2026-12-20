@@ -17,6 +17,11 @@ export interface UiStrings {
   scanReadyNotice: string;
   formulasButton: string;
   formulasTitle: string;
+  formulaGradeAll: string;
+  formulaGradeAllShort: string;
+  formulaGradePrefix: string;
+  formulaGradeSelectLabel: string;
+  formulaComingSoonGrades8to10: string;
   formulaSearchPlaceholder: string;
   formulaKeepOpen: string;
   formulaAllTab: string;
@@ -170,7 +175,12 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     scanMathLabel: "ស្កេនលំហាត់",
     scanReadyNotice: "ស្កេនរួចរាល់ — សូមពិនិត្យរូបមន្តមុនចុចដោះស្រាយ",
     formulasButton: "រូបមន្ត",
-    formulasTitle: "រូបមន្តថ្នាក់ទី ១២",
+    formulasTitle: "រូបមន្តថ្នាក់ទី ៧–១២",
+    formulaGradeAll: "ទាំងអស់ (ទី ៧–១២)",
+    formulaGradeAllShort: "ទាំងអស់",
+    formulaGradePrefix: "ថ្នាក់ទី ",
+    formulaGradeSelectLabel: "ជ្រើសរើសថ្នាក់",
+    formulaComingSoonGrades8to10: "រូបមន្តថ្នាក់ទី ៨–១០ នឹងបន្ថែមបន្តបន្ទាប់",
     formulaSearchPlaceholder: "ស្វែងរករូបមន្ត ឬជំពូក...",
     formulaKeepOpen: "បើកជាប់",
     formulaAllTab: "ទាំងអស់",
@@ -323,7 +333,12 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     scanMathLabel: "Scan Math",
     scanReadyNotice: "Scanned — check the expression before solving",
     formulasButton: "Formulas",
-    formulasTitle: "Grade 12 Formula Hub",
+    formulasTitle: "Grades 7–12 Formula Hub",
+    formulaGradeAll: "All Grades (7–12)",
+    formulaGradeAllShort: "All (7–12)",
+    formulaGradePrefix: "Grade ",
+    formulaGradeSelectLabel: "Select grade",
+    formulaComingSoonGrades8to10: "More Grade 8–10 chapters coming soon",
     formulaSearchPlaceholder: "Search formulas or chapters...",
     formulaKeepOpen: "Keep open",
     formulaAllTab: "All",

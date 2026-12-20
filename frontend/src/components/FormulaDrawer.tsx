@@ -13,60 +13,43 @@ import {
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
-import formulasData from "@/data/formulas_grade12.json";
+import {
+  FORMULA_CHAPTERS,
+  GRADE_LEVELS,
+  UNIT_CIRCLE_ANGLES,
+  countFormulasForGrade,
+  getChaptersForGrade,
+  toKhmerNumber,
+  type FormulaItem,
+  type GradeFilter,
+  type GradeLevel,
+  type UnitCircleAngle,
+} from "@/data/formulasCatalog";
 
-interface FormulaItem {
-  id: string;
-  label_km: string;
-  label_en: string;
-  display_latex: string;
-  insert_latex: string;
-}
-
-interface FormulaSection {
-  id: string;
-  title_km: string;
-  title_en: string;
-  try_example?: string;
-  svg_diagram?: "parabola" | "ellipse" | "hyperbola";
-  formulas: FormulaItem[];
-}
-
-interface FormulaChapter {
-  id: string;
-  number_km: string;
-  number_en: string;
-  title_km: string;
-  title_en: string;
-  solver_supported: boolean;
-  has_unit_circle?: boolean;
-  sections: FormulaSection[];
-}
-
-interface UnitCircleAngle {
-  id: string;
-  deg: number;
-  deg_label: string;
-  short_label: string;
-  rad_latex: string;
-  sin_latex: string;
-  cos_latex: string;
-  tan_latex: string;
-  cot_latex: string;
-  cos_val: number;
-  sin_val: number;
-}
-
-interface FormulasDataset {
-  chapters: FormulaChapter[];
-  unit_circle_angles: UnitCircleAngle[];
-}
-
-const DATA = formulasData as unknown as FormulasDataset;
 const PINNED_STORAGE_KEY = "khmermath-pinned-formulas-v1";
 const RECENT_STORAGE_KEY = "khmermath-recent-formulas-v1";
+const GRADE_STORAGE_KEY = "khmermath-formula-grade-v1";
 const FORMULA_STORAGE_EVENT = "khmermath-formula-storage-change";
 const MAX_RECENT = 6;
+
+const GRADE_OPTIONS: GradeFilter[] = ["all", ...GRADE_LEVELS];
+
+function parseGradeFilter(raw: string | null): GradeFilter | null {
+  if (!raw) return null;
+  if (raw === "all") return "all";
+  const num = Number(raw);
+  if (
+    num === 7 ||
+    num === 8 ||
+    num === 9 ||
+    num === 10 ||
+    num === 11 ||
+    num === 12
+  ) {
+    return num as GradeLevel;
+  }
+  return null;
+}
 
 function subscribeFormulaStorage(callback: () => void): () => void {
   window.addEventListener("storage", callback);
@@ -91,6 +74,18 @@ function getRecentSnapshot(): string {
   } catch {
     return "[]";
   }
+}
+
+function getGradeSnapshot(): string {
+  try {
+    return window.localStorage.getItem(GRADE_STORAGE_KEY) ?? "12";
+  } catch {
+    return "12";
+  }
+}
+
+function getDefaultGradeSnapshot(): string {
+  return "12";
 }
 
 function getEmptyArraySnapshot(): string {
@@ -319,7 +314,7 @@ function InteractiveUnitCircleCard({
   const [selectedAngleId, setSelectedAngleId] = useState<string>("deg-45");
   const [armRotation, setArmRotation] = useState<number>(-45);
 
-  const angles = DATA.unit_circle_angles;
+  const angles = UNIT_CIRCLE_ANGLES;
   const selected =
     angles.find((a) => a.id === selectedAngleId) ?? angles[2];
 
@@ -617,6 +612,8 @@ export function FormulaDrawer({
   onTryExample,
 }: FormulaDrawerProps) {
   const t = UI_STRINGS[language];
+  const [sessionGrade, setSessionGrade] = useState<GradeFilter | null>(null);
+  const [isGradeMenuOpen, setIsGradeMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [keepOpen, setKeepOpen] = useState(false);
@@ -631,8 +628,21 @@ export function FormulaDrawer({
   const toastTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const pinPopTimerRef = useRef<number | null>(null);
+  const gradeMenuRef = useRef<HTMLDivElement | null>(null);
+  const pillBarRef = useRef<HTMLDivElement | null>(null);
 
   const isMounted = isOpen || shouldKeepMounted;
+
+  // Hydration-safe localStorage persistence for selected grade (defaults to Grade 12).
+  const gradeRaw = useSyncExternalStore(
+    subscribeFormulaStorage,
+    getGradeSnapshot,
+    getDefaultGradeSnapshot
+  );
+  const selectedGrade: GradeFilter = useMemo(
+    () => sessionGrade ?? parseGradeFilter(gradeRaw) ?? 12,
+    [gradeRaw, sessionGrade]
+  );
 
   // Mount/unmount lifecycle so both enter (double rAF) and exit (240ms) animate cleanly.
   useEffect(() => {
@@ -652,6 +662,7 @@ export function FormulaDrawer({
     } else {
       raf1 = window.requestAnimationFrame(() => {
         setIsVisible(false);
+        setIsGradeMenuOpen(false);
         setDragOffsetY(0);
         setIsDragging(false);
       });
@@ -698,14 +709,50 @@ export function FormulaDrawer({
     };
   }, []);
 
+  // Close grade dropdown on outside click
+  useEffect(() => {
+    if (!isGradeMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent | PointerEvent) => {
+      const container = gradeMenuRef.current;
+      if (container && !container.contains(e.target as Node)) {
+        setIsGradeMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isGradeMenuOpen]);
+
+  // Escape closes the grade dropdown first; otherwise closes the drawer
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (isGradeMenuOpen) {
+          e.stopPropagation();
+          setIsGradeMenuOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, isGradeMenuOpen, onClose]);
+
+  // Convert vertical mouse-wheel scrolling to horizontal scroll on the chapter pill row
+  useEffect(() => {
+    const el = pillBarRef.current;
+    if (!el || !isMounted) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        el.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [isMounted, selectedGrade]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -718,9 +765,22 @@ export function FormulaDrawer({
     }, 1800);
   }, []);
 
+  const gradeCounts = useMemo(() => {
+    const counts = new Map<GradeFilter, number>();
+    for (const opt of GRADE_OPTIONS) {
+      counts.set(opt, countFormulasForGrade(opt));
+    }
+    return counts;
+  }, []);
+
+  const gradeChapters = useMemo(
+    () => getChaptersForGrade(selectedGrade),
+    [selectedGrade]
+  );
+
   const formulaLookup = useMemo(() => {
     const map = new Map<string, FormulaItem>();
-    for (const ch of DATA.chapters) {
+    for (const ch of FORMULA_CHAPTERS) {
       for (const sec of ch.sections) {
         for (const f of sec.formulas) {
           map.set(f.id, f);
@@ -743,26 +803,40 @@ export function FormulaDrawer({
 
   const filteredChapters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    // On the Saved (`pinned`) tab, show all saved formulas across grades so the count always matches
+    const sourceChapters =
+      activeFilter === "pinned"
+        ? getChaptersForGrade("all")
+        : gradeChapters;
 
-    return DATA.chapters
+    return sourceChapters
+      .map((ch, idx) => ({
+        ...ch,
+        displayNumEn: String(idx + 1),
+        displayNumKm: toKhmerNumber(idx + 1),
+      }))
       .filter((ch) => {
         if (activeFilter === "all" || activeFilter === "pinned") return true;
         return ch.id === activeFilter;
       })
       .map((ch) => {
+        const chapterKeywords = (ch.keywords ?? []).join(" ").toLowerCase();
         const chapterMatchesQuery =
           q.length > 0 &&
           (ch.title_km.toLowerCase().includes(q) ||
             ch.title_en.toLowerCase().includes(q) ||
-            ch.number_km.includes(q) ||
-            ch.number_en === q);
+            ch.displayNumKm.includes(q) ||
+            ch.displayNumEn === q ||
+            chapterKeywords.includes(q));
 
         const sections = ch.sections
           .map((sec) => {
+            const sectionKeywords = (sec.keywords ?? []).join(" ").toLowerCase();
             const sectionMatchesQuery =
               q.length > 0 &&
               (sec.title_km.toLowerCase().includes(q) ||
-                sec.title_en.toLowerCase().includes(q));
+                sec.title_en.toLowerCase().includes(q) ||
+                sectionKeywords.includes(q));
 
             const formulas = sec.formulas.filter((f) => {
               if (activeFilter === "pinned" && !pinnedSet.has(f.id)) {
@@ -770,10 +844,12 @@ export function FormulaDrawer({
               }
               if (!q) return true;
               if (chapterMatchesQuery || sectionMatchesQuery) return true;
+              const fKeywords = (f.keywords ?? []).join(" ").toLowerCase();
               return (
                 f.label_km.toLowerCase().includes(q) ||
                 f.label_en.toLowerCase().includes(q) ||
-                f.display_latex.toLowerCase().includes(q)
+                f.display_latex.toLowerCase().includes(q) ||
+                fKeywords.includes(q)
               );
             });
 
@@ -796,7 +872,30 @@ export function FormulaDrawer({
         return { ...ch, sections, showUnitCircle };
       })
       .filter((ch) => ch.sections.length > 0 || ch.showUnitCircle);
-  }, [activeFilter, pinnedSet, searchQuery]);
+  }, [activeFilter, gradeChapters, pinnedSet, searchQuery]);
+
+  function handleSelectGrade(grade: GradeFilter) {
+    setSessionGrade(grade);
+    setIsGradeMenuOpen(false);
+    try {
+      window.localStorage.setItem(GRADE_STORAGE_KEY, String(grade));
+      window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
+    } catch {
+      // Ignore storage errors (sessionGrade keeps selection active)
+    }
+    if (activeFilter !== "pinned") {
+      setActiveFilter("all");
+    }
+  }
+
+  function formatGradeLabel(grade: GradeFilter, compact = false): string {
+    if (grade === "all") {
+      return compact ? t.formulaGradeAllShort : t.formulaGradeAll;
+    }
+    return language === "km"
+      ? `${t.formulaGradePrefix}${toKhmerNumber(grade)}`
+      : `${t.formulaGradePrefix}${grade}`;
+  }
 
   function togglePin(id: string) {
     const next = pinnedIds.includes(id)
@@ -900,6 +999,7 @@ export function FormulaDrawer({
 
   // Lightweight swipe-down gesture on grab handle / header for iOS mobile dismissal (>80px).
   function handleTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
+    if (isGradeMenuOpen) return;
     if (typeof window !== "undefined" && window.innerWidth >= 768) return;
     if (event.touches.length !== 1) return;
     dragStartYRef.current = event.touches[0].clientY;
@@ -1002,11 +1102,75 @@ export function FormulaDrawer({
             />
           </div>
 
-          {/* Drawer Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-4 py-3">
-            <h2 className="khmer-safe truncate text-base font-bold text-[var(--fh-text)]">
-              {t.formulasTitle}
-            </h2>
+          {/* Drawer Header: Title + Option 1 Grade Dropdown + Keep Open & Close */}
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="khmer-safe shrink-0 text-base font-bold text-[var(--fh-text)]">
+                {t.formulasButton}
+              </h2>
+
+              {/* Header Grade Dropdown Trigger & Popover */}
+              <div ref={gradeMenuRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsGradeMenuOpen((v) => !v)}
+                  aria-haspopup="listbox"
+                  aria-expanded={isGradeMenuOpen}
+                  aria-label={t.formulaGradeSelectLabel}
+                  className="khmer-safe inline-flex min-h-[36px] max-w-full items-center gap-1 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] active:scale-95"
+                >
+                  <span className="truncate">
+                    {formatGradeLabel(selectedGrade, true)}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-[10px] text-[var(--fh-muted)]"
+                  >
+                    {isGradeMenuOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+
+                {isGradeMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label={t.formulaGradeSelectLabel}
+                    className="absolute left-0 top-full z-30 mt-1.5 w-56 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 shadow-lg"
+                  >
+                    {GRADE_OPTIONS.map((gradeOpt) => {
+                      const isActive = selectedGrade === gradeOpt;
+                      const count = gradeCounts.get(gradeOpt) ?? 0;
+                      return (
+                        <button
+                          key={String(gradeOpt)}
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          onClick={() => handleSelectGrade(gradeOpt)}
+                          className={`khmer-safe flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
+                            isActive
+                              ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                              : "text-[var(--fh-text)] hover:bg-[var(--fh-elevated)]"
+                          }`}
+                        >
+                          <span className="truncate">
+                            {formatGradeLabel(gradeOpt, false)}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                              isActive
+                                ? "bg-white/20 text-[var(--fh-cta-fg)] dark:bg-black/20"
+                                : "border border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)]"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
               {/* Compact Keep Open Toggle */}
@@ -1092,8 +1256,11 @@ export function FormulaDrawer({
             )}
           </div>
 
-          {/* Horizontal Scrollable Chapter Pills (Hidden Scrollbar) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {/* Single Clean Horizontal Scrollable Chapter Pill Row + Sleek 4px Scrollbar */}
+          <div
+            ref={pillBarRef}
+            className="flex items-center gap-1.5 overflow-x-auto pb-1.5 fh-pill-scrollbar"
+          >
             <button
               type="button"
               onClick={() => setActiveFilter("all")}
@@ -1118,8 +1285,10 @@ export function FormulaDrawer({
               ★ {t.formulaPinnedTab} ({pinnedIds.length})
             </button>
 
-            {DATA.chapters.map((ch) => {
+            {gradeChapters.map((ch, idx) => {
               const active = activeFilter === ch.id;
+              const numLabel =
+                language === "km" ? toKhmerNumber(idx + 1) : String(idx + 1);
               return (
                 <button
                   key={ch.id}
@@ -1133,8 +1302,8 @@ export function FormulaDrawer({
                   }`}
                 >
                   {language === "km"
-                    ? `${ch.number_km}. ${ch.title_km}`
-                    : `${ch.number_en}. ${ch.title_en}`}
+                    ? `${numLabel}. ${ch.title_km}`
+                    : `${numLabel}. ${ch.title_en}`}
                 </button>
               );
             })}
@@ -1190,14 +1359,14 @@ export function FormulaDrawer({
               </button>
             </div>
           ) : (
-            <div key={activeFilter} className="space-y-5">
+            <div key={`${selectedGrade}-${activeFilter}`} className="space-y-5">
               {chaptersWithIndices.map((chapter) => (
                 <section key={chapter.id} className="space-y-2.5">
-                  {/* Chapter Heading (Clean Textbook Style, Zero Eyebrow Tags) */}
+                  {/* Chapter Heading (Clean Textbook Style) */}
                   <h3 className="khmer-safe text-xs font-bold text-[var(--fh-muted)]">
                     {language === "km"
-                      ? `ជំពូកទី ${chapter.number_km} — ${chapter.title_km}`
-                      : `Chapter ${chapter.number_en} — ${chapter.title_en}`}
+                      ? `ជំពូកទី ${chapter.displayNumKm} — ${chapter.title_km}`
+                      : `Chapter ${chapter.displayNumEn} — ${chapter.title_en}`}
                   </h3>
 
                   {/* Chapter 11 Interactive 16-Angle Unit Circle & Table */}
@@ -1385,6 +1554,19 @@ export function FormulaDrawer({
                   })}
                 </section>
               ))}
+
+              {/* Subtle Coming-Soon Notice for Grades 8–10 */}
+              {(selectedGrade === 8 ||
+                selectedGrade === 9 ||
+                selectedGrade === 10) &&
+                activeFilter === "all" &&
+                !searchQuery.trim() && (
+                  <div className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-4 text-center">
+                    <p className="khmer-safe text-xs font-medium text-[var(--fh-muted)]">
+                      {t.formulaComingSoonGrades8to10}
+                    </p>
+                  </div>
+                )}
             </div>
           )}
         </div>

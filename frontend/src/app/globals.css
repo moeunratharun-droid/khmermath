@@ -145,6 +145,38 @@ math-field::part(menu-toggle) {
 .dark .fh-scrollbar::-webkit-scrollbar-thumb {
   background-color: #3f3f46;
 }
+.fh-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Sleek 4px horizontal scrollbar for Formula Hub chapter pill bar (no Windows arrow buttons) */
+.fh-pill-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.dark .fh-pill-scrollbar {
+  scrollbar-color: #3f3f46 transparent;
+}
+.fh-pill-scrollbar::-webkit-scrollbar {
+  height: 4px;
+}
+.fh-pill-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fh-pill-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+.dark .fh-pill-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
+}
+.fh-pill-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
 
 /* Preset B (Expressive Spring) Formula Hub Motion */
 .fh-backdrop {
