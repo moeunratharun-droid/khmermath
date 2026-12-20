@@ -81,7 +81,7 @@ export const FunctionStudyWorkspace = forwardRef<
   const [showScanNotice, setShowScanNotice] = useState(false);
 
   // Function definitions
-  const [primaryLatex, setPrimaryLatex] = useState("x^3 - 3x + 2");
+  const [primaryLatex, setPrimaryLatex] = useState("");
   const [primaryDomain, setPrimaryDomain] = useState("");
   const [hasAuxiliary, setHasAuxiliary] = useState(false);
   const [auxLatex, setAuxLatex] = useState("");
@@ -404,7 +404,7 @@ export const FunctionStudyWorkspace = forwardRef<
                 </div>
 
                 {/* Live KaTeX Preview */}
-                {primaryLatex.trim() && (
+                {primaryLatex.trim().length > 0 && (
                   <div className="mt-2 overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)]/50 px-3 py-2 text-sm text-[var(--fh-text)]">
                     <MathDisplay
                       latex={`f(x) = ${primaryLatex.trim()}`}
@@ -419,9 +419,9 @@ export const FunctionStudyWorkspace = forwardRef<
                     type="text"
                     value={primaryDomain}
                     onChange={(e) => setPrimaryDomain(e.target.value)}
-                    placeholder={`${t.fsDomainOptionalLabel} — ${t.fsDomainPlaceholder}`}
+                    placeholder={t.fsDomainPlaceholder}
                     aria-label={t.fsDomainOptionalLabel}
-                    className="khmer-safe min-h-[40px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                    className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
                   />
                 </div>
               </div>
@@ -464,7 +464,7 @@ export const FunctionStudyWorkspace = forwardRef<
                     />
                   </div>
 
-                  {auxLatex.trim() && (
+                  {auxLatex.trim().length > 0 && (
                     <div className="mt-2 overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)]/50 px-3 py-2 text-sm text-[var(--fh-text)]">
                       <MathDisplay
                         latex={`g(x) = ${auxLatex.trim()}`}
@@ -477,20 +477,20 @@ export const FunctionStudyWorkspace = forwardRef<
                     type="text"
                     value={auxDomain}
                     onChange={(e) => setAuxDomain(e.target.value)}
-                    placeholder={`${t.fsDomainOptionalLabel} — ${t.fsDomainPlaceholder}`}
+                    placeholder={t.fsDomainPlaceholder}
                     aria-label={t.fsDomainOptionalLabel}
-                    className="khmer-safe mt-2 min-h-[40px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                    className="khmer-safe mt-2 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
                   />
                 </div>
               )}
 
-              {/* Collapsible Hints Editor */}
+              {/* Collapsible Given / Hints Editor */}
               <div className="border-t border-[var(--fh-border)] pt-3">
                 <button
                   type="button"
                   onClick={() => setHintsOpen((v) => !v)}
                   aria-expanded={hintsOpen}
-                  className="khmer-safe flex min-h-[40px] w-full items-center justify-between rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)]"
+                  className="khmer-safe flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)]"
                 >
                   <span>
                     {t.fsHintsTitle}

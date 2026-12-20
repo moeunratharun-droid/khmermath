@@ -81,6 +81,11 @@ export function PreSolveCard({
 }: PreSolveCardProps) {
   const t = UI_STRINGS[language];
   const activeTaskCount = tasks.filter((item) => item.enabled).length;
+  const trimmedPrimary = primaryLatex.trim();
+  const trimmedAux = auxLatex.trim();
+  const hasPrimary = trimmedPrimary.length > 0;
+  const hasAuxValue = hasAuxiliary && trimmedAux.length > 0;
+  const isSolveDisabled = isSolving || !hasPrimary;
 
   function getTaskName(type: string): string {
     const key = type as CanonicalTaskType;
@@ -115,26 +120,22 @@ export function PreSolveCard({
         </button>
       </div>
 
-      {/* Collapsed Summary: Active KaTeX Functions */}
-      {!isExpanded && (
+      {/* Collapsed Summary: Active KaTeX Functions (only shown when non-empty) */}
+      {!isExpanded && (hasPrimary || hasAuxValue) && (
         <div className="mt-3 flex flex-col gap-2">
-          <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5 text-sm text-[var(--fh-text)]">
-            {primaryLatex.trim() ? (
+          {hasPrimary && (
+            <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5 text-sm text-[var(--fh-text)]">
               <MathDisplay
-                latex={`f(x) = ${primaryLatex.trim()}`}
+                latex={`f(x) = ${trimmedPrimary}`}
                 className="whitespace-nowrap"
               />
-            ) : (
-              <span className="khmer-safe text-xs text-[var(--fh-muted)]">
-                {t.fsEmptyFunctionError}
-              </span>
-            )}
-          </div>
+            </div>
+          )}
 
-          {hasAuxiliary && auxLatex.trim() && (
+          {hasAuxValue && (
             <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-sm text-[var(--fh-text)]">
               <MathDisplay
-                latex={`g(x) = ${auxLatex.trim()}`}
+                latex={`g(x) = ${trimmedAux}`}
                 className="whitespace-nowrap"
               />
             </div>
@@ -153,8 +154,9 @@ export function PreSolveCard({
                 type="text"
                 value={primaryLatex}
                 onChange={(e) => onPrimaryLatexChange(e.target.value)}
+                placeholder={t.fsPrimaryFnPlaceholder}
                 aria-label="f(x)"
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] placeholder:font-sans placeholder:text-xs placeholder:text-[var(--fh-muted)]/70 focus:border-[var(--fh-cta-bg)] focus:outline-none"
               />
             </label>
 
@@ -164,7 +166,7 @@ export function PreSolveCard({
               onChange={(e) => onPrimaryDomainChange(e.target.value)}
               placeholder={t.fsDomainPlaceholder}
               aria-label={t.fsDomainOptionalLabel}
-              className="khmer-safe min-h-[40px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+              className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
             />
 
             {hasAuxiliary && (
@@ -174,8 +176,9 @@ export function PreSolveCard({
                   type="text"
                   value={auxLatex}
                   onChange={(e) => onAuxLatexChange(e.target.value)}
+                  placeholder={t.fsAuxFnPlaceholder}
                   aria-label="g(x)"
-                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] placeholder:font-sans placeholder:text-xs placeholder:text-[var(--fh-muted)]/70 focus:border-[var(--fh-cta-bg)] focus:outline-none"
                 />
               </label>
             )}
@@ -268,9 +271,9 @@ export function PreSolveCard({
       {/* Primary Solid Solve CTA */}
       <button
         type="button"
-        disabled={isSolving}
+        disabled={isSolveDisabled}
         onClick={onSolve}
-        className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50"
       >
         {isSolving ? (
           <>
