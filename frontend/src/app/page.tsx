@@ -57,9 +57,11 @@ export default function Home() {
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
   const [showScanNotice, setShowScanNotice] = useState<boolean>(false);
   const [formulaToast, setFormulaToast] = useState<boolean>(false);
+  const [inputPulse, setInputPulse] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
   const scanNoticeTimerRef = useRef<number | null>(null);
   const formulaToastTimerRef = useRef<number | null>(null);
+  const inputPulseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -68,6 +70,9 @@ export default function Home() {
       }
       if (formulaToastTimerRef.current !== null) {
         window.clearTimeout(formulaToastTimerRef.current);
+      }
+      if (inputPulseTimerRef.current !== null) {
+        window.clearTimeout(inputPulseTimerRef.current);
       }
     };
   }, []);
@@ -124,34 +129,56 @@ export default function Home() {
     setErrorMessage(null);
   }, []);
 
-  const handleInsertSymbolFromDrawer = useCallback((symbolLatex: string) => {
-    setErrorMessage(null);
-    setResult(null);
-    if (mathPadRef.current) {
-      mathPadRef.current.insertLatex(symbolLatex);
-    } else {
-      setLatexInput((prev) => prev + symbolLatex);
+  const triggerInputPulse = useCallback(() => {
+    setInputPulse(false);
+    if (inputPulseTimerRef.current !== null) {
+      window.clearTimeout(inputPulseTimerRef.current);
     }
-    setFormulaToast(true);
-    if (formulaToastTimerRef.current !== null) {
-      window.clearTimeout(formulaToastTimerRef.current);
-    }
-    formulaToastTimerRef.current = window.setTimeout(() => {
-      setFormulaToast(false);
-      formulaToastTimerRef.current = null;
-    }, 1800);
+    window.requestAnimationFrame(() => {
+      setInputPulse(true);
+      inputPulseTimerRef.current = window.setTimeout(() => {
+        setInputPulse(false);
+        inputPulseTimerRef.current = null;
+      }, 560);
+    });
   }, []);
 
-  const handleTryFormulaExample = useCallback((exampleLatex: string) => {
-    setErrorMessage(null);
-    setShowScanNotice(false);
-    setResult(null);
-    if (mathPadRef.current) {
-      mathPadRef.current.setLatexAndFocus(exampleLatex);
-    } else {
-      setLatexInput(exampleLatex);
-    }
-  }, []);
+  const handleInsertSymbolFromDrawer = useCallback(
+    (symbolLatex: string) => {
+      setErrorMessage(null);
+      setResult(null);
+      if (mathPadRef.current) {
+        mathPadRef.current.insertLatex(symbolLatex);
+      } else {
+        setLatexInput((prev) => prev + symbolLatex);
+      }
+      triggerInputPulse();
+      setFormulaToast(true);
+      if (formulaToastTimerRef.current !== null) {
+        window.clearTimeout(formulaToastTimerRef.current);
+      }
+      formulaToastTimerRef.current = window.setTimeout(() => {
+        setFormulaToast(false);
+        formulaToastTimerRef.current = null;
+      }, 1800);
+    },
+    [triggerInputPulse]
+  );
+
+  const handleTryFormulaExample = useCallback(
+    (exampleLatex: string) => {
+      setErrorMessage(null);
+      setShowScanNotice(false);
+      setResult(null);
+      if (mathPadRef.current) {
+        mathPadRef.current.setLatexAndFocus(exampleLatex);
+      } else {
+        setLatexInput(exampleLatex);
+      }
+      triggerInputPulse();
+    },
+    [triggerInputPulse]
+  );
 
   const handleCameraScanned = useCallback((scannedLatex: string) => {
     setIsCameraOpen(false);
@@ -225,6 +252,7 @@ export default function Home() {
               errorMessage={errorMessage}
               scanNotice={showScanNotice ? t.scanReadyNotice : null}
               onDismissScanNotice={handleDismissScanNotice}
+              highlightPulse={inputPulse}
             />
           </div>
 
@@ -299,7 +327,7 @@ export default function Home() {
           aria-live="polite"
           className="khmer-safe pointer-events-none fixed inset-x-4 bottom-5 z-40 flex justify-center"
         >
-          <span className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
+          <span className="fh-toast rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
             ✓ {t.formulaInsertedToast}
           </span>
         </div>

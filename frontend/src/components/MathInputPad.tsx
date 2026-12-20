@@ -30,6 +30,7 @@ interface MathInputPadProps {
   errorMessage?: string | null;
   scanNotice?: string | null;
   onDismissScanNotice?: () => void;
+  highlightPulse?: boolean;
 }
 
 type KeypadTab = "numbers" | "functions" | "calculus";
@@ -238,6 +239,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
       errorMessage,
       scanNotice,
       onDismissScanNotice,
+      highlightPulse = false,
     },
     ref
   ) {
@@ -560,7 +562,11 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
     return (
       <div className="flex flex-col gap-3">
         {/* 1. Clutter-Free MathLive Input Card */}
-        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:border-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none dark:focus-within:border-[#71717A]">
+        <div
+          className={`rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:border-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none dark:focus-within:border-[#71717A] ${
+            highlightPulse ? "fh-input-pulse" : ""
+          }`}
+        >
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
             <div className="relative flex min-h-[52px] min-w-0 flex-1 items-center sm:min-h-[56px]">
               {isMathLiveReady ? (

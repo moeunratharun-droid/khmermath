@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
+  type TouchEvent as ReactTouchEvent,
 } from "react";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
@@ -174,10 +175,12 @@ function ConicMiniSvg({
             {/* Horizontal parabola opening right */}
             <path
               d="M 142 12 Q 38 43 142 74"
+              pathLength={100}
               fill="none"
               stroke="var(--fh-cta-bg)"
               strokeWidth="2"
               strokeLinecap="round"
+              className="fh-conic-curve"
             />
             {/* Vertex S & Focus F */}
             <circle cx="90" cy="43" r="2.8" fill="var(--fh-text)" />
@@ -202,9 +205,11 @@ function ConicMiniSvg({
               cy="43"
               rx="58"
               ry="28"
+              pathLength={100}
               fill="none"
               stroke="var(--fh-cta-bg)"
               strokeWidth="2"
+              className="fh-conic-curve"
             />
             {/* Center & Foci */}
             <circle cx="90" cy="43" r="2.4" fill="var(--fh-muted)" />
@@ -257,17 +262,21 @@ function ConicMiniSvg({
             {/* Left & Right branches */}
             <path
               d="M 32 14 Q 82 43 32 72"
+              pathLength={100}
               fill="none"
               stroke="var(--fh-cta-bg)"
               strokeWidth="2"
               strokeLinecap="round"
+              className="fh-conic-curve"
             />
             <path
               d="M 148 14 Q 98 43 148 72"
+              pathLength={100}
               fill="none"
               stroke="var(--fh-cta-bg)"
               strokeWidth="2"
               strokeLinecap="round"
+              className="fh-conic-curve"
             />
             {/* Foci */}
             <circle cx="42" cy="43" r="3" fill="var(--fh-cta-bg)" />
@@ -299,9 +308,16 @@ function ConicMiniSvg({
   );
 }
 
-function InteractiveUnitCircleCard({ language }: { language: Language }) {
+function InteractiveUnitCircleCard({
+  language,
+  cardIndex,
+}: {
+  language: Language;
+  cardIndex: number;
+}) {
   const t = UI_STRINGS[language];
   const [selectedAngleId, setSelectedAngleId] = useState<string>("deg-45");
+  const [armRotation, setArmRotation] = useState<number>(-45);
 
   const angles = DATA.unit_circle_angles;
   const selected =
@@ -310,18 +326,36 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
   const px = UC_CENTER + UC_RADIUS * selected.cos_val;
   const py = UC_CENTER - UC_RADIUS * selected.sin_val;
 
+  function selectAngle(ang: UnitCircleAngle) {
+    setSelectedAngleId(ang.id);
+    setArmRotation((prev) => {
+      const target = -ang.deg;
+      let delta = (((target - prev) % 360) + 540) % 360 - 180;
+      if (delta === -180) delta = 180;
+      return prev + delta;
+    });
+  }
+
   function handleDotKeyDown(
     event: ReactKeyboardEvent<SVGGElement>,
-    angleId: string
+    ang: UnitCircleAngle
   ) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      setSelectedAngleId(angleId);
+      selectAngle(ang);
     }
   }
 
+  const revealStyle =
+    cardIndex < 6 ? { animationDelay: `${cardIndex * 30}ms` } : undefined;
+
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+    <div
+      style={revealStyle}
+      className={`overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] ${
+        cardIndex < 6 ? "fh-card-reveal" : ""
+      }`}
+    >
       {/* Section Header */}
       <div className="flex items-center justify-between border-b border-[var(--fh-border)] px-3.5 py-2.5">
         <h3 className="khmer-safe text-sm font-bold text-[var(--fh-text)]">
@@ -399,6 +433,7 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
             strokeOpacity="0.5"
             strokeDasharray="3 3"
             strokeWidth="1.2"
+            className="fh-uc-proj"
           />
           <line
             x1={px}
@@ -409,17 +444,31 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
             strokeOpacity="0.5"
             strokeDasharray="3 3"
             strokeWidth="1.2"
+            className="fh-uc-proj"
           />
 
-          {/* Active Radius Vector */}
-          <line
-            x1={UC_CENTER}
-            y1={UC_CENTER}
-            x2={px}
-            y2={py}
-            stroke="var(--fh-cta-bg)"
-            strokeWidth="2"
-          />
+          {/* Smoothly Rotating Active Radius Arm & Highlight Ring */}
+          <g
+            className="fh-uc-arm"
+            style={{ transform: `rotate(${armRotation}deg)` }}
+          >
+            <line
+              x1={UC_CENTER}
+              y1={UC_CENTER}
+              x2={UC_CENTER + UC_RADIUS}
+              y2={UC_CENTER}
+              stroke="var(--fh-cta-bg)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <circle
+              cx={UC_CENTER + UC_RADIUS}
+              cy={UC_CENTER}
+              r="8.5"
+              fill="var(--fh-cta-bg)"
+              fillOpacity="0.16"
+            />
+          </g>
 
           <circle
             cx={UC_CENTER}
@@ -443,8 +492,8 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
                 tabIndex={0}
                 aria-label={`${ang.deg_label} (${ang.short_label})`}
                 aria-pressed={isSelected}
-                onClick={() => setSelectedAngleId(ang.id)}
-                onKeyDown={(e) => handleDotKeyDown(e, ang.id)}
+                onClick={() => selectAngle(ang)}
+                onKeyDown={(e) => handleDotKeyDown(e, ang)}
                 className="cursor-pointer focus:outline-none"
               >
                 <circle cx={ax} cy={ay} r="11" fill="transparent" />
@@ -455,6 +504,7 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
                   fill={isSelected ? "var(--fh-cta-bg)" : "var(--fh-surface)"}
                   stroke={isSelected ? "var(--fh-surface)" : "var(--fh-cta-bg)"}
                   strokeWidth="1.6"
+                  style={{ transition: "r 200ms ease-out, fill 200ms ease-out" }}
                 />
                 <text
                   x={lx}
@@ -517,7 +567,7 @@ function InteractiveUnitCircleCard({ language }: { language: Language }) {
                 return (
                   <tr
                     key={row.id}
-                    onClick={() => setSelectedAngleId(row.id)}
+                    onClick={() => selectAngle(row)}
                     className={`cursor-pointer transition-colors ${
                       active
                         ? "bg-[var(--fh-elevated)] font-semibold"
@@ -571,9 +621,51 @@ export function FormulaDrawer({
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [keepOpen, setKeepOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [poppingPinId, setPoppingPinId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [shouldKeepMounted, setShouldKeepMounted] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const pinPopTimerRef = useRef<number | null>(null);
+
+  const isMounted = isOpen || shouldKeepMounted;
+
+  // Mount/unmount lifecycle so both enter (double rAF) and exit (240ms) animate cleanly.
+  useEffect(() => {
+    let raf1: number | null = null;
+    let raf2: number | null = null;
+    let closeTimer: number | null = null;
+
+    if (isOpen) {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setShouldKeepMounted(true);
+          setIsVisible(true);
+          setDragOffsetY(0);
+          setIsDragging(false);
+        });
+      });
+    } else {
+      raf1 = window.requestAnimationFrame(() => {
+        setIsVisible(false);
+        setDragOffsetY(0);
+        setIsDragging(false);
+      });
+      closeTimer = window.setTimeout(() => {
+        setShouldKeepMounted(false);
+      }, 240);
+    }
+
+    return () => {
+      if (raf1 !== null) window.cancelAnimationFrame(raf1);
+      if (raf2 !== null) window.cancelAnimationFrame(raf2);
+      if (closeTimer !== null) window.clearTimeout(closeTimer);
+    };
+  }, [isOpen]);
 
   // Hydration-safe localStorage persistence via useSyncExternalStore.
   const pinnedRaw = useSyncExternalStore(
@@ -599,6 +691,9 @@ export function FormulaDrawer({
       }
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (pinPopTimerRef.current !== null) {
+        window.clearTimeout(pinPopTimerRef.current);
       }
     };
   }, []);
@@ -713,6 +808,14 @@ export function FormulaDrawer({
     } catch {
       // Ignore storage errors
     }
+    setPoppingPinId(id);
+    if (pinPopTimerRef.current !== null) {
+      window.clearTimeout(pinPopTimerRef.current);
+    }
+    pinPopTimerRef.current = window.setTimeout(() => {
+      setPoppingPinId((curr) => (curr === id ? null : curr));
+      pinPopTimerRef.current = null;
+    }, 340);
   }
 
   function recordRecent(id: string) {
@@ -795,7 +898,60 @@ export function FormulaDrawer({
     setActiveFilter("all");
   }
 
-  if (!isOpen) return null;
+  // Lightweight swipe-down gesture on grab handle / header for iOS mobile dismissal (>80px).
+  function handleTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
+    if (typeof window !== "undefined" && window.innerWidth >= 768) return;
+    if (event.touches.length !== 1) return;
+    dragStartYRef.current = event.touches[0].clientY;
+    setIsDragging(true);
+  }
+
+  function handleTouchMove(event: ReactTouchEvent<HTMLDivElement>) {
+    if (dragStartYRef.current === null || event.touches.length !== 1) return;
+    const delta = event.touches[0].clientY - dragStartYRef.current;
+    if (delta > 0) {
+      setDragOffsetY(delta);
+    } else {
+      setDragOffsetY(0);
+    }
+  }
+
+  function handleTouchEnd() {
+    if (dragStartYRef.current === null) return;
+    const finalOffset = dragOffsetY;
+    dragStartYRef.current = null;
+    setIsDragging(false);
+    if (finalOffset > 80) {
+      setDragOffsetY(0);
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  }
+
+  // Precompute visible card indices for capped staggered reveal (first 6 cards only).
+  const chaptersWithIndices = useMemo(() => {
+    let idx = 0;
+    return filteredChapters.map((ch) => {
+      const unitCircleCardIndex = ch.showUnitCircle ? idx++ : -1;
+      const sectionsWithIndex = ch.sections.map((sec) => ({
+        ...sec,
+        cardIndex: idx++,
+      }));
+      return {
+        ...ch,
+        unitCircleCardIndex,
+        sections: sectionsWithIndex,
+      };
+    });
+  }, [filteredChapters]);
+
+  if (!isMounted) return null;
+
+  const dragBackdropOpacity =
+    isDragging && dragOffsetY > 0
+      ? Math.max(0.15, 1 - dragOffsetY / 360)
+      : undefined;
 
   return (
     <div
@@ -809,68 +965,93 @@ export function FormulaDrawer({
         type="button"
         aria-label={t.formulaCloseLabel}
         onClick={onClose}
-        className="fixed inset-0 bg-black/55"
+        style={
+          dragBackdropOpacity !== undefined
+            ? { opacity: dragBackdropOpacity }
+            : undefined
+        }
+        className={`fh-backdrop fixed inset-0 bg-black/55 ${
+          isVisible ? "fh-backdrop-open" : ""
+        }`}
       />
 
-      {/* Responsive Drawer Shell: Mobile bottom sheet (84dvh) / Desktop right slide-over (460px) */}
-      <div className="relative z-10 flex h-[84dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] md:h-full md:w-[460px] md:rounded-none md:border-t-0 md:border-l">
-        {/* Mobile Grab Handle */}
-        <div className="flex justify-center pt-2 pb-1 md:hidden">
-          <span
-            aria-hidden="true"
-            className="h-1 w-10 rounded-full bg-[var(--fh-border)]"
-          />
-        </div>
+      {/* Responsive Drawer Shell: Mobile spring bottom sheet (84dvh) / Desktop right slide-over (460px) */}
+      <div
+        style={
+          isDragging && dragOffsetY > 0
+            ? { transform: `translate3d(0, ${dragOffsetY}px, 0)` }
+            : undefined
+        }
+        className={`fh-sheet relative z-10 flex h-[84dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] md:h-full md:w-[460px] md:rounded-none md:border-t-0 md:border-l ${
+          isVisible ? "fh-sheet-open" : ""
+        } ${isDragging ? "fh-sheet-dragging" : ""}`}
+      >
+        {/* Mobile Grab Handle + Swipeable Header Area */}
+        <div
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          className="shrink-0 touch-none bg-[var(--fh-surface)]"
+        >
+          {/* Mobile Grab Handle */}
+          <div className="flex justify-center pt-2 pb-1 md:hidden">
+            <span
+              aria-hidden="true"
+              className="h-1 w-10 rounded-full bg-[var(--fh-border)]"
+            />
+          </div>
 
-        {/* Drawer Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-3">
-          <h2 className="khmer-safe truncate text-base font-bold text-[var(--fh-text)]">
-            {t.formulasTitle}
-          </h2>
+          {/* Drawer Header */}
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-4 py-3">
+            <h2 className="khmer-safe truncate text-base font-bold text-[var(--fh-text)]">
+              {t.formulasTitle}
+            </h2>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {/* Compact Keep Open Toggle */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={keepOpen}
-              onClick={() => setKeepOpen((prev) => !prev)}
-              className={`khmer-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                keepOpen
-                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
-                  : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  keepOpen ? "bg-current" : "bg-[var(--fh-muted)]"
+            <div className="flex shrink-0 items-center gap-1.5">
+              {/* Compact Keep Open Toggle */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={keepOpen}
+                onClick={() => setKeepOpen((prev) => !prev)}
+                className={`khmer-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all active:scale-95 ${
+                  keepOpen
+                    ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                    : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
                 }`}
-              />
-              <span>{t.formulaKeepOpen}</span>
-            </button>
-
-            {/* Quiet Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t.formulaCloseLabel}
-              className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
-            >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
               >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            </button>
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                    keepOpen ? "bg-current" : "bg-[var(--fh-muted)]"
+                  }`}
+                />
+                <span>{t.formulaKeepOpen}</span>
+              </button>
+
+              {/* Quiet Close Button */}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.formulaCloseLabel}
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -916,7 +1097,7 @@ export function FormulaDrawer({
             <button
               type="button"
               onClick={() => setActiveFilter("all")}
-              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
                 activeFilter === "all"
                   ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                   : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
@@ -928,7 +1109,7 @@ export function FormulaDrawer({
             <button
               type="button"
               onClick={() => setActiveFilter("pinned")}
-              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
                 activeFilter === "pinned"
                   ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                   : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
@@ -945,7 +1126,7 @@ export function FormulaDrawer({
                   type="button"
                   onClick={() => setActiveFilter(ch.id)}
                   title={language === "km" ? ch.title_km : ch.title_en}
-                  className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
                     active
                       ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                       : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
@@ -960,8 +1141,8 @@ export function FormulaDrawer({
           </div>
         </div>
 
-        {/* Scrollable Formula Body */}
-        <div className="relative flex-1 overflow-y-auto px-4 py-4 fh-scrollbar">
+        {/* Scrollable Formula Body (overscroll-contain prevents iOS background bounce) */}
+        <div className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-4 fh-scrollbar">
           {/* Recent Quick-Insert Row (shown on All tab with empty search) */}
           {activeFilter === "all" &&
             !searchQuery.trim() &&
@@ -976,7 +1157,7 @@ export function FormulaDrawer({
                       key={`recent-${item.id}`}
                       type="button"
                       onClick={() => handleInsertFormula(item)}
-                      className="khmer-safe shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)]"
+                      className="khmer-safe shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fh-text)] transition-all hover:bg-[var(--fh-elevated)] active:scale-95"
                     >
                       {language === "km" ? item.label_km : item.label_en}
                     </button>
@@ -986,22 +1167,22 @@ export function FormulaDrawer({
             )}
 
           {/* Empty State */}
-          {filteredChapters.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-5 py-10 text-center">
+          {chaptersWithIndices.length === 0 ? (
+            <div className="fh-card-reveal flex flex-col items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-5 py-10 text-center">
               <p className="khmer-safe text-sm font-semibold text-[var(--fh-text)]">
                 {t.formulaEmptyTitle}
               </p>
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="khmer-safe mt-3 inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--fh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+                className="khmer-safe mt-3 inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--fh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
               >
                 {t.formulaEmptyReset}
               </button>
             </div>
           ) : (
-            <div className="space-y-5">
-              {filteredChapters.map((chapter) => (
+            <div key={activeFilter} className="space-y-5">
+              {chaptersWithIndices.map((chapter) => (
                 <section key={chapter.id} className="space-y-2.5">
                   {/* Chapter Heading (Clean Textbook Style, Zero Eyebrow Tags) */}
                   <h3 className="khmer-safe text-xs font-bold text-[var(--fh-muted)]">
@@ -1012,165 +1193,191 @@ export function FormulaDrawer({
 
                   {/* Chapter 11 Interactive 16-Angle Unit Circle & Table */}
                   {chapter.showUnitCircle && (
-                    <InteractiveUnitCircleCard language={language} />
+                    <InteractiveUnitCircleCard
+                      language={language}
+                      cardIndex={chapter.unitCircleCardIndex}
+                    />
                   )}
 
                   {/* Flattened Single-Border Section Cards with 1px Horizontal Dividers */}
-                  {chapter.sections.map((section) => (
-                    <div
-                      key={section.id}
-                      className="overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]"
-                    >
-                      {/* Section Header Bar */}
-                      <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-3.5 py-2.5">
-                        <h4 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
-                          {language === "km"
-                            ? section.title_km
-                            : section.title_en}
-                        </h4>
+                  {chapter.sections.map((section) => {
+                    const shouldStagger = section.cardIndex < 6;
+                    return (
+                      <div
+                        key={section.id}
+                        style={
+                          shouldStagger
+                            ? { animationDelay: `${section.cardIndex * 30}ms` }
+                            : undefined
+                        }
+                        className={`overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] ${
+                          shouldStagger ? "fh-card-reveal" : ""
+                        }`}
+                      >
+                        {/* Section Header Bar */}
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-3.5 py-2.5">
+                          <h4 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
+                            {language === "km"
+                              ? section.title_km
+                              : section.title_en}
+                          </h4>
 
-                        {chapter.solver_supported && section.try_example && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleTrySectionExample(section.try_example!)
-                            }
-                            className="khmer-safe inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-[var(--fh-cta-bg)] px-2.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90 active:scale-[0.98]"
-                          >
-                            <span aria-hidden="true" className="text-[10px]">
-                              ▶
-                            </span>
-                            <span>{t.formulaTryExample}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Optional Theme-Aware Conics Mini SVG */}
-                      {section.svg_diagram && (
-                        <ConicMiniSvg type={section.svg_diagram} />
-                      )}
-
-                      {/* Formulas Separated by 1px Dividers (No Nested Boxes) */}
-                      <div className="divide-y divide-[var(--fh-border)]">
-                        {section.formulas.map((formula) => {
-                          const isPinned = pinnedSet.has(formula.id);
-                          const isCopied = copiedId === formula.id;
-
-                          return (
-                            <div
-                              key={formula.id}
-                              className="px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
+                          {chapter.solver_supported && section.try_example && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleTrySectionExample(section.try_example!)
+                              }
+                              className="khmer-safe inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-[var(--fh-cta-bg)] px-2.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="khmer-safe min-w-0 text-xs font-medium text-[var(--fh-muted)]">
-                                  {language === "km"
-                                    ? formula.label_km
-                                    : formula.label_en}
-                                </span>
+                              <span aria-hidden="true" className="text-[10px]">
+                                ▶
+                              </span>
+                              <span>{t.formulaTryExample}</span>
+                            </button>
+                          )}
+                        </div>
 
-                                {/* Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
-                                <div className="flex shrink-0 items-center gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => togglePin(formula.id)}
-                                    aria-label={
-                                      isPinned
-                                        ? t.formulaUnpinLabel
-                                        : t.formulaPinLabel
-                                    }
-                                    title={
-                                      isPinned
-                                        ? t.formulaUnpinLabel
-                                        : t.formulaPinLabel
-                                    }
-                                    aria-pressed={isPinned}
-                                    className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-colors hover:bg-[var(--fh-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
-                                      isPinned
-                                        ? "text-[var(--fh-cta-bg)]"
-                                        : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                                    }`}
-                                  >
-                                    {isPinned ? "★" : "☆"}
-                                  </button>
+                        {/* Optional Theme-Aware Conics Mini SVG */}
+                        {section.svg_diagram && (
+                          <ConicMiniSvg type={section.svg_diagram} />
+                        )}
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleCopyFormula(formula)
-                                    }
-                                    aria-label={
-                                      isCopied
-                                        ? t.copiedLabel
-                                        : t.copyLatexLabel
-                                    }
-                                    title={
-                                      isCopied
-                                        ? t.copiedLabel
-                                        : t.copyLatexLabel
-                                    }
-                                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
-                                  >
-                                    {isCopied ? (
-                                      <svg
-                                        className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2.4"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
+                        {/* Formulas Separated by 1px Dividers (No Nested Boxes) */}
+                        <div className="divide-y divide-[var(--fh-border)]">
+                          {section.formulas.map((formula) => {
+                            const isPinned = pinnedSet.has(formula.id);
+                            const isCopied = copiedId === formula.id;
+                            const isPinPopping = poppingPinId === formula.id;
+
+                            return (
+                              <div
+                                key={formula.id}
+                                className="px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="khmer-safe min-w-0 text-xs font-medium text-[var(--fh-muted)]">
+                                    {language === "km"
+                                      ? formula.label_km
+                                      : formula.label_en}
+                                  </span>
+
+                                  {/* Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
+                                  <div className="flex shrink-0 items-center gap-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => togglePin(formula.id)}
+                                      aria-label={
+                                        isPinned
+                                          ? t.formulaUnpinLabel
+                                          : t.formulaPinLabel
+                                      }
+                                      title={
+                                        isPinned
+                                          ? t.formulaUnpinLabel
+                                          : t.formulaPinLabel
+                                      }
+                                      aria-pressed={isPinned}
+                                      className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-all hover:bg-[var(--fh-elevated)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
+                                        isPinned
+                                          ? "text-[var(--fh-cta-bg)]"
+                                          : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                                      }`}
+                                    >
+                                      <span
+                                        className={
+                                          isPinPopping
+                                            ? "fh-pin-pop inline-block"
+                                            : "inline-block"
+                                        }
                                       >
-                                        <path d="M20 6 9 17l-5-5" />
-                                      </svg>
-                                    ) : (
-                                      <svg
-                                        className="h-3.5 w-3.5"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
-                                      >
-                                        <rect
-                                          width="14"
-                                          height="14"
-                                          x="8"
-                                          y="8"
-                                          rx="2"
-                                          ry="2"
-                                        />
-                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                                      </svg>
-                                    )}
-                                  </button>
+                                        {isPinned ? "★" : "☆"}
+                                      </span>
+                                    </button>
 
-                                  <button
-                                    type="button"
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={() => handleInsertFormula(formula)}
-                                    className="khmer-safe ml-1 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-[0.98]"
-                                  >
-                                    {t.formulaInsert}
-                                  </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleCopyFormula(formula)
+                                      }
+                                      aria-label={
+                                        isCopied
+                                          ? t.copiedLabel
+                                          : t.copyLatexLabel
+                                      }
+                                      title={
+                                        isCopied
+                                          ? t.copiedLabel
+                                          : t.copyLatexLabel
+                                      }
+                                      className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+                                    >
+                                      {isCopied ? (
+                                        <svg
+                                          key="check"
+                                          className="fh-icon-pop h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2.4"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          aria-hidden="true"
+                                        >
+                                          <path d="M20 6 9 17l-5-5" />
+                                        </svg>
+                                      ) : (
+                                        <svg
+                                          key="copy"
+                                          className="h-3.5 w-3.5"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          aria-hidden="true"
+                                        >
+                                          <rect
+                                            width="14"
+                                            height="14"
+                                            x="8"
+                                            y="8"
+                                            rx="2"
+                                            ry="2"
+                                          />
+                                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                                        </svg>
+                                      )}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() =>
+                                        handleInsertFormula(formula)
+                                      }
+                                      className="khmer-safe ml-1 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-all hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-95"
+                                    >
+                                      {t.formulaInsert}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Horizontally Scrollable KaTeX Expression */}
+                                <div className="mt-1 overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
+                                  <MathDisplay
+                                    latex={formula.display_latex}
+                                    className="text-sm text-[var(--fh-text)]"
+                                  />
                                 </div>
                               </div>
-
-                              {/* Horizontally Scrollable KaTeX Expression */}
-                              <div className="mt-1 overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
-                                <MathDisplay
-                                  latex={formula.display_latex}
-                                  className="text-sm text-[var(--fh-text)]"
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </section>
               ))}
             </div>
@@ -1184,7 +1391,7 @@ export function FormulaDrawer({
             aria-live="polite"
             className="khmer-safe pointer-events-none absolute right-4 bottom-4 left-4 z-20 flex items-center justify-center"
           >
-            <span className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
+            <span className="fh-toast rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
               ✓ {toastMessage}
             </span>
           </div>

@@ -145,3 +145,186 @@ math-field::part(menu-toggle) {
 .dark .fh-scrollbar::-webkit-scrollbar-thumb {
   background-color: #3f3f46;
 }
+
+/* Preset B (Expressive Spring) Formula Hub Motion */
+.fh-backdrop {
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 200ms ease-in;
+}
+.fh-backdrop-open {
+  opacity: 1;
+  transition: opacity 240ms ease-out;
+}
+
+.fh-sheet {
+  will-change: transform;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 220ms cubic-bezier(0.4, 0, 1, 1);
+}
+.fh-sheet.fh-sheet-open {
+  transform: translate3d(0, 0, 0);
+  transition: transform 360ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+.fh-sheet.fh-sheet-dragging {
+  transition: none !important;
+}
+
+@media (min-width: 768px) {
+  .fh-sheet {
+    transform: translate3d(100%, 0, 0);
+  }
+  .fh-sheet.fh-sheet-open {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fh-card-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.fh-card-reveal {
+  animation: fh-card-enter 280ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+@keyframes fh-pin-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.3);
+  }
+  72% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.fh-pin-pop {
+  animation: fh-pin-pop 320ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+@keyframes fh-icon-pop {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.65) rotate(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.16) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.fh-icon-pop {
+  animation: fh-icon-pop 240ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+@keyframes fh-conic-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fh-conic-curve {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: fh-conic-draw 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fh-uc-arm {
+  transform-origin: 130px 130px;
+  transition: transform 300ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+.fh-uc-proj {
+  transition:
+    x1 240ms ease-out,
+    y1 240ms ease-out,
+    x2 240ms ease-out,
+    y2 240ms ease-out;
+}
+
+@keyframes fh-input-pulse-light {
+  0% {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 0 rgba(29, 78, 216, 0.28);
+  }
+  45% {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.16);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(29, 78, 216, 0);
+  }
+}
+
+@keyframes fh-input-pulse-dark {
+  0% {
+    border-color: #fafafa;
+    box-shadow: 0 0 0 0 rgba(250, 250, 250, 0.26);
+  }
+  45% {
+    border-color: #fafafa;
+    box-shadow: 0 0 0 4px rgba(250, 250, 250, 0.14);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(250, 250, 250, 0);
+  }
+}
+
+.fh-input-pulse {
+  animation: fh-input-pulse-light 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .fh-input-pulse {
+  animation: fh-input-pulse-dark 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fh-toast-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.fh-toast {
+  animation: fh-toast-enter 220ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fh-backdrop,
+  .fh-backdrop-open,
+  .fh-sheet,
+  .fh-sheet.fh-sheet-open,
+  .fh-uc-arm,
+  .fh-uc-proj {
+    transition-duration: 0.01ms !important;
+  }
+  .fh-card-reveal,
+  .fh-pin-pop,
+  .fh-icon-pop,
+  .fh-conic-curve,
+  .fh-input-pulse,
+  .fh-toast {
+    animation: none !important;
+  }
+}
