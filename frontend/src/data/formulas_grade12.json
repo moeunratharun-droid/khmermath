@@ -1,0 +1,1103 @@
+{
+  "version": "1.0",
+  "curriculum": "MoEYS Grade 12",
+  "unit_circle_angles": [
+    {
+      "id": "deg-0",
+      "deg": 0,
+      "deg_label": "0°",
+      "short_label": "0",
+      "rad_latex": "0",
+      "sin_latex": "0",
+      "cos_latex": "1",
+      "tan_latex": "0",
+      "cot_latex": "\\text{—}",
+      "cos_val": 1,
+      "sin_val": 0
+    },
+    {
+      "id": "deg-30",
+      "deg": 30,
+      "deg_label": "30°",
+      "short_label": "π/6",
+      "rad_latex": "\\frac{\\pi}{6}",
+      "sin_latex": "\\frac{1}{2}",
+      "cos_latex": "\\frac{\\sqrt{3}}{2}",
+      "tan_latex": "\\frac{\\sqrt{3}}{3}",
+      "cot_latex": "\\sqrt{3}",
+      "cos_val": 0.8660254,
+      "sin_val": 0.5
+    },
+    {
+      "id": "deg-45",
+      "deg": 45,
+      "deg_label": "45°",
+      "short_label": "π/4",
+      "rad_latex": "\\frac{\\pi}{4}",
+      "sin_latex": "\\frac{\\sqrt{2}}{2}",
+      "cos_latex": "\\frac{\\sqrt{2}}{2}",
+      "tan_latex": "1",
+      "cot_latex": "1",
+      "cos_val": 0.7071068,
+      "sin_val": 0.7071068
+    },
+    {
+      "id": "deg-60",
+      "deg": 60,
+      "deg_label": "60°",
+      "short_label": "π/3",
+      "rad_latex": "\\frac{\\pi}{3}",
+      "sin_latex": "\\frac{\\sqrt{3}}{2}",
+      "cos_latex": "\\frac{1}{2}",
+      "tan_latex": "\\sqrt{3}",
+      "cot_latex": "\\frac{\\sqrt{3}}{3}",
+      "cos_val": 0.5,
+      "sin_val": 0.8660254
+    },
+    {
+      "id": "deg-90",
+      "deg": 90,
+      "deg_label": "90°",
+      "short_label": "π/2",
+      "rad_latex": "\\frac{\\pi}{2}",
+      "sin_latex": "1",
+      "cos_latex": "0",
+      "tan_latex": "\\text{—}",
+      "cot_latex": "0",
+      "cos_val": 0,
+      "sin_val": 1
+    },
+    {
+      "id": "deg-120",
+      "deg": 120,
+      "deg_label": "120°",
+      "short_label": "2π/3",
+      "rad_latex": "\\frac{2\\pi}{3}",
+      "sin_latex": "\\frac{\\sqrt{3}}{2}",
+      "cos_latex": "-\\frac{1}{2}",
+      "tan_latex": "-\\sqrt{3}",
+      "cot_latex": "-\\frac{\\sqrt{3}}{3}",
+      "cos_val": -0.5,
+      "sin_val": 0.8660254
+    },
+    {
+      "id": "deg-135",
+      "deg": 135,
+      "deg_label": "135°",
+      "short_label": "3π/4",
+      "rad_latex": "\\frac{3\\pi}{4}",
+      "sin_latex": "\\frac{\\sqrt{2}}{2}",
+      "cos_latex": "-\\frac{\\sqrt{2}}{2}",
+      "tan_latex": "-1",
+      "cot_latex": "-1",
+      "cos_val": -0.7071068,
+      "sin_val": 0.7071068
+    },
+    {
+      "id": "deg-150",
+      "deg": 150,
+      "deg_label": "150°",
+      "short_label": "5π/6",
+      "rad_latex": "\\frac{5\\pi}{6}",
+      "sin_latex": "\\frac{1}{2}",
+      "cos_latex": "-\\frac{\\sqrt{3}}{2}",
+      "tan_latex": "-\\frac{\\sqrt{3}}{3}",
+      "cot_latex": "-\\sqrt{3}",
+      "cos_val": -0.8660254,
+      "sin_val": 0.5
+    },
+    {
+      "id": "deg-180",
+      "deg": 180,
+      "deg_label": "180°",
+      "short_label": "π",
+      "rad_latex": "\\pi",
+      "sin_latex": "0",
+      "cos_latex": "-1",
+      "tan_latex": "0",
+      "cot_latex": "\\text{—}",
+      "cos_val": -1,
+      "sin_val": 0
+    },
+    {
+      "id": "deg-210",
+      "deg": 210,
+      "deg_label": "210°",
+      "short_label": "7π/6",
+      "rad_latex": "\\frac{7\\pi}{6}",
+      "sin_latex": "-\\frac{1}{2}",
+      "cos_latex": "-\\frac{\\sqrt{3}}{2}",
+      "tan_latex": "\\frac{\\sqrt{3}}{3}",
+      "cot_latex": "\\sqrt{3}",
+      "cos_val": -0.8660254,
+      "sin_val": -0.5
+    },
+    {
+      "id": "deg-225",
+      "deg": 225,
+      "deg_label": "225°",
+      "short_label": "5π/4",
+      "rad_latex": "\\frac{5\\pi}{4}",
+      "sin_latex": "-\\frac{\\sqrt{2}}{2}",
+      "cos_latex": "-\\frac{\\sqrt{2}}{2}",
+      "tan_latex": "1",
+      "cot_latex": "1",
+      "cos_val": -0.7071068,
+      "sin_val": -0.7071068
+    },
+    {
+      "id": "deg-240",
+      "deg": 240,
+      "deg_label": "240°",
+      "short_label": "4π/3",
+      "rad_latex": "\\frac{4\\pi}{3}",
+      "sin_latex": "-\\frac{\\sqrt{3}}{2}",
+      "cos_latex": "-\\frac{1}{2}",
+      "tan_latex": "\\sqrt{3}",
+      "cot_latex": "\\frac{\\sqrt{3}}{3}",
+      "cos_val": -0.5,
+      "sin_val": -0.8660254
+    },
+    {
+      "id": "deg-270",
+      "deg": 270,
+      "deg_label": "270°",
+      "short_label": "3π/2",
+      "rad_latex": "\\frac{3\\pi}{2}",
+      "sin_latex": "-1",
+      "cos_latex": "0",
+      "tan_latex": "\\text{—}",
+      "cot_latex": "0",
+      "cos_val": 0,
+      "sin_val": -1
+    },
+    {
+      "id": "deg-300",
+      "deg": 300,
+      "deg_label": "300°",
+      "short_label": "5π/3",
+      "rad_latex": "\\frac{5\\pi}{3}",
+      "sin_latex": "-\\frac{\\sqrt{3}}{2}",
+      "cos_latex": "\\frac{1}{2}",
+      "tan_latex": "-\\sqrt{3}",
+      "cot_latex": "-\\frac{\\sqrt{3}}{3}",
+      "cos_val": 0.5,
+      "sin_val": -0.8660254
+    },
+    {
+      "id": "deg-315",
+      "deg": 315,
+      "deg_label": "315°",
+      "short_label": "7π/4",
+      "rad_latex": "\\frac{7\\pi}{4}",
+      "sin_latex": "-\\frac{\\sqrt{2}}{2}",
+      "cos_latex": "\\frac{\\sqrt{2}}{2}",
+      "tan_latex": "-1",
+      "cot_latex": "-1",
+      "cos_val": 0.7071068,
+      "sin_val": -0.7071068
+    },
+    {
+      "id": "deg-330",
+      "deg": 330,
+      "deg_label": "330°",
+      "short_label": "11π/6",
+      "rad_latex": "\\frac{11\\pi}{6}",
+      "sin_latex": "-\\frac{1}{2}",
+      "cos_latex": "\\frac{\\sqrt{3}}{2}",
+      "tan_latex": "-\\frac{\\sqrt{3}}{3}",
+      "cot_latex": "-\\sqrt{3}",
+      "cos_val": 0.8660254,
+      "sin_val": -0.5
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch-1",
+      "number_km": "១",
+      "number_en": "1",
+      "title_km": "លីមីត និងភាពជាប់",
+      "title_en": "Limits & Continuity",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch1-trig-limits",
+          "title_km": "លីមីតត្រីកោណមាត្រគោល",
+          "title_en": "Standard Trigonometric Limits",
+          "try_example": "\\lim_{x \\to 0} \\frac{\\sin(3x)}{x}",
+          "formulas": [
+            {
+              "id": "lim-sin-x",
+              "label_km": "លីមីតស៊ីនុសគោល",
+              "label_en": "Fundamental sine limit",
+              "display_latex": "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+              "insert_latex": "\\lim_{x \\to 0} \\frac{\\sin(#0)}{#?}"
+            },
+            {
+              "id": "lim-tan-x",
+              "label_km": "លីមីតតង់សង់គោល",
+              "label_en": "Fundamental tangent limit",
+              "display_latex": "\\lim_{x \\to 0} \\frac{\\tan x}{x} = 1",
+              "insert_latex": "\\lim_{x \\to 0} \\frac{\\tan(#0)}{#?}"
+            },
+            {
+              "id": "lim-1-cos-x",
+              "label_km": "លីមីតកូស៊ីនុសគោល",
+              "label_en": "Standard cosine limit",
+              "display_latex": "\\lim_{x \\to 0} \\frac{1 - \\cos x}{x^2} = \\frac{1}{2}",
+              "insert_latex": "\\lim_{x \\to 0} \\frac{1 - \\cos(#0)}{x^2}"
+            }
+          ]
+        },
+        {
+          "id": "ch1-exp-log-limits",
+          "title_km": "អនុគមន៍អិចស្ប៉ូណង់ស្យែល និងលោការីត",
+          "title_en": "Exponential & Logarithmic Limits",
+          "try_example": "\\lim_{x \\to 0} \\frac{e^{2x} - 1}{x}",
+          "formulas": [
+            {
+              "id": "lim-exp-0",
+              "label_km": "លីមីតអិចស្ប៉ូណង់ស្យែលត្រង់សូន្យ",
+              "label_en": "Exponential limit at zero",
+              "display_latex": "\\lim_{x \\to 0} \\frac{e^x - 1}{x} = 1",
+              "insert_latex": "\\lim_{x \\to 0} \\frac{e^{#0} - 1}{#?}"
+            },
+            {
+              "id": "lim-ln-0",
+              "label_km": "លីមីតលោការីតនេពែរត្រង់សូន្យ",
+              "label_en": "Natural log limit at zero",
+              "display_latex": "\\lim_{x \\to 0} \\frac{\\ln(1 + x)}{x} = 1",
+              "insert_latex": "\\lim_{x \\to 0} \\frac{\\ln(1 + #0)}{#?}"
+            },
+            {
+              "id": "lim-euler",
+              "label_km": "លីមីតចំនួនអឺលែរ",
+              "label_en": "Euler number limit",
+              "display_latex": "\\lim_{x \\to 0} (1 + x)^{\\frac{1}{x}} = e",
+              "insert_latex": "\\lim_{x \\to 0} (1 + #0)^{\\frac{1}{x}}"
+            },
+            {
+              "id": "lim-ln-inf",
+              "label_km": "កំណើនលោការីតនៅអនន្ត",
+              "label_en": "Logarithmic growth at infinity",
+              "display_latex": "\\lim_{x \\to +\\infty} \\frac{\\ln x}{x} = 0, \\quad \\lim_{x \\to +\\infty} \\frac{e^x}{x} = +\\infty",
+              "insert_latex": "\\lim_{x \\to +\\infty} \\frac{\\ln(#0)}{x}"
+            }
+          ]
+        },
+        {
+          "id": "ch1-radical-inf",
+          "title_km": "លីមីតរាងមិនកំណត់ និងឫសការ៉េ",
+          "title_en": "Indeterminate Forms & Radicals",
+          "try_example": "\\lim_{x \\to 2} \\frac{x^2 - 4}{x - 2}",
+          "formulas": [
+            {
+              "id": "lim-abs-sqrt",
+              "label_km": "ទាញឫសការ៉េនៅអនន្ត",
+              "label_en": "Square root at infinity",
+              "display_latex": "\\sqrt{x^2} = |x| = \\begin{cases} x, & x \\to +\\infty \\\\ -x, & x \\to -\\infty \\end{cases}",
+              "insert_latex": "\\lim_{x \\to -\\infty} \\frac{\\sqrt{#0}}{#?}"
+            },
+            {
+              "id": "lim-conj",
+              "label_km": "គុណកន្សោមឆ្លាស់",
+              "label_en": "Conjugate rationalization",
+              "display_latex": "(\\sqrt{A} - \\sqrt{B})(\\sqrt{A} + \\sqrt{B}) = A - B",
+              "insert_latex": "\\lim_{x \\to #0} \\frac{\\sqrt{#?} - #?}{#?}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-2",
+      "number_km": "២",
+      "number_en": "2",
+      "title_km": "ដេរីវេនៃអនុគមន៍",
+      "title_en": "Derivatives",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch2-rules",
+          "title_km": "វិធានគណនាដេរីវេ",
+          "title_en": "Differentiation Rules",
+          "try_example": "\\frac{d}{dx}(x^3 - 3x^2 + 2)",
+          "formulas": [
+            {
+              "id": "der-product",
+              "label_km": "ដេរីវេផលគុណ",
+              "label_en": "Product rule",
+              "display_latex": "(u \\cdot v)' = u'v + uv'",
+              "insert_latex": "\\frac{d}{dx}\\left((#0)(#?)\\right)"
+            },
+            {
+              "id": "der-quotient",
+              "label_km": "ដេរីវេផលចែក",
+              "label_en": "Quotient rule",
+              "display_latex": "\\left(\\frac{u}{v}\\right)' = \\frac{u'v - uv'}{v^2}",
+              "insert_latex": "\\frac{d}{dx}\\left(\\frac{#0}{#?}\\right)"
+            },
+            {
+              "id": "der-power",
+              "label_km": "ដេរីវេស្វ័យគុណ និងឫសការ៉េ",
+              "label_en": "Power & square root rules",
+              "display_latex": "(u^n)' = n u^{n-1} u', \\quad (\\sqrt{u})' = \\frac{u'}{2\\sqrt{u}}",
+              "insert_latex": "\\frac{d}{dx}\\left(\\sqrt{#0}\\right)"
+            }
+          ]
+        },
+        {
+          "id": "ch2-trig",
+          "title_km": "ដេរីវេអនុគមន៍ត្រីកោណមាត្រ",
+          "title_en": "Trigonometric Derivatives",
+          "try_example": "\\frac{d}{dx}(\\sin(2x))",
+          "formulas": [
+            {
+              "id": "der-sin-cos",
+              "label_km": "ដេរីវេស៊ីនុស និងកូស៊ីនុស",
+              "label_en": "Sine & cosine derivatives",
+              "display_latex": "(\\sin u)' = u' \\cos u, \\quad (\\cos u)' = -u' \\sin u",
+              "insert_latex": "\\frac{d}{dx}(\\sin(#0))"
+            },
+            {
+              "id": "der-tan-cot",
+              "label_km": "ដេរីវេតង់សង់ និងកូតង់សង់",
+              "label_en": "Tangent & cotangent derivatives",
+              "display_latex": "(\\tan u)' = \\frac{u'}{\\cos^2 u}, \\quad (\\cot u)' = -\\frac{u'}{\\sin^2 u}",
+              "insert_latex": "\\frac{d}{dx}(\\tan(#0))"
+            }
+          ]
+        },
+        {
+          "id": "ch2-exp-log",
+          "title_km": "អនុគមន៍អិចស្ប៉ូណង់ស្យែល និងលោការីត",
+          "title_en": "Exponential & Logarithmic Derivatives",
+          "try_example": "\\frac{d}{dx}(x e^x)",
+          "formulas": [
+            {
+              "id": "der-exp",
+              "label_km": "ដេរីវេអិចស្ប៉ូណង់ស្យែល",
+              "label_en": "Exponential derivatives",
+              "display_latex": "(e^u)' = u' e^u, \\quad (a^u)' = u' a^u \\ln a",
+              "insert_latex": "\\frac{d}{dx}(e^{#0})"
+            },
+            {
+              "id": "der-log",
+              "label_km": "ដេរីវេលោការីត",
+              "label_en": "Logarithmic derivatives",
+              "display_latex": "(\\ln|u|)' = \\frac{u'}{u}, \\quad (\\log_a|u|)' = \\frac{u'}{u \\ln a}",
+              "insert_latex": "\\frac{d}{dx}(\\ln(#0))"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-3",
+      "number_km": "៣",
+      "number_en": "3",
+      "title_km": "អាំងតេក្រាល",
+      "title_en": "Integrals",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch3-basic",
+          "title_km": "ព្រីមីទីវមូលដ្ឋាន",
+          "title_en": "Basic Antiderivatives",
+          "try_example": "\\int (3x^2 - 2x + 1)\\,dx",
+          "formulas": [
+            {
+              "id": "int-power",
+              "label_km": "អាំងតេក្រាលស្វ័យគុណ",
+              "label_en": "Power rule",
+              "display_latex": "\\int x^n \\, dx = \\frac{x^{n+1}}{n+1} + C \\quad (n \\neq -1)",
+              "insert_latex": "\\int #0 \\, dx"
+            },
+            {
+              "id": "int-inv-x",
+              "label_km": "អាំងតេក្រាលអនុគមន៍ច្រាស",
+              "label_en": "Reciprocal integral",
+              "display_latex": "\\int \\frac{1}{x} \\, dx = \\ln|x| + C",
+              "insert_latex": "\\int \\frac{1}{#0} \\, dx"
+            },
+            {
+              "id": "int-exp",
+              "label_km": "អាំងតេក្រាលអិចស្ប៉ូណង់ស្យែល",
+              "label_en": "Exponential integral",
+              "display_latex": "\\int e^{ax} \\, dx = \\frac{1}{a} e^{ax} + C",
+              "insert_latex": "\\int e^{#0} \\, dx"
+            },
+            {
+              "id": "int-trig",
+              "label_km": "អាំងតេក្រាលត្រីកោណមាត្រ",
+              "label_en": "Trigonometric integrals",
+              "display_latex": "\\int \\sin(ax)\\,dx = -\\frac{1}{a}\\cos(ax)+C, \\quad \\int \\cos(ax)\\,dx = \\frac{1}{a}\\sin(ax)+C",
+              "insert_latex": "\\int \\sin(#0) \\, dx"
+            },
+            {
+              "id": "int-sec2",
+              "label_km": "អាំងតេក្រាលប្រភាគកូស៊ីនុសការ៉េ",
+              "label_en": "Secant squared integral",
+              "display_latex": "\\int \\frac{1}{\\cos^2 x} \\, dx = \\tan x + C",
+              "insert_latex": "\\int \\frac{1}{\\cos^2(#0)} \\, dx"
+            }
+          ]
+        },
+        {
+          "id": "ch3-methods",
+          "title_km": "អាំងតេក្រាលកំណត់ និងវិធីគណនា",
+          "title_en": "Definite Integrals & Techniques",
+          "try_example": "\\int_{0}^{1} (3x^2 - 2x)\\,dx",
+          "formulas": [
+            {
+              "id": "int-newton",
+              "label_km": "រូបមន្តញូតុន-ឡៃប៊ីនីស",
+              "label_en": "Newton-Leibniz formula",
+              "display_latex": "\\int_{a}^{b} f(x)\\,dx = \\left[F(x)\\right]_{a}^{b} = F(b) - F(a)",
+              "insert_latex": "\\int_{#0}^{#?} #? \\, dx"
+            },
+            {
+              "id": "int-parts",
+              "label_km": "អាំងតេក្រាលដោយផ្នែក",
+              "label_en": "Integration by parts",
+              "display_latex": "\\int u\\,dv = uv - \\int v\\,du",
+              "insert_latex": "\\int x e^{#0} \\, dx"
+            },
+            {
+              "id": "int-sub",
+              "label_km": "អាំងតេក្រាលដោយប្តូរអថេរ",
+              "label_en": "Substitution rule",
+              "display_latex": "\\int \\frac{u'(x)}{u(x)}\\,dx = \\ln|u(x)| + C",
+              "insert_latex": "\\int \\frac{#0}{#?} \\, dx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-4",
+      "number_km": "៤",
+      "number_en": "4",
+      "title_km": "សមីការឌីផេរ៉ង់ស្យែល",
+      "title_en": "Differential Equations",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch4-first-order",
+          "title_km": "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ១",
+          "title_en": "First-Order Linear ODEs",
+          "try_example": "y' + 2y = 0, y(0) = 3",
+          "formulas": [
+            {
+              "id": "ode-1-hom",
+              "label_km": "សមីការអូម៉ូសែនលំដាប់ទី ១",
+              "label_en": "First-order homogeneous",
+              "display_latex": "y' + ay = 0 \\iff y = C e^{-ax} \\quad (C \\in \\mathbb{R})",
+              "insert_latex": "y' + #0 y = 0"
+            },
+            {
+              "id": "ode-1-nonhom",
+              "label_km": "សមីការមេគុណថេរមិនអូម៉ូសែន",
+              "label_en": "First-order with constant RHS",
+              "display_latex": "y' + ay = b \\iff y = C e^{-ax} + \\frac{b}{a} \\quad (a \\neq 0)",
+              "insert_latex": "y' + #0 y = #?"
+            }
+          ]
+        },
+        {
+          "id": "ch4-second-order",
+          "title_km": "សមីការឌីផេរ៉ង់ស្យែលលំដាប់ទី ២",
+          "title_en": "Second-Order Constant-Coefficient ODEs",
+          "try_example": "y'' - y = 0",
+          "formulas": [
+            {
+              "id": "ode-2-char",
+              "label_km": "សមីការសម្គាល់",
+              "label_en": "Characteristic equation",
+              "display_latex": "ay'' + by' + cy = 0 \\longrightarrow ar^2 + br + c = 0",
+              "insert_latex": "y'' + #0 y' + #? y = 0"
+            },
+            {
+              "id": "ode-2-real",
+              "label_km": "ករណីឫសពិតពីរផ្សេងគ្នា",
+              "label_en": "Two distinct real roots",
+              "display_latex": "\\Delta > 0 \\implies y = A e^{r_1 x} + B e^{r_2 x}",
+              "insert_latex": "y'' - #0 y = 0"
+            },
+            {
+              "id": "ode-2-double",
+              "label_km": "ករណីឫសឌុប",
+              "label_en": "Repeated real root",
+              "display_latex": "\\Delta = 0 \\implies y = (Ax + B) e^{r_0 x}",
+              "insert_latex": "y'' - 2y' + y = 0"
+            },
+            {
+              "id": "ode-2-complex",
+              "label_km": "ករណីឫសកុំផ្លិចឆ្លាស់គ្នា",
+              "label_en": "Complex conjugate roots",
+              "display_latex": "\\Delta < 0 \\implies y = e^{\\alpha x}(A\\cos\\beta x + B\\sin\\beta x)",
+              "insert_latex": "y'' + #0 y = 0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-5",
+      "number_km": "៥",
+      "number_en": "5",
+      "title_km": "ចំនួនកុំផ្លិច",
+      "title_en": "Complex Numbers",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch5-algebraic",
+          "title_km": "ទម្រង់ពិជគណិត និងម៉ូឌុល",
+          "title_en": "Algebraic Form & Modulus",
+          "try_example": "z^2 - 2z + 5 = 0",
+          "formulas": [
+            {
+              "id": "cplx-mod",
+              "label_km": "ចំនួនឆ្លាស់ និងម៉ូឌុល",
+              "label_en": "Conjugate & modulus",
+              "display_latex": "z = a + bi \\implies \\bar{z} = a - bi, \\quad |z| = \\sqrt{a^2 + b^2}",
+              "insert_latex": "|#0 + #? i|"
+            },
+            {
+              "id": "cplx-prod",
+              "label_km": "ផលគុណនឹងចំនួនឆ្លាស់",
+              "label_en": "Product with conjugate",
+              "display_latex": "z \\cdot \\bar{z} = |z|^2 = a^2 + b^2, \\quad i^2 = -1",
+              "insert_latex": "\\frac{#0 + #? i}{#? + #? i}"
+            }
+          ]
+        },
+        {
+          "id": "ch5-trig-demoivre",
+          "title_km": "ទម្រង់ត្រីកោណមាត្រ និងដឺម័រ",
+          "title_en": "Trigonometric Form & De Moivre",
+          "try_example": "z^2 = 3 + 4i",
+          "formulas": [
+            {
+              "id": "cplx-trig",
+              "label_km": "ទម្រង់ត្រីកោណមាត្រ",
+              "label_en": "Trigonometric form",
+              "display_latex": "z = r\\left[\\cos\\theta + i\\sin\\theta\\right]",
+              "insert_latex": "\\text{trig}(#0 + #? i)"
+            },
+            {
+              "id": "cplx-demoivre",
+              "label_km": "រូបមន្តដឺម័រ",
+              "label_en": "De Moivre's theorem",
+              "display_latex": "z^n = r^n\\left[\\cos(n\\theta) + i\\sin(n\\theta)\\right]",
+              "insert_latex": "(#0 + #? i)^{#?}"
+            },
+            {
+              "id": "cplx-sqrt",
+              "label_km": "ប្រព័ន្ធរកឫសការ៉េចំនួនកុំផ្លិច",
+              "label_en": "Complex square root system",
+              "display_latex": "\\begin{cases} x^2 - y^2 = a \\\\ x^2 + y^2 = \\sqrt{a^2 + b^2} \\\\ 2xy = b \\end{cases}",
+              "insert_latex": "z^2 = #0 + #? i"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-6",
+      "number_km": "៦",
+      "number_en": "6",
+      "title_km": "អិចស្ប៉ូណង់ស្យែល និងលោការីត",
+      "title_en": "Exponentials & Logarithms",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch6-exp",
+          "title_km": "លក្ខណៈអនុគមន៍អិចស្ប៉ូណង់ស្យែល",
+          "title_en": "Exponential Properties",
+          "try_example": "e^{2x} - 3e^x + 2 = 0",
+          "formulas": [
+            {
+              "id": "exp-rules",
+              "label_km": "ប្រមាណវិធីស្វ័យគុណគោលអឺលែរ",
+              "label_en": "Exponential algebra rules",
+              "display_latex": "e^{a+b} = e^a e^b, \\quad e^{a-b} = \\frac{e^a}{e^b}, \\quad (e^a)^n = e^{na}",
+              "insert_latex": "e^{#0} = #?"
+            },
+            {
+              "id": "exp-mono",
+              "label_km": "សមីការ និងវិសមីការអិចស្ប៉ូណង់ស្យែល",
+              "label_en": "Monotonicity & equality",
+              "display_latex": "e^u = e^v \\iff u = v, \\quad e^u > e^v \\iff u > v",
+              "insert_latex": "e^{2x} - #0 e^x + #? = 0"
+            }
+          ]
+        },
+        {
+          "id": "ch6-log",
+          "title_km": "លក្ខណៈអនុគមន៍លោការីត",
+          "title_en": "Logarithmic Properties",
+          "try_example": "\\ln(x - 1) + \\ln(x + 1) = \\ln(3)",
+          "formulas": [
+            {
+              "id": "log-prod-quot",
+              "label_km": "លោការីតផលគុណ និងផលចែក",
+              "label_en": "Product & quotient rules",
+              "display_latex": "\\ln(ab) = \\ln a + \\ln b, \\quad \\ln\\left(\\frac{a}{b}\\right) = \\ln a - \\ln b",
+              "insert_latex": "\\ln(#0) + \\ln(#?) = #?"
+            },
+            {
+              "id": "log-pow-base",
+              "label_km": "លោការីតស្វ័យគុណ និងប្តូរគោល",
+              "label_en": "Power & change-of-base rules",
+              "display_latex": "\\ln(a^n) = n\\ln a, \\quad \\log_a b = \\frac{\\ln b}{\\ln a}",
+              "insert_latex": "\\log_{#0}(#?) = #?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-7",
+      "number_km": "៧",
+      "number_en": "7",
+      "title_km": "កោនិច",
+      "title_en": "Conic Sections",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch7-parabola",
+          "title_km": "ប៉ារ៉ាបូល",
+          "title_en": "Parabola",
+          "svg_diagram": "parabola",
+          "try_example": "y^2 = 8x",
+          "formulas": [
+            {
+              "id": "conic-para-h",
+              "label_km": "ប៉ារ៉ាបូលអ័ក្សឆ្លុះស្របអ័ក្សអាប់ស៊ីស",
+              "label_en": "Horizontal parabola",
+              "display_latex": "(y - k)^2 = 4p(x - h), \\quad F(h + p, k), \\quad D: x = h - p",
+              "insert_latex": "(y - #0)^2 = #?(x - #?)"
+            },
+            {
+              "id": "conic-para-v",
+              "label_km": "ប៉ារ៉ាបូលអ័ក្សឆ្លុះស្របអ័ក្សអរដោនេ",
+              "label_en": "Vertical parabola",
+              "display_latex": "(x - h)^2 = 4p(y - k), \\quad F(h, k + p), \\quad D: y = k - p",
+              "insert_latex": "(x - #0)^2 = #?(y - #?)"
+            }
+          ]
+        },
+        {
+          "id": "ch7-ellipse",
+          "title_km": "អេលីប",
+          "title_en": "Ellipse",
+          "svg_diagram": "ellipse",
+          "try_example": "4x^2 + 9y^2 - 16x + 18y - 11 = 0",
+          "formulas": [
+            {
+              "id": "conic-ell-std",
+              "label_km": "សមីការស្តង់ដានៃអេលីប",
+              "label_en": "Standard ellipse equation",
+              "display_latex": "\\frac{(x - h)^2}{a^2} + \\frac{(y - k)^2}{b^2} = 1 \\quad (a > b > 0)",
+              "insert_latex": "\\frac{(x - #0)^2}{#?} + \\frac{(y - #?)^2}{#?} = 1"
+            },
+            {
+              "id": "conic-ell-ecc",
+              "label_km": "ចម្ងាយកំណុំ និងអ៊ិចសង់ទ្រីស៊ីតេ",
+              "label_en": "Focal distance & eccentricity",
+              "display_latex": "c^2 = a^2 - b^2, \\quad e = \\frac{c}{a} < 1",
+              "insert_latex": "\\frac{x^2}{#0} + \\frac{y^2}{#?} = 1"
+            }
+          ]
+        },
+        {
+          "id": "ch7-hyperbola",
+          "title_km": "អ៊ីពែបូល",
+          "title_en": "Hyperbola",
+          "svg_diagram": "hyperbola",
+          "try_example": "9x^2 - 4y^2 = 36",
+          "formulas": [
+            {
+              "id": "conic-hyp-std",
+              "label_km": "សមីការស្តង់ដានៃអ៊ីពែបូល",
+              "label_en": "Standard hyperbola equation",
+              "display_latex": "\\frac{(x - h)^2}{a^2} - \\frac{(y - k)^2}{b^2} = 1",
+              "insert_latex": "\\frac{(x - #0)^2}{#?} - \\frac{(y - #?)^2}{#?} = 1"
+            },
+            {
+              "id": "conic-hyp-asymp",
+              "label_km": "ចម្ងាយកំណុំ និងអាស៊ីមតូត",
+              "label_en": "Foci & asymptotes",
+              "display_latex": "c^2 = a^2 + b^2, \\quad y - k = \\pm\\frac{b}{a}(x - h)",
+              "insert_latex": "\\frac{x^2}{#0} - \\frac{y^2}{#?} = 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-8",
+      "number_km": "៨",
+      "number_en": "8",
+      "title_km": "វ៉ិចទ័រ និងធរណីមាត្រក្នុងលំហ",
+      "title_en": "3D Vectors & Space Geometry",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch8-vectors",
+          "title_km": "ផលគុណស្កាលែ និងផលគុណវ៉ិចទ័រ",
+          "title_en": "Dot & Cross Products",
+          "try_example": "(1,2,-1)\\times(2,0,3)",
+          "formulas": [
+            {
+              "id": "vec-dot",
+              "label_km": "ផលគុណស្កាលែ និងប្រវែងវ៉ិចទ័រ",
+              "label_en": "Dot product & magnitude",
+              "display_latex": "\\vec{u}\\cdot\\vec{v} = x_1 x_2 + y_1 y_2 + z_1 z_2, \\quad \\|\\vec{u}\\| = \\sqrt{x^2 + y^2 + z^2}",
+              "insert_latex": "(#0,#?,#?)\\cdot(#?,#?,#?)"
+            },
+            {
+              "id": "vec-angle",
+              "label_km": "មុំរវាងវ៉ិចទ័រពីរ",
+              "label_en": "Angle between two vectors",
+              "display_latex": "\\cos\\theta = \\frac{\\vec{u}\\cdot\\vec{v}}{\\|\\vec{u}\\|\\|\\vec{v}\\|}",
+              "insert_latex": "\\vec{u}=(#0,#?,#?), \\vec{v}=(#?,#?,#?), \\angle(\\vec{u},\\vec{v})"
+            },
+            {
+              "id": "vec-area",
+              "label_km": "ក្រឡាផ្ទៃត្រីកោណក្នុងលំហ",
+              "label_en": "Triangle area in 3D space",
+              "display_latex": "S_{ABC} = \\frac{1}{2}\\left\\|\\overrightarrow{AB} \\times \\overrightarrow{AC}\\right\\|",
+              "insert_latex": "(#0,#?,#?)\\times(#?,#?,#?)"
+            }
+          ]
+        },
+        {
+          "id": "ch8-plane",
+          "title_km": "សមីការប្លង់ និងចម្ងាយក្នុងលំហ",
+          "title_en": "Planes & Distance in Space",
+          "try_example": "d(M(1,-2,3), 2x - y + 2z - 5 = 0)",
+          "formulas": [
+            {
+              "id": "vec-plane-eq",
+              "label_km": "សមីការប្លង់កាត់តាមមួយចំណុច",
+              "label_en": "Plane equation (point & normal)",
+              "display_latex": "a(x - x_0) + b(y - y_0) + c(z - z_0) = 0",
+              "insert_latex": "M(#0,#?,#?), \\vec{n}=(#?,#?,#?), (P)"
+            },
+            {
+              "id": "vec-dist",
+              "label_km": "ចម្ងាយពីចំណុចទៅប្លង់",
+              "label_en": "Point-to-plane distance",
+              "display_latex": "d(M,(P)) = \\frac{|ax_0 + by_0 + cz_0 + d|}{\\sqrt{a^2 + b^2 + c^2}}",
+              "insert_latex": "d(M(#0,#?,#?), #?)"
+            }
+          ]
+        },
+        {
+          "id": "ch8-solids",
+          "title_km": "ផ្ទៃក្រឡា និងមាឌរូបធរណីមាត្រ",
+          "title_en": "Solid Geometry Surfaces & Volumes",
+          "formulas": [
+            {
+              "id": "solid-sphere",
+              "label_km": "ស្វ៊ែរ",
+              "label_en": "Sphere",
+              "display_latex": "S = 4\\pi R^2, \\quad V = \\frac{4}{3}\\pi R^3",
+              "insert_latex": "\\frac{4}{3}\\pi (#0)^3"
+            },
+            {
+              "id": "solid-cylinder",
+              "label_km": "ស៊ីឡាំង និងកោណ",
+              "label_en": "Cylinder & cone",
+              "display_latex": "V_{\\text{ស៊ីឡាំង}} = \\pi R^2 h, \\quad V_{\\text{កោណ}} = \\frac{1}{3}\\pi R^2 h",
+              "insert_latex": "\\pi (#0)^2 (#?)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-9",
+      "number_km": "៩",
+      "number_en": "9",
+      "title_km": "ប្រូបាប៊ីលីតេ និងចម្លាស់-បន្សំ",
+      "title_en": "Probability & Combinatorics",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch9-comb",
+          "title_km": "ចម្លាស់ និងបន្សំ",
+          "title_en": "Permutations & Combinations",
+          "try_example": "C_n^2 = 15",
+          "formulas": [
+            {
+              "id": "comb-ank",
+              "label_km": "រូបមន្តចម្លាស់",
+              "label_en": "Arrangements (permutations)",
+              "display_latex": "A_n^k = \\frac{n!}{(n - k)!} \\quad (0 \\le k \\le n)",
+              "insert_latex": "A_{#0}^{#?}"
+            },
+            {
+              "id": "comb-cnk",
+              "label_km": "រូបមន្តបន្សំ",
+              "label_en": "Combinations",
+              "display_latex": "C_n^k = \\frac{n!}{k!(n - k)!} \\quad (0 \\le k \\le n)",
+              "insert_latex": "C_{#0}^{#?}"
+            }
+          ]
+        },
+        {
+          "id": "ch9-prob",
+          "title_km": "ប្រូបាប៊ីលីតេ និងរូបមន្តបាយែស",
+          "title_en": "Probability & Bayes' Theorem",
+          "try_example": "P(A) = \\frac{C_5^2 \\cdot C_3^1}{C_8^3}",
+          "formulas": [
+            {
+              "id": "prob-classic",
+              "label_km": "ប្រូបាប៊ីលីតេបុរាណ និងព្រឹត្តិការណ៍ផ្ទុយ",
+              "label_en": "Classical & complement rules",
+              "display_latex": "P(A) = \\frac{n(A)}{n(\\Omega)}, \\quad P(\\bar{A}) = 1 - P(A)",
+              "insert_latex": "P(A) = \\frac{C_{#0}^{#?}}{C_{#?}^{#?}}"
+            },
+            {
+              "id": "prob-union",
+              "label_km": "ប្រូបាប៊ីលីតេប្រជុំ",
+              "label_en": "Union probability rule",
+              "display_latex": "P(A \\cup B) = P(A) + P(B) - P(A \\cap B)",
+              "insert_latex": "P(A \\cup B)"
+            },
+            {
+              "id": "prob-cond",
+              "label_km": "ប្រូបាប៊ីលីតេមានលក្ខខណ្ឌ",
+              "label_en": "Conditional probability",
+              "display_latex": "P(A|B) = \\frac{P(A \\cap B)}{P(B)} \\quad (P(B) > 0)",
+              "insert_latex": "P(A|B)"
+            },
+            {
+              "id": "prob-bayes",
+              "label_km": "រូបមន្តបាយែស",
+              "label_en": "Bayes' theorem",
+              "display_latex": "P(A|B) = \\frac{P(A)P(B|A)}{P(A)P(B|A) + P(\\bar{A})P(B|\\bar{A})}",
+              "insert_latex": "P(A)=#0, P(B|A)=#?, P(B|\\bar{A})=#?, P(A|B)"
+            }
+          ]
+        },
+        {
+          "id": "ch9-binomial",
+          "title_km": "បំណែងចែកទ្វេធា",
+          "title_en": "Binomial Distribution",
+          "try_example": "X \\sim B(5, \\frac{1}{3}), P(X = 2)",
+          "formulas": [
+            {
+              "id": "prob-binom-pmf",
+              "label_km": "រូបមន្តបំណែងចែកទ្វេធា",
+              "label_en": "Binomial probability mass",
+              "display_latex": "P(X = k) = C_n^k p^k (1 - p)^{n - k}",
+              "insert_latex": "X \\sim B(#0, #?), P(X = #?)"
+            },
+            {
+              "id": "prob-binom-ge1",
+              "label_km": "ប្រូបាប៊ីលីតេយ៉ាងតិចមួយដង",
+              "label_en": "At-least-one complement",
+              "display_latex": "P(X \\ge 1) = 1 - P(X = 0) = 1 - (1 - p)^n",
+              "insert_latex": "X \\sim B(#0, #?), P(X \\ge 1)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-10",
+      "number_km": "១០",
+      "number_en": "10",
+      "title_km": "ស្វ៊ីត និងម៉ាទ្រីស",
+      "title_en": "Sequences & Matrices",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch10-seq",
+          "title_km": "ស្វ៊ីតនព្វន្ត ស្វ៊ីតធរណីមាត្រ និងផលបូក",
+          "title_en": "Arithmetic, Geometric & Sigma Sums",
+          "try_example": "\\sum_{k=1}^{10} k",
+          "formulas": [
+            {
+              "id": "seq-arith",
+              "label_km": "ស្វ៊ីតនព្វន្ត",
+              "label_en": "Arithmetic sequence",
+              "display_latex": "u_n = u_1 + (n - 1)d, \\quad S_n = \\frac{n}{2}(u_1 + u_n)",
+              "insert_latex": "u_1 = #0, d = #?, u_{#?}"
+            },
+            {
+              "id": "seq-geom",
+              "label_km": "ស្វ៊ីតធរណីមាត្រ",
+              "label_en": "Geometric sequence",
+              "display_latex": "u_n = u_1 q^{n-1}, \\quad S_n = u_1 \\frac{1 - q^n}{1 - q} \\quad (q \\neq 1)",
+              "insert_latex": "u_1 = #0, q = #?, S_{#?}"
+            },
+            {
+              "id": "seq-sigma",
+              "label_km": "ផលបូកស៊ីកម៉ាគោល",
+              "label_en": "Standard sigma sums",
+              "display_latex": "\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}, \\quad \\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}",
+              "insert_latex": "\\sum_{k=1}^{#0} #?"
+            }
+          ]
+        },
+        {
+          "id": "ch10-matrices",
+          "title_km": "ដេទែមីណង់ និងម៉ាទ្រីសច្រាស",
+          "title_en": "Determinants & Matrix Inverse",
+          "try_example": "\\begin{pmatrix}2 & 1 \\\\ 5 & 3\\end{pmatrix}^{-1}",
+          "formulas": [
+            {
+              "id": "mat-det2",
+              "label_km": "ដេទែមីណង់លំដាប់ពីរ",
+              "label_en": "2×2 determinant",
+              "display_latex": "\\det\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc",
+              "insert_latex": "\\det\\begin{pmatrix} #0 & #? \\\\ #? & #? \\end{pmatrix}"
+            },
+            {
+              "id": "mat-inv2",
+              "label_km": "ម៉ាទ្រីសច្រាសលំដាប់ពីរ",
+              "label_en": "2×2 inverse matrix",
+              "display_latex": "A^{-1} = \\frac{1}{\\det(A)} \\begin{pmatrix} d & -b \\\\ -c & a \\end{pmatrix} \\quad (\\det(A) \\neq 0)",
+              "insert_latex": "\\begin{pmatrix} #0 & #? \\\\ #? & #? \\end{pmatrix}^{-1}"
+            },
+            {
+              "id": "mat-axb",
+              "label_km": "សមីការម៉ាទ្រីស",
+              "label_en": "Matrix linear equation",
+              "display_latex": "AX = B \\iff X = A^{-1} B \\quad (\\det(A) \\neq 0)",
+              "insert_latex": "\\begin{pmatrix} #0 & #? \\\\ #? & #? \\end{pmatrix} X = \\begin{pmatrix} #? \\\\ #? \\end{pmatrix}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-11",
+      "number_km": "១១",
+      "number_en": "11",
+      "title_km": "ត្រីកោណមាត្រ",
+      "title_en": "Trigonometry",
+      "solver_supported": true,
+      "has_unit_circle": true,
+      "sections": [
+        {
+          "id": "ch11-identities",
+          "title_km": "រូបមន្តត្រីកោណមាត្រសំខាន់ៗ",
+          "title_en": "Core Trigonometric Identities",
+          "try_example": "\\sin(2x) = \\cos(x)",
+          "formulas": [
+            {
+              "id": "trig-pyth",
+              "label_km": "ទំនាក់ទំនងគ្រឹះត្រីកោណមាត្រ",
+              "label_en": "Pythagorean identity",
+              "display_latex": "\\sin^2 x + \\cos^2 x = 1, \\quad 1 + \\tan^2 x = \\frac{1}{\\cos^2 x}",
+              "insert_latex": "\\sin^2(#0) + \\cos^2(#0)"
+            },
+            {
+              "id": "trig-double",
+              "label_km": "រូបមន្តមុំឌុប",
+              "label_en": "Double-angle identities",
+              "display_latex": "\\sin(2x) = 2\\sin x\\cos x, \\quad \\cos(2x) = 2\\cos^2 x - 1 = 1 - 2\\sin^2 x",
+              "insert_latex": "\\sin(2x) = #0"
+            },
+            {
+              "id": "trig-half",
+              "label_km": "រូបមន្តបន្ថយដឺក្រេ",
+              "label_en": "Power-reduction formulas",
+              "display_latex": "\\sin^2 x = \\frac{1 - \\cos(2x)}{2}, \\quad \\cos^2 x = \\frac{1 + \\cos(2x)}{2}",
+              "insert_latex": "\\frac{1 - \\cos(2x)}{2}"
+            }
+          ]
+        },
+        {
+          "id": "ch11-equations",
+          "title_km": "សមីការត្រីកោណមាត្រមូលដ្ឋាន",
+          "title_en": "Basic Trigonometric Equations",
+          "try_example": "2\\sin(x) - 1 = 0",
+          "formulas": [
+            {
+              "id": "trig-eq-sin",
+              "label_km": "សមីការស៊ីនុស",
+              "label_en": "Sine equation",
+              "display_latex": "\\sin u = \\sin\\alpha \\iff u = \\alpha + 2k\\pi \\text{ ឬ } u = \\pi - \\alpha + 2k\\pi",
+              "insert_latex": "\\sin(#0) = #?"
+            },
+            {
+              "id": "trig-eq-cos",
+              "label_km": "សមីការកូស៊ីនុស",
+              "label_en": "Cosine equation",
+              "display_latex": "\\cos u = \\cos\\alpha \\iff u = \\pm\\alpha + 2k\\pi \\quad (k \\in \\mathbb{Z})",
+              "insert_latex": "\\cos(#0) = #?"
+            },
+            {
+              "id": "trig-eq-tan",
+              "label_km": "សមីការតង់សង់ និងកូតង់សង់",
+              "label_en": "Tangent & cotangent equations",
+              "display_latex": "\\tan u = \\tan\\alpha \\iff u = \\alpha + k\\pi, \\quad \\cot u = \\cot\\alpha \\iff u = \\alpha + k\\pi",
+              "insert_latex": "\\tan(#0) = #?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ch-12",
+      "number_km": "១២",
+      "number_en": "12",
+      "title_km": "ពិជគណិត និងអត្តសញ្ញាណ",
+      "title_en": "Algebra & Identities",
+      "solver_supported": true,
+      "sections": [
+        {
+          "id": "ch12-identities",
+          "title_km": "អត្តសញ្ញាណគួរចងចាំ",
+          "title_en": "Algebraic Identities",
+          "try_example": "(x - 3)^2",
+          "formulas": [
+            {
+              "id": "alg-sq",
+              "label_km": "ការ៉េនៃផលបូក និងផលដក",
+              "label_en": "Square of sum & difference",
+              "display_latex": "(a \\pm b)^2 = a^2 \\pm 2ab + b^2, \\quad a^2 - b^2 = (a - b)(a + b)",
+              "insert_latex": "(#0 - #?)^2"
+            },
+            {
+              "id": "alg-cube",
+              "label_km": "គីបនៃផលបូក និងផលដក",
+              "label_en": "Sum & difference of cubes",
+              "display_latex": "a^3 \\pm b^3 = (a \\pm b)(a^2 \\mp ab + b^2)",
+              "insert_latex": "#0^3 - #?^3"
+            }
+          ]
+        },
+        {
+          "id": "ch12-quadratic",
+          "title_km": "សមីការដឺក្រេទី ២ និងវិយែត",
+          "title_en": "Quadratic Formula & Vieta",
+          "try_example": "x^2 - 5x + 6 = 0",
+          "formulas": [
+            {
+              "id": "alg-delta",
+              "label_km": "ឌីស្គ្រីមីណង់ និងឫសសមីការ",
+              "label_en": "Discriminant & roots",
+              "display_latex": "\\Delta = b^2 - 4ac, \\quad x_{1,2} = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}",
+              "insert_latex": "#0 x^2 + #? x + #? = 0"
+            },
+            {
+              "id": "alg-vieta",
+              "label_km": "ផលបូក និងផលគុណឫស",
+              "label_en": "Sum & product of roots",
+              "display_latex": "S = x_1 + x_2 = -\\frac{b}{a}, \\quad P = x_1 x_2 = \\frac{c}{a}",
+              "insert_latex": "x^2 - #0 x + #? = 0"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

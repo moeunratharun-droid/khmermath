@@ -56,13 +56,18 @@ export default function Home() {
   const [isFormulasOpen, setIsFormulasOpen] = useState<boolean>(false);
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
   const [showScanNotice, setShowScanNotice] = useState<boolean>(false);
+  const [formulaToast, setFormulaToast] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
   const scanNoticeTimerRef = useRef<number | null>(null);
+  const formulaToastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (scanNoticeTimerRef.current !== null) {
         window.clearTimeout(scanNoticeTimerRef.current);
+      }
+      if (formulaToastTimerRef.current !== null) {
+        window.clearTimeout(formulaToastTimerRef.current);
       }
     };
   }, []);
@@ -121,10 +126,30 @@ export default function Home() {
 
   const handleInsertSymbolFromDrawer = useCallback((symbolLatex: string) => {
     setErrorMessage(null);
+    setResult(null);
     if (mathPadRef.current) {
       mathPadRef.current.insertLatex(symbolLatex);
     } else {
       setLatexInput((prev) => prev + symbolLatex);
+    }
+    setFormulaToast(true);
+    if (formulaToastTimerRef.current !== null) {
+      window.clearTimeout(formulaToastTimerRef.current);
+    }
+    formulaToastTimerRef.current = window.setTimeout(() => {
+      setFormulaToast(false);
+      formulaToastTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const handleTryFormulaExample = useCallback((exampleLatex: string) => {
+    setErrorMessage(null);
+    setShowScanNotice(false);
+    setResult(null);
+    if (mathPadRef.current) {
+      mathPadRef.current.setLatexAndFocus(exampleLatex);
+    } else {
+      setLatexInput(exampleLatex);
     }
   }, []);
 
@@ -265,7 +290,20 @@ export default function Home() {
         language={language}
         onClose={() => setIsFormulasOpen(false)}
         onInsertSymbol={handleInsertSymbolFromDrawer}
+        onTryExample={handleTryFormulaExample}
       />
+
+      {formulaToast && !isFormulasOpen && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="khmer-safe pointer-events-none fixed inset-x-4 bottom-5 z-40 flex justify-center"
+        >
+          <span className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
+            ✓ {t.formulaInsertedToast}
+          </span>
+        </div>
+      )}
 
       <CameraScanModal
         isOpen={isCameraOpen}

@@ -12,6 +12,16 @@
   --text-muted: #64748b;
   --accent-primary: #0a84ff;
   --accent-verified: #059669;
+
+  /* Formula Hub exact flat semantic tokens (Light) */
+  --fh-canvas: #f8fafc;
+  --fh-surface: #ffffff;
+  --fh-elevated: #f1f5f9;
+  --fh-border: #e2e8f0;
+  --fh-text: #0f172a;
+  --fh-muted: #475569;
+  --fh-cta-bg: #1d4ed8;
+  --fh-cta-fg: #ffffff;
 }
 
 .dark {
@@ -24,6 +34,16 @@
   --text-muted: #71717a;
   --accent-primary: #f4f4f5;
   --accent-verified: #10b981;
+
+  /* Formula Hub exact flat semantic tokens (Dark) */
+  --fh-canvas: #09090b;
+  --fh-surface: #121215;
+  --fh-elevated: #1c1c21;
+  --fh-border: #27272a;
+  --fh-text: #fafafa;
+  --fh-muted: #a1a1aa;
+  --fh-cta-bg: #fafafa;
+  --fh-cta-fg: #09090b;
 }
 
 @theme inline {
@@ -101,4 +121,27 @@ math-field::part(menu-toggle) {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Subtle thin scrollbars for Formula Hub vertical lists */
+.fh-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.dark .fh-scrollbar {
+  scrollbar-color: #3f3f46 transparent;
+}
+.fh-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.fh-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.fh-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+.dark .fh-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
 }

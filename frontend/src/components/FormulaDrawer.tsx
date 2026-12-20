@@ -1,33 +1,607 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
-import { CLICKABLE_SYMBOLS, SPECIAL_ANGLES } from "@/data/formulaReferences";
 import { MathDisplay } from "@/components/MathDisplay";
+import formulasData from "@/data/formulas_grade12.json";
 
-interface FormulaDrawerProps {
+interface FormulaItem {
+  id: string;
+  label_km: string;
+  label_en: string;
+  display_latex: string;
+  insert_latex: string;
+}
+
+interface FormulaSection {
+  id: string;
+  title_km: string;
+  title_en: string;
+  try_example?: string;
+  svg_diagram?: "parabola" | "ellipse" | "hyperbola";
+  formulas: FormulaItem[];
+}
+
+interface FormulaChapter {
+  id: string;
+  number_km: string;
+  number_en: string;
+  title_km: string;
+  title_en: string;
+  solver_supported: boolean;
+  has_unit_circle?: boolean;
+  sections: FormulaSection[];
+}
+
+interface UnitCircleAngle {
+  id: string;
+  deg: number;
+  deg_label: string;
+  short_label: string;
+  rad_latex: string;
+  sin_latex: string;
+  cos_latex: string;
+  tan_latex: string;
+  cot_latex: string;
+  cos_val: number;
+  sin_val: number;
+}
+
+interface FormulasDataset {
+  chapters: FormulaChapter[];
+  unit_circle_angles: UnitCircleAngle[];
+}
+
+const DATA = formulasData as unknown as FormulasDataset;
+const PINNED_STORAGE_KEY = "khmermath-pinned-formulas-v1";
+const RECENT_STORAGE_KEY = "khmermath-recent-formulas-v1";
+const FORMULA_STORAGE_EVENT = "khmermath-formula-storage-change";
+const MAX_RECENT = 6;
+
+function subscribeFormulaStorage(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener(FORMULA_STORAGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(FORMULA_STORAGE_EVENT, callback);
+  };
+}
+
+function getPinnedSnapshot(): string {
+  try {
+    return window.localStorage.getItem(PINNED_STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function getRecentSnapshot(): string {
+  try {
+    return window.localStorage.getItem(RECENT_STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function getEmptyArraySnapshot(): string {
+  return "[]";
+}
+
+function parseIdList(raw: string, limit?: number): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const list = parsed.filter((x): x is string => typeof x === "string");
+    return limit !== undefined ? list.slice(0, limit) : list;
+  } catch {
+    return [];
+  }
+}
+
+const UC_CENTER = 130;
+const UC_RADIUS = 80;
+const UC_LABEL_RADIUS = 104;
+
+export interface FormulaDrawerProps {
   isOpen: boolean;
   language: Language;
   onClose: () => void;
   onInsertSymbol: (latex: string) => void;
+  onTryExample?: (latex: string) => void;
 }
 
-type RefTab = "unit_circle" | "symbols";
+function ConicMiniSvg({
+  type,
+}: {
+  type: "parabola" | "ellipse" | "hyperbola";
+}) {
+  return (
+    <div className="flex items-center justify-center border-b border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5">
+      <svg
+        viewBox="0 0 180 86"
+        className="h-[72px] w-[160px] select-none"
+        role="img"
+        aria-label={type}
+      >
+        {/* Axes */}
+        <line
+          x1="12"
+          y1="43"
+          x2="168"
+          y2="43"
+          stroke="var(--fh-border)"
+          strokeWidth="1.2"
+        />
+        <line
+          x1="90"
+          y1="8"
+          x2="90"
+          y2="78"
+          stroke="var(--fh-border)"
+          strokeWidth="1.2"
+        />
 
-const SVG_CENTER = 110;
-const SVG_RADIUS = 72;
+        {type === "parabola" && (
+          <>
+            {/* Directrix D: x = -p */}
+            <line
+              x1="64"
+              y1="10"
+              x2="64"
+              y2="76"
+              stroke="var(--fh-muted)"
+              strokeDasharray="3 3"
+              strokeWidth="1.2"
+            />
+            <text
+              x="54"
+              y="20"
+              fill="var(--fh-muted)"
+              fontSize="9"
+              fontWeight="600"
+            >
+              D
+            </text>
+            {/* Horizontal parabola opening right */}
+            <path
+              d="M 142 12 Q 38 43 142 74"
+              fill="none"
+              stroke="var(--fh-cta-bg)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            {/* Vertex S & Focus F */}
+            <circle cx="90" cy="43" r="2.8" fill="var(--fh-text)" />
+            <circle cx="116" cy="43" r="3.2" fill="var(--fh-cta-bg)" />
+            <text
+              x="116"
+              y="35"
+              textAnchor="middle"
+              fill="var(--fh-text)"
+              fontSize="9"
+              fontWeight="700"
+            >
+              F
+            </text>
+          </>
+        )}
+
+        {type === "ellipse" && (
+          <>
+            <ellipse
+              cx="90"
+              cy="43"
+              rx="58"
+              ry="28"
+              fill="none"
+              stroke="var(--fh-cta-bg)"
+              strokeWidth="2"
+            />
+            {/* Center & Foci */}
+            <circle cx="90" cy="43" r="2.4" fill="var(--fh-muted)" />
+            <circle cx="52" cy="43" r="3" fill="var(--fh-cta-bg)" />
+            <circle cx="128" cy="43" r="3" fill="var(--fh-cta-bg)" />
+            <text
+              x="52"
+              y="35"
+              textAnchor="middle"
+              fill="var(--fh-text)"
+              fontSize="9"
+              fontWeight="700"
+            >
+              F₁
+            </text>
+            <text
+              x="128"
+              y="35"
+              textAnchor="middle"
+              fill="var(--fh-text)"
+              fontSize="9"
+              fontWeight="700"
+            >
+              F₂
+            </text>
+          </>
+        )}
+
+        {type === "hyperbola" && (
+          <>
+            {/* Asymptotes */}
+            <line
+              x1="28"
+              y1="12"
+              x2="152"
+              y2="74"
+              stroke="var(--fh-muted)"
+              strokeDasharray="3 3"
+              strokeWidth="1.1"
+            />
+            <line
+              x1="28"
+              y1="74"
+              x2="152"
+              y2="12"
+              stroke="var(--fh-muted)"
+              strokeDasharray="3 3"
+              strokeWidth="1.1"
+            />
+            {/* Left & Right branches */}
+            <path
+              d="M 32 14 Q 82 43 32 72"
+              fill="none"
+              stroke="var(--fh-cta-bg)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 148 14 Q 98 43 148 72"
+              fill="none"
+              stroke="var(--fh-cta-bg)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            {/* Foci */}
+            <circle cx="42" cy="43" r="3" fill="var(--fh-cta-bg)" />
+            <circle cx="138" cy="43" r="3" fill="var(--fh-cta-bg)" />
+            <text
+              x="42"
+              y="35"
+              textAnchor="middle"
+              fill="var(--fh-text)"
+              fontSize="9"
+              fontWeight="700"
+            >
+              F₁
+            </text>
+            <text
+              x="138"
+              y="35"
+              textAnchor="middle"
+              fill="var(--fh-text)"
+              fontSize="9"
+              fontWeight="700"
+            >
+              F₂
+            </text>
+          </>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+function InteractiveUnitCircleCard({ language }: { language: Language }) {
+  const t = UI_STRINGS[language];
+  const [selectedAngleId, setSelectedAngleId] = useState<string>("deg-45");
+
+  const angles = DATA.unit_circle_angles;
+  const selected =
+    angles.find((a) => a.id === selectedAngleId) ?? angles[2];
+
+  const px = UC_CENTER + UC_RADIUS * selected.cos_val;
+  const py = UC_CENTER - UC_RADIUS * selected.sin_val;
+
+  function handleDotKeyDown(
+    event: ReactKeyboardEvent<SVGGElement>,
+    angleId: string
+  ) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setSelectedAngleId(angleId);
+    }
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+      {/* Section Header */}
+      <div className="flex items-center justify-between border-b border-[var(--fh-border)] px-3.5 py-2.5">
+        <h3 className="khmer-safe text-sm font-bold text-[var(--fh-text)]">
+          {t.formulaUnitCircleTitle}
+        </h3>
+        <span className="text-xs font-semibold text-[var(--fh-muted)]">
+          {selected.deg_label} ({selected.short_label})
+        </span>
+      </div>
+
+      {/* 16-Angle Interactive Unit Circle SVG */}
+      <div className="bg-[var(--fh-canvas)] px-3 py-3">
+        <svg
+          viewBox="0 0 260 260"
+          className="mx-auto h-56 w-56 max-w-full select-none"
+          role="img"
+          aria-label={t.formulaUnitCircleTitle}
+        >
+          {/* Coordinate Axes */}
+          <line
+            x1="18"
+            y1={UC_CENTER}
+            x2="242"
+            y2={UC_CENTER}
+            stroke="var(--fh-border)"
+            strokeWidth="1.2"
+          />
+          <line
+            x1={UC_CENTER}
+            y1="18"
+            x2={UC_CENTER}
+            y2="242"
+            stroke="var(--fh-border)"
+            strokeWidth="1.2"
+          />
+
+          {/* Main Circle */}
+          <circle
+            cx={UC_CENTER}
+            cy={UC_CENTER}
+            r={UC_RADIUS}
+            fill="none"
+            stroke="var(--fh-muted)"
+            strokeOpacity="0.45"
+            strokeWidth="1.5"
+          />
+
+          {/* Axis Labels */}
+          <text
+            x="246"
+            y={UC_CENTER + 4}
+            fill="var(--fh-muted)"
+            fontSize="10"
+            fontWeight="600"
+          >
+            x
+          </text>
+          <text
+            x={UC_CENTER - 3}
+            y="12"
+            fill="var(--fh-muted)"
+            fontSize="10"
+            fontWeight="600"
+          >
+            y
+          </text>
+
+          {/* Dashed cos & sin projections */}
+          <line
+            x1={px}
+            y1={py}
+            x2={px}
+            y2={UC_CENTER}
+            stroke="var(--fh-cta-bg)"
+            strokeOpacity="0.5"
+            strokeDasharray="3 3"
+            strokeWidth="1.2"
+          />
+          <line
+            x1={px}
+            y1={py}
+            x2={UC_CENTER}
+            y2={py}
+            stroke="var(--fh-cta-bg)"
+            strokeOpacity="0.5"
+            strokeDasharray="3 3"
+            strokeWidth="1.2"
+          />
+
+          {/* Active Radius Vector */}
+          <line
+            x1={UC_CENTER}
+            y1={UC_CENTER}
+            x2={px}
+            y2={py}
+            stroke="var(--fh-cta-bg)"
+            strokeWidth="2"
+          />
+
+          <circle
+            cx={UC_CENTER}
+            cy={UC_CENTER}
+            r="2.5"
+            fill="var(--fh-muted)"
+          />
+
+          {/* 16 Interactive Angle Points (Tap/Click + Enter/Space) */}
+          {angles.map((ang) => {
+            const ax = UC_CENTER + UC_RADIUS * ang.cos_val;
+            const ay = UC_CENTER - UC_RADIUS * ang.sin_val;
+            const lx = UC_CENTER + UC_LABEL_RADIUS * ang.cos_val;
+            const ly = UC_CENTER - UC_LABEL_RADIUS * ang.sin_val;
+            const isSelected = ang.id === selected.id;
+
+            return (
+              <g
+                key={ang.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${ang.deg_label} (${ang.short_label})`}
+                aria-pressed={isSelected}
+                onClick={() => setSelectedAngleId(ang.id)}
+                onKeyDown={(e) => handleDotKeyDown(e, ang.id)}
+                className="cursor-pointer focus:outline-none"
+              >
+                <circle cx={ax} cy={ay} r="11" fill="transparent" />
+                <circle
+                  cx={ax}
+                  cy={ay}
+                  r={isSelected ? 5.5 : 3.5}
+                  fill={isSelected ? "var(--fh-cta-bg)" : "var(--fh-surface)"}
+                  stroke={isSelected ? "var(--fh-surface)" : "var(--fh-cta-bg)"}
+                  strokeWidth="1.6"
+                />
+                <text
+                  x={lx}
+                  y={ly + 3}
+                  textAnchor="middle"
+                  fill={isSelected ? "var(--fh-text)" : "var(--fh-muted)"}
+                  fontSize="8.5"
+                  fontWeight={isSelected ? "700" : "500"}
+                >
+                  {ang.short_label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Live sin / cos / tan / cot Readout Strip (Flat 1px Dividers) */}
+      <div className="grid grid-cols-4 divide-x divide-[var(--fh-border)] border-t border-[var(--fh-border)] bg-[var(--fh-surface)] text-center">
+        {[
+          { label: "sin", latex: selected.sin_latex },
+          { label: "cos", latex: selected.cos_latex },
+          { label: "tan", latex: selected.tan_latex },
+          { label: "cot", latex: selected.cot_latex },
+        ].map((cell) => (
+          <div key={cell.label} className="px-1.5 py-2">
+            <span className="block text-[10px] font-semibold text-[var(--fh-muted)]">
+              {cell.label}
+            </span>
+            <div className="mt-0.5 flex min-h-[24px] items-center justify-center overflow-x-auto no-scrollbar">
+              <MathDisplay
+                latex={cell.latex}
+                className="text-xs font-bold text-[var(--fh-text)]"
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Synced 16-Angle Reference Table */}
+      <div className="border-t border-[var(--fh-border)]">
+        <div className="px-3.5 py-2 text-xs font-semibold text-[var(--fh-muted)]">
+          {t.formulaSpecialAnglesTitle}
+        </div>
+        <div className="max-h-56 overflow-auto border-t border-[var(--fh-border)] fh-scrollbar">
+          <table className="w-full min-w-[300px] text-center text-xs">
+            <thead className="sticky top-0 z-10 bg-[var(--fh-elevated)] text-[var(--fh-muted)]">
+              <tr className="border-b border-[var(--fh-border)]">
+                <th className="px-2 py-2 font-semibold">Deg</th>
+                <th className="px-2 py-2 font-semibold">Rad</th>
+                <th className="px-2 py-2 font-semibold">sin</th>
+                <th className="px-2 py-2 font-semibold">cos</th>
+                <th className="px-2 py-2 font-semibold">tan</th>
+                <th className="px-2 py-2 font-semibold">cot</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--fh-border)] bg-[var(--fh-surface)]">
+              {angles.map((row) => {
+                const active = row.id === selected.id;
+                return (
+                  <tr
+                    key={row.id}
+                    onClick={() => setSelectedAngleId(row.id)}
+                    className={`cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[var(--fh-elevated)] font-semibold"
+                        : "hover:bg-[var(--fh-canvas)]"
+                    }`}
+                  >
+                    <td
+                      className={`px-2 py-2 font-semibold ${
+                        active
+                          ? "text-[var(--fh-text)]"
+                          : "text-[var(--fh-muted)]"
+                      }`}
+                    >
+                      {row.deg_label}
+                    </td>
+                    <td className="px-2 py-2">
+                      <MathDisplay latex={row.rad_latex} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <MathDisplay latex={row.sin_latex} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <MathDisplay latex={row.cos_latex} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <MathDisplay latex={row.tan_latex} />
+                    </td>
+                    <td className="px-2 py-2">
+                      <MathDisplay latex={row.cot_latex} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function FormulaDrawer({
   isOpen,
   language,
   onClose,
   onInsertSymbol,
+  onTryExample,
 }: FormulaDrawerProps) {
   const t = UI_STRINGS[language];
-  const [activeTab, setActiveTab] = useState<RefTab>("unit_circle");
-  const [selectedAngleId, setSelectedAngleId] = useState<string>("deg-45");
-  const [lastInsertedId, setLastInsertedId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<string>("all");
+  const [keepOpen, setKeepOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  // Hydration-safe localStorage persistence via useSyncExternalStore.
+  const pinnedRaw = useSyncExternalStore(
+    subscribeFormulaStorage,
+    getPinnedSnapshot,
+    getEmptyArraySnapshot
+  );
+  const recentRaw = useSyncExternalStore(
+    subscribeFormulaStorage,
+    getRecentSnapshot,
+    getEmptyArraySnapshot
+  );
+  const pinnedIds = useMemo(() => parseIdList(pinnedRaw), [pinnedRaw]);
+  const recentIds = useMemo(
+    () => parseIdList(recentRaw, MAX_RECENT),
+    [recentRaw]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -38,26 +612,194 @@ export function FormulaDrawer({
     return () => window.removeEventListener("keydown", handleKey);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 1800);
+  }, []);
 
-  const selectedAngle =
-    SPECIAL_ANGLES.find((a) => a.id === selectedAngleId) ?? SPECIAL_ANGLES[2];
-  const svgAngles = SPECIAL_ANGLES.filter((a) => a.inSvg);
+  const formulaLookup = useMemo(() => {
+    const map = new Map<string, FormulaItem>();
+    for (const ch of DATA.chapters) {
+      for (const sec of ch.sections) {
+        for (const f of sec.formulas) {
+          map.set(f.id, f);
+        }
+      }
+    }
+    return map;
+  }, []);
 
-  const px = SVG_CENTER + SVG_RADIUS * selectedAngle.cosVal;
-  const py = SVG_CENTER - SVG_RADIUS * selectedAngle.sinVal;
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
 
-  function handleSymbolClick(id: string, latex: string) {
-    onInsertSymbol(latex);
-    setLastInsertedId(id);
-    window.setTimeout(() => {
-      setLastInsertedId((curr) => (curr === id ? null : curr));
-    }, 900);
+  const recentFormulas = useMemo(() => {
+    const out: FormulaItem[] = [];
+    for (const id of recentIds) {
+      const item = formulaLookup.get(id);
+      if (item) out.push(item);
+    }
+    return out;
+  }, [recentIds, formulaLookup]);
+
+  const filteredChapters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return DATA.chapters
+      .filter((ch) => {
+        if (activeFilter === "all" || activeFilter === "pinned") return true;
+        return ch.id === activeFilter;
+      })
+      .map((ch) => {
+        const chapterMatchesQuery =
+          q.length > 0 &&
+          (ch.title_km.toLowerCase().includes(q) ||
+            ch.title_en.toLowerCase().includes(q) ||
+            ch.number_km.includes(q) ||
+            ch.number_en === q);
+
+        const sections = ch.sections
+          .map((sec) => {
+            const sectionMatchesQuery =
+              q.length > 0 &&
+              (sec.title_km.toLowerCase().includes(q) ||
+                sec.title_en.toLowerCase().includes(q));
+
+            const formulas = sec.formulas.filter((f) => {
+              if (activeFilter === "pinned" && !pinnedSet.has(f.id)) {
+                return false;
+              }
+              if (!q) return true;
+              if (chapterMatchesQuery || sectionMatchesQuery) return true;
+              return (
+                f.label_km.toLowerCase().includes(q) ||
+                f.label_en.toLowerCase().includes(q) ||
+                f.display_latex.toLowerCase().includes(q)
+              );
+            });
+
+            return { ...sec, formulas };
+          })
+          .filter((sec) => sec.formulas.length > 0);
+
+        const showUnitCircle =
+          Boolean(ch.has_unit_circle) &&
+          activeFilter !== "pinned" &&
+          (!q ||
+            chapterMatchesQuery ||
+            "រង្វង់ត្រីកោណមាត្រ".includes(q) ||
+            "unit circle".includes(q) ||
+            "sin".includes(q) ||
+            "cos".includes(q) ||
+            "tan".includes(q) ||
+            "cot".includes(q));
+
+        return { ...ch, sections, showUnitCircle };
+      })
+      .filter((ch) => ch.sections.length > 0 || ch.showUnitCircle);
+  }, [activeFilter, pinnedSet, searchQuery]);
+
+  function togglePin(id: string) {
+    const next = pinnedIds.includes(id)
+      ? pinnedIds.filter((item) => item !== id)
+      : [id, ...pinnedIds];
+    try {
+      window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
   }
+
+  function recordRecent(id: string) {
+    const next = [id, ...recentIds.filter((item) => item !== id)].slice(
+      0,
+      MAX_RECENT
+    );
+    try {
+      window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function handleInsertFormula(item: FormulaItem) {
+    onInsertSymbol(item.insert_latex);
+    recordRecent(item.id);
+    if (keepOpen) {
+      showToast(t.formulaInsertedToast);
+    } else {
+      onClose();
+    }
+  }
+
+  function handleTrySectionExample(exampleLatex: string) {
+    if (onTryExample) {
+      onTryExample(exampleLatex);
+    } else {
+      onInsertSymbol(exampleLatex);
+    }
+    onClose();
+  }
+
+  async function handleCopyFormula(item: FormulaItem) {
+    let ok = false;
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === "function"
+      ) {
+        await navigator.clipboard.writeText(item.display_latex);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = item.display_latex;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+
+    if (ok) {
+      setCopiedId(item.id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId(null);
+        copyTimerRef.current = null;
+      }, 1400);
+    }
+  }
+
+  function handleResetFilters() {
+    setSearchQuery("");
+    setActiveFilter("all");
+  }
+
+  if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={t.formulasTitle}
@@ -65,353 +807,388 @@ export function FormulaDrawer({
       {/* Flat Dark Backdrop */}
       <button
         type="button"
-        aria-label="Close formula drawer"
+        aria-label={t.formulaCloseLabel}
         onClick={onClose}
-        className="fixed inset-0 bg-black/50 transition-opacity"
+        className="fixed inset-0 bg-black/55"
       />
 
-      {/* Slide-over Drawer Panel */}
-      <div className="relative z-10 flex h-full w-full max-w-[400px] flex-col border-l border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] dark:border-[#232327] dark:bg-[#111113] dark:text-[#FAFAFA]">
+      {/* Responsive Drawer Shell: Mobile bottom sheet (84dvh) / Desktop right slide-over (460px) */}
+      <div className="relative z-10 flex h-[84dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] md:h-full md:w-[460px] md:rounded-none md:border-t-0 md:border-l">
+        {/* Mobile Grab Handle */}
+        <div className="flex justify-center pt-2 pb-1 md:hidden">
+          <span
+            aria-hidden="true"
+            className="h-1 w-10 rounded-full bg-[var(--fh-border)]"
+          />
+        </div>
+
         {/* Drawer Header */}
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3.5 dark:border-[#232327]">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-[#0A84FF] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-3">
+          <h2 className="khmer-safe truncate text-base font-bold text-[var(--fh-text)]">
+            {t.formulasTitle}
+          </h2>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Compact Keep Open Toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={keepOpen}
+              onClick={() => setKeepOpen((prev) => !prev)}
+              className={`khmer-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                keepOpen
+                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                  : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${
+                  keepOpen ? "bg-current" : "bg-[var(--fh-muted)]"
+                }`}
+              />
+              <span>{t.formulaKeepOpen}</span>
+            </button>
+
+            {/* Quiet Close Button */}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.formulaCloseLabel}
+              className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+            >
               <svg
                 className="h-4 w-4"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
               </svg>
-            </span>
-            <h2 className="khmer-safe text-base font-bold">{t.formulasTitle}</h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] transition-colors hover:border-[#0A84FF] hover:text-[#0A84FF] dark:border-[#232327] dark:bg-[#18181B] dark:text-[#A1A1AA] dark:hover:border-[#3F3F46] dark:hover:text-[#FAFAFA]"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Strictly 2 Evenly Spaced Tabs */}
-        <div className="px-4 pt-3">
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1 dark:border-[#232327] dark:bg-[#0C0C0E]">
-            <button
-              type="button"
-              onClick={() => setActiveTab("unit_circle")}
-              className={`khmer-safe rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
-                activeTab === "unit_circle"
-                  ? "bg-[#0A84FF] text-[#FFFFFF] dark:bg-[#F4F4F5] dark:text-[#09090B]"
-                  : "text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
-              }`}
-            >
-              {language === "km" ? "រង្វង់ត្រីកោណមាត្រ" : "Unit Circle"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("symbols")}
-              className={`khmer-safe rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
-                activeTab === "symbols"
-                  ? "bg-[#0A84FF] text-[#FFFFFF] dark:bg-[#F4F4F5] dark:text-[#09090B]"
-                  : "text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
-              }`}
-            >
-              {language === "km" ? "និមិត្តសញ្ញា & ថេរ" : "Symbols & Constants"}
             </button>
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-          {activeTab === "unit_circle" && (
-            <div className="flex flex-col gap-3.5">
-              {/* Interactive Clickable SVG Unit Circle */}
-              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#232327] dark:bg-[#0C0C0E]">
-                <svg
-                  viewBox="0 0 220 220"
-                  className="mx-auto h-48 w-48 select-none"
-                  role="img"
-                  aria-label="Interactive unit circle"
+        {/* Sticky Search & Chapter Pill Filter Bar */}
+        <div className="shrink-0 space-y-2.5 border-b border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-3">
+          {/* Search Input */}
+          <div className="relative flex items-center">
+            <svg
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--fh-muted)]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.formulaSearchPlaceholder}
+              aria-label={t.formulaSearchPlaceholder}
+              className="khmer-safe w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-canvas)] py-2 pr-9 pl-9 text-base text-[var(--fh-text)] placeholder:text-[var(--fh-muted)] focus:border-[var(--fh-cta-bg)] focus:outline-none sm:text-sm"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label={t.clearButton}
+                className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-md text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          {/* Horizontal Scrollable Chapter Pills (Hidden Scrollbar) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setActiveFilter("all")}
+              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                activeFilter === "all"
+                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                  : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
+              }`}
+            >
+              {t.formulaAllTab}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveFilter("pinned")}
+              className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                activeFilter === "pinned"
+                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                  : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
+              }`}
+            >
+              ★ {t.formulaPinnedTab} ({pinnedIds.length})
+            </button>
+
+            {DATA.chapters.map((ch) => {
+              const active = activeFilter === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setActiveFilter(ch.id)}
+                  title={language === "km" ? ch.title_km : ch.title_en}
+                  className={`khmer-safe shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                      : "border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
+                  }`}
                 >
-                  {/* Axes */}
-                  <line
-                    x1="18"
-                    y1={SVG_CENTER}
-                    x2="202"
-                    y2={SVG_CENTER}
-                    className="stroke-[#CBD5E1] dark:stroke-[#27272A]"
-                    strokeWidth="1.2"
-                  />
-                  <line
-                    x1={SVG_CENTER}
-                    y1="18"
-                    x2={SVG_CENTER}
-                    y2="202"
-                    className="stroke-[#CBD5E1] dark:stroke-[#27272A]"
-                    strokeWidth="1.2"
-                  />
+                  {language === "km"
+                    ? `${ch.number_km}. ${ch.title_km}`
+                    : `${ch.number_en}. ${ch.title_en}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                  {/* Main Unit Circle */}
-                  <circle
-                    cx={SVG_CENTER}
-                    cy={SVG_CENTER}
-                    r={SVG_RADIUS}
-                    fill="none"
-                    className="stroke-[#94A3B8] dark:stroke-[#3F3F46]"
-                    strokeWidth="1.5"
-                  />
-
-                  {/* Axis labels */}
-                  <text
-                    x="204"
-                    y={SVG_CENTER + 4}
-                    className="fill-[#64748B] dark:fill-[#71717A] text-[10px] font-semibold"
-                  >
-                    x
-                  </text>
-                  <text
-                    x={SVG_CENTER - 4}
-                    y="13"
-                    className="fill-[#64748B] dark:fill-[#71717A] text-[10px] font-semibold"
-                  >
-                    y
-                  </text>
-
-                  {/* Dashed cos / sin projections for selected angle */}
-                  <line
-                    x1={px}
-                    y1={py}
-                    x2={px}
-                    y2={SVG_CENTER}
-                    className="stroke-[#0A84FF]/60 dark:stroke-[#A1A1AA]/60"
-                    strokeDasharray="3 3"
-                    strokeWidth="1.2"
-                  />
-                  <line
-                    x1={px}
-                    y1={py}
-                    x2={SVG_CENTER}
-                    y2={py}
-                    className="stroke-[#0A84FF]/60 dark:stroke-[#A1A1AA]/60"
-                    strokeDasharray="3 3"
-                    strokeWidth="1.2"
-                  />
-
-                  {/* Radius Vector */}
-                  <line
-                    x1={SVG_CENTER}
-                    y1={SVG_CENTER}
-                    x2={px}
-                    y2={py}
-                    className="stroke-[#0A84FF] dark:stroke-[#FAFAFA]"
-                    strokeWidth="2"
-                  />
-
-                  {/* Origin dot */}
-                  <circle
-                    cx={SVG_CENTER}
-                    cy={SVG_CENTER}
-                    r="2.5"
-                    className="fill-[#64748B] dark:fill-[#71717A]"
-                  />
-
-                  {/* Clickable Special Angle Points: 0, π/6, π/4, π/3, π/2 */}
-                  {svgAngles.map((ang) => {
-                    const ax = SVG_CENTER + SVG_RADIUS * ang.cosVal;
-                    const ay = SVG_CENTER - SVG_RADIUS * ang.sinVal;
-                    const lx = SVG_CENTER + (SVG_RADIUS + 18) * ang.cosVal;
-                    const ly = SVG_CENTER - (SVG_RADIUS + 16) * ang.sinVal;
-                    const isSelected = ang.id === selectedAngle.id;
-                    const shortLabel =
-                      ang.deg === 0
-                        ? "0"
-                        : ang.deg === 30
-                          ? "π/6"
-                          : ang.deg === 45
-                            ? "π/4"
-                            : ang.deg === 60
-                              ? "π/3"
-                              : "π/2";
-
-                    return (
-                      <g
-                        key={ang.id}
-                        onClick={() => setSelectedAngleId(ang.id)}
-                        className="cursor-pointer"
-                      >
-                        {/* Invisible larger hit target */}
-                        <circle cx={ax} cy={ay} r="13" fill="transparent" />
-                        <circle
-                          cx={ax}
-                          cy={ay}
-                          r={isSelected ? 6 : 4.2}
-                          className={
-                            isSelected
-                              ? "fill-[#0A84FF] stroke-[#FFFFFF] dark:fill-[#FAFAFA] dark:stroke-[#09090B]"
-                              : "fill-[#FFFFFF] stroke-[#0A84FF] hover:fill-[#EFF6FF] dark:fill-[#18181B] dark:stroke-[#A1A1AA] dark:hover:fill-[#27272A]"
-                          }
-                          strokeWidth="1.8"
-                        />
-                        <text
-                          x={lx}
-                          y={ly + 3}
-                          textAnchor="middle"
-                          className={`text-[10px] font-bold ${
-                            isSelected
-                              ? "fill-[#0A84FF] dark:fill-[#FAFAFA]"
-                              : "fill-[#64748B] dark:fill-[#A1A1AA]"
-                          }`}
-                        >
-                          {shortLabel}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                {/* Live Readout Strip for Selected Angle */}
-                <div className="mt-2 grid grid-cols-3 gap-1.5 border-t border-[#E2E8F0] pt-2.5 text-center text-xs dark:border-[#232327]">
-                  <div className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2 py-1.5 dark:border-[#232327] dark:bg-[#111113]">
-                    <span className="block text-[10px] font-semibold text-[#64748B] dark:text-[#71717A]">
-                      sin
-                    </span>
-                    <MathDisplay
-                      latex={selectedAngle.sinLatex}
-                      className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
-                    />
-                  </div>
-                  <div className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2 py-1.5 dark:border-[#232327] dark:bg-[#111113]">
-                    <span className="block text-[10px] font-semibold text-[#64748B] dark:text-[#71717A]">
-                      cos
-                    </span>
-                    <MathDisplay
-                      latex={selectedAngle.cosLatex}
-                      className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
-                    />
-                  </div>
-                  <div className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2 py-1.5 dark:border-[#232327] dark:bg-[#111113]">
-                    <span className="block text-[10px] font-semibold text-[#64748B] dark:text-[#71717A]">
-                      tan
-                    </span>
-                    <MathDisplay
-                      latex={selectedAngle.tanLatex}
-                      className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
-                    />
-                  </div>
+        {/* Scrollable Formula Body */}
+        <div className="relative flex-1 overflow-y-auto px-4 py-4 fh-scrollbar">
+          {/* Recent Quick-Insert Row (shown on All tab with empty search) */}
+          {activeFilter === "all" &&
+            !searchQuery.trim() &&
+            recentFormulas.length > 0 && (
+              <div className="mb-4">
+                <p className="khmer-safe mb-1.5 text-xs font-semibold text-[var(--fh-muted)]">
+                  {t.formulaRecentLabel}
+                </p>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                  {recentFormulas.map((item) => (
+                    <button
+                      key={`recent-${item.id}`}
+                      type="button"
+                      onClick={() => handleInsertFormula(item)}
+                      className="khmer-safe shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)]"
+                    >
+                      {language === "km" ? item.label_km : item.label_en}
+                    </button>
+                  ))}
                 </div>
               </div>
+            )}
 
-              {/* Exact Reference Table (Clickable Rows Sync with SVG) */}
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] dark:border-[#232327]">
-                <table className="w-full text-center text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] dark:border-[#232327] dark:bg-[#0C0C0E] dark:text-[#A1A1AA]">
-                      <th className="px-2 py-2.5 font-semibold">Deg</th>
-                      <th className="px-2 py-2.5 font-semibold">Rad</th>
-                      <th className="px-2 py-2.5 font-semibold">sin</th>
-                      <th className="px-2 py-2.5 font-semibold">cos</th>
-                      <th className="px-2 py-2.5 font-semibold">tan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#232327]">
-                    {SPECIAL_ANGLES.map((row) => {
-                      const active = row.id === selectedAngle.id;
-                      return (
-                        <tr
-                          key={row.id}
-                          onClick={() => setSelectedAngleId(row.id)}
-                          className={`cursor-pointer transition-colors ${
-                            active
-                              ? "bg-[#EFF6FF] dark:bg-[#18181B]"
-                              : "hover:bg-[#F8FAFC] dark:hover:bg-[#18181B]/60"
-                          }`}
-                        >
-                          <td
-                            className={`px-2 py-2.5 font-bold ${
-                              active
-                                ? "text-[#0A84FF] dark:text-[#FAFAFA]"
-                                : "text-[#475569] dark:text-[#A1A1AA]"
-                            }`}
-                          >
-                            {row.degLabel}
-                          </td>
-                          <td className="px-2 py-2.5">
-                            <MathDisplay latex={row.radLatex} />
-                          </td>
-                          <td className="px-2 py-2.5">
-                            <MathDisplay latex={row.sinLatex} />
-                          </td>
-                          <td className="px-2 py-2.5">
-                            <MathDisplay latex={row.cosLatex} />
-                          </td>
-                          <td className="px-2 py-2.5">
-                            <MathDisplay latex={row.tanLatex} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "symbols" && (
-            <div className="flex flex-col gap-3">
-              <p className="khmer-safe text-xs text-[#64748B] dark:text-[#A1A1AA]">
-                {language === "km"
-                  ? "ចុចលើនិមិត្តសញ្ញាណាមួយ ដើម្បីបញ្ចូលផ្ទាល់ទៅក្នុងប្រអប់គណនា"
-                  : "Tap any symbol to insert it directly into the math input"}
+          {/* Empty State */}
+          {filteredChapters.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-5 py-10 text-center">
+              <p className="khmer-safe text-sm font-semibold text-[var(--fh-text)]">
+                {t.formulaEmptyTitle}
               </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="khmer-safe mt-3 inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--fh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+              >
+                {t.formulaEmptyReset}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {filteredChapters.map((chapter) => (
+                <section key={chapter.id} className="space-y-2.5">
+                  {/* Chapter Heading (Clean Textbook Style, Zero Eyebrow Tags) */}
+                  <h3 className="khmer-safe text-xs font-bold text-[var(--fh-muted)]">
+                    {language === "km"
+                      ? `ជំពូកទី ${chapter.number_km} — ${chapter.title_km}`
+                      : `Chapter ${chapter.number_en} — ${chapter.title_en}`}
+                  </h3>
 
-              <div className="grid grid-cols-2 gap-2">
-                {CLICKABLE_SYMBOLS.map((item) => {
-                  const justInserted = lastInsertedId === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() =>
-                        handleSymbolClick(item.id, item.insertLatex)
-                      }
-                      className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors active:scale-[0.98] ${
-                        justInserted
-                          ? "border-[#0A84FF] bg-[#EFF6FF] dark:border-[#FAFAFA] dark:bg-[#25252A]"
-                          : "border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#0A84FF] hover:bg-[#FFFFFF] dark:border-[#232327] dark:bg-[#0C0C0E] dark:hover:border-[#3F3F46] dark:hover:bg-[#18181B]"
-                      }`}
+                  {/* Chapter 11 Interactive 16-Angle Unit Circle & Table */}
+                  {chapter.showUnitCircle && (
+                    <InteractiveUnitCircleCard language={language} />
+                  )}
+
+                  {/* Flattened Single-Border Section Cards with 1px Horizontal Dividers */}
+                  {chapter.sections.map((section) => (
+                    <div
+                      key={section.id}
+                      className="overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]"
                     >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] text-base font-bold text-[#0A84FF] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]">
-                        <MathDisplay latex={item.displayLatex} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="khmer-safe truncate text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                          {item.name[language]}
-                        </p>
-                        <p className="khmer-safe truncate text-[11px] text-[#64748B] dark:text-[#71717A]">
-                          {justInserted
-                            ? language === "km"
-                              ? "បានបញ្ចូល ✓"
-                              : "Inserted ✓"
-                            : item.note[language]}
-                        </p>
+                      {/* Section Header Bar */}
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-3.5 py-2.5">
+                        <h4 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
+                          {language === "km"
+                            ? section.title_km
+                            : section.title_en}
+                        </h4>
+
+                        {chapter.solver_supported && section.try_example && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleTrySectionExample(section.try_example!)
+                            }
+                            className="khmer-safe inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-[var(--fh-cta-bg)] px-2.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90 active:scale-[0.98]"
+                          >
+                            <span aria-hidden="true" className="text-[10px]">
+                              ▶
+                            </span>
+                            <span>{t.formulaTryExample}</span>
+                          </button>
+                        )}
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
+
+                      {/* Optional Theme-Aware Conics Mini SVG */}
+                      {section.svg_diagram && (
+                        <ConicMiniSvg type={section.svg_diagram} />
+                      )}
+
+                      {/* Formulas Separated by 1px Dividers (No Nested Boxes) */}
+                      <div className="divide-y divide-[var(--fh-border)]">
+                        {section.formulas.map((formula) => {
+                          const isPinned = pinnedSet.has(formula.id);
+                          const isCopied = copiedId === formula.id;
+
+                          return (
+                            <div
+                              key={formula.id}
+                              className="px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="khmer-safe min-w-0 text-xs font-medium text-[var(--fh-muted)]">
+                                  {language === "km"
+                                    ? formula.label_km
+                                    : formula.label_en}
+                                </span>
+
+                                {/* Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePin(formula.id)}
+                                    aria-label={
+                                      isPinned
+                                        ? t.formulaUnpinLabel
+                                        : t.formulaPinLabel
+                                    }
+                                    title={
+                                      isPinned
+                                        ? t.formulaUnpinLabel
+                                        : t.formulaPinLabel
+                                    }
+                                    aria-pressed={isPinned}
+                                    className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-colors hover:bg-[var(--fh-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
+                                      isPinned
+                                        ? "text-[var(--fh-cta-bg)]"
+                                        : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                                    }`}
+                                  >
+                                    {isPinned ? "★" : "☆"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyFormula(formula)
+                                    }
+                                    aria-label={
+                                      isCopied
+                                        ? t.copiedLabel
+                                        : t.copyLatexLabel
+                                    }
+                                    title={
+                                      isCopied
+                                        ? t.copiedLabel
+                                        : t.copyLatexLabel
+                                    }
+                                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+                                  >
+                                    {isCopied ? (
+                                      <svg
+                                        className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.4"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M20 6 9 17l-5-5" />
+                                      </svg>
+                                    ) : (
+                                      <svg
+                                        className="h-3.5 w-3.5"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <rect
+                                          width="14"
+                                          height="14"
+                                          x="8"
+                                          y="8"
+                                          rx="2"
+                                          ry="2"
+                                        />
+                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                                      </svg>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => handleInsertFormula(formula)}
+                                    className="khmer-safe ml-1 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-[0.98]"
+                                  >
+                                    {t.formulaInsert}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Horizontally Scrollable KaTeX Expression */}
+                              <div className="mt-1 overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
+                                <MathDisplay
+                                  latex={formula.display_latex}
+                                  className="text-sm text-[var(--fh-text)]"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              ))}
             </div>
           )}
         </div>
+
+        {/* Brief Non-Intrusive Toast Notification */}
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="khmer-safe pointer-events-none absolute right-4 bottom-4 left-4 z-20 flex items-center justify-center"
+          >
+            <span className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-cta-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--fh-cta-fg)]">
+              ✓ {toastMessage}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

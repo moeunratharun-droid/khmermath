@@ -17,6 +17,21 @@ export interface UiStrings {
   scanReadyNotice: string;
   formulasButton: string;
   formulasTitle: string;
+  formulaSearchPlaceholder: string;
+  formulaKeepOpen: string;
+  formulaAllTab: string;
+  formulaPinnedTab: string;
+  formulaRecentLabel: string;
+  formulaInsert: string;
+  formulaInsertedToast: string;
+  formulaTryExample: string;
+  formulaPinLabel: string;
+  formulaUnpinLabel: string;
+  formulaEmptyTitle: string;
+  formulaEmptyReset: string;
+  formulaUnitCircleTitle: string;
+  formulaSpecialAnglesTitle: string;
+  formulaCloseLabel: string;
   sympyVerified: string;
   formalSolutionHeading: string;
   tapStepHint: string;
@@ -52,7 +67,22 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     scanMathLabel: "ស្កេនលំហាត់",
     scanReadyNotice: "ស្កេនរួចរាល់ — សូមពិនិត្យរូបមន្តមុនចុចដោះស្រាយ",
     formulasButton: "រូបមន្ត",
-    formulasTitle: "បណ្ណរូបមន្តគណិតវិទ្យា",
+    formulasTitle: "បណ្ណរូបមន្តថ្នាក់ទី ១២",
+    formulaSearchPlaceholder: "ស្វែងរករូបមន្ត ឬជំពូក...",
+    formulaKeepOpen: "បើកជាប់",
+    formulaAllTab: "ទាំងអស់",
+    formulaPinnedTab: "រក្សាទុក",
+    formulaRecentLabel: "ថ្មីៗ",
+    formulaInsert: "បញ្ចូល",
+    formulaInsertedToast: "បានបញ្ចូលទៅប្រអប់គណនា",
+    formulaTryExample: "សាកល្បង",
+    formulaPinLabel: "រក្សាទុករូបមន្ត",
+    formulaUnpinLabel: "ដកចេញពីរក្សាទុក",
+    formulaEmptyTitle: "រកមិនឃើញរូបមន្តត្រូវនឹងការស្វែងរកទេ",
+    formulaEmptyReset: "បង្ហាញទាំងអស់វិញ",
+    formulaUnitCircleTitle: "រង្វង់ត្រីកោណមាត្រ",
+    formulaSpecialAnglesTitle: "តារាងមុំពិសេស",
+    formulaCloseLabel: "បិទ",
     sympyVerified: "ផ្ទៀងផ្ទាត់ SymPy",
     formalSolutionHeading: "ដំណោះស្រាយផ្លូវការ",
     tapStepHint: "ចុចលើជំហានណាមួយ ដើម្បីមើលការពន្យល់",
@@ -87,7 +117,22 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     scanMathLabel: "Scan Math",
     scanReadyNotice: "Scanned — check the expression before solving",
     formulasButton: "Formulas",
-    formulasTitle: "Formula Reference",
+    formulasTitle: "Grade 12 Formula Hub",
+    formulaSearchPlaceholder: "Search formulas or chapters...",
+    formulaKeepOpen: "Keep open",
+    formulaAllTab: "All",
+    formulaPinnedTab: "Pinned",
+    formulaRecentLabel: "Recent",
+    formulaInsert: "Insert",
+    formulaInsertedToast: "Inserted into math input",
+    formulaTryExample: "Try",
+    formulaPinLabel: "Pin formula",
+    formulaUnpinLabel: "Unpin formula",
+    formulaEmptyTitle: "No matching formulas found",
+    formulaEmptyReset: "Reset filters",
+    formulaUnitCircleTitle: "Interactive Unit Circle",
+    formulaSpecialAnglesTitle: "Special Angles Table",
+    formulaCloseLabel: "Close",
     sympyVerified: "SymPy Verified",
     formalSolutionHeading: "ដំណោះស្រាយផ្លូវការ", // Formal solution heading stays Khmer
     tapStepHint: "Tap any step to reveal why it works",
