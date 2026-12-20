@@ -845,9 +845,13 @@ export function FormulaDrawer({
               if (!q) return true;
               if (chapterMatchesQuery || sectionMatchesQuery) return true;
               const fKeywords = (f.keywords ?? []).join(" ").toLowerCase();
+              const fNoteKm = (f.noteKm ?? "").toLowerCase();
+              const fNoteEn = (f.noteEn ?? "").toLowerCase();
               return (
                 f.label_km.toLowerCase().includes(q) ||
                 f.label_en.toLowerCase().includes(q) ||
+                fNoteKm.includes(q) ||
+                fNoteEn.includes(q) ||
                 f.display_latex.toLowerCase().includes(q) ||
                 fKeywords.includes(q)
               );
@@ -1431,6 +1435,10 @@ export function FormulaDrawer({
                               language === "km"
                                 ? formula.label_km
                                 : formula.label_en;
+                            const microNote =
+                              language === "km"
+                                ? formula.noteKm
+                                : formula.noteEn;
 
                             return (
                               <div
@@ -1438,12 +1446,19 @@ export function FormulaDrawer({
                                 aria-label={formulaLabel}
                                 className="flex items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
                               >
-                                {/* Left: Horizontally Scrollable KaTeX Expression */}
-                                <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden py-1.5 no-scrollbar">
-                                  <MathDisplay
-                                    latex={formula.display_latex}
-                                    className="text-sm text-[var(--fh-text)]"
-                                  />
+                                {/* Left: Optional Quiet Micro-Label + Horizontally Scrollable KaTeX */}
+                                <div className="min-w-0 flex-1">
+                                  {microNote && (
+                                    <p className="khmer-safe mb-1 text-[11px] font-normal leading-snug text-[var(--fh-muted)]">
+                                      {microNote}
+                                    </p>
+                                  )}
+                                  <div className="overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
+                                    <MathDisplay
+                                      latex={formula.display_latex}
+                                      className="text-sm text-[var(--fh-text)]"
+                                    />
+                                  </div>
                                 </div>
 
                                 {/* Right: Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
