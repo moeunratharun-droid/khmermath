@@ -1569,19 +1569,6 @@ export function FormulaDrawer({
                   })}
                 </section>
               ))}
-
-              {/* Subtle Coming-Soon Notice for Grades 8–10 */}
-              {(selectedGrade === 8 ||
-                selectedGrade === 9 ||
-                selectedGrade === 10) &&
-                activeFilter === "all" &&
-                !searchQuery.trim() && (
-                  <div className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-4 text-center">
-                    <p className="khmer-safe text-xs font-medium text-[var(--fh-muted)]">
-                      {t.formulaComingSoonGrades8to10}
-                    </p>
-                  </div>
-                )}
             </div>
           )}
         </div>

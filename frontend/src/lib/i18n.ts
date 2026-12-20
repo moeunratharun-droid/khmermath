@@ -21,7 +21,6 @@ export interface UiStrings {
   formulaGradeAllShort: string;
   formulaGradePrefix: string;
   formulaGradeSelectLabel: string;
-  formulaComingSoonGrades8to10: string;
   formulaSearchPlaceholder: string;
   formulaKeepOpen: string;
   formulaAllTab: string;
@@ -180,7 +179,6 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     formulaGradeAllShort: "ទាំងអស់",
     formulaGradePrefix: "ថ្នាក់ទី ",
     formulaGradeSelectLabel: "ជ្រើសរើសថ្នាក់",
-    formulaComingSoonGrades8to10: "រូបមន្តថ្នាក់ទី ៨–១០ នឹងបន្ថែមបន្តបន្ទាប់",
     formulaSearchPlaceholder: "ស្វែងរករូបមន្ត ឬជំពូក...",
     formulaKeepOpen: "បើកជាប់",
     formulaAllTab: "ទាំងអស់",
@@ -338,7 +336,6 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     formulaGradeAllShort: "All (7–12)",
     formulaGradePrefix: "Grade ",
     formulaGradeSelectLabel: "Select grade",
-    formulaComingSoonGrades8to10: "More Grade 8–10 chapters coming soon",
     formulaSearchPlaceholder: "Search formulas or chapters...",
     formulaKeepOpen: "Keep open",
     formulaAllTab: "All",
