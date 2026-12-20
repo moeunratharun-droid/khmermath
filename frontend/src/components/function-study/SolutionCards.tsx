@@ -52,7 +52,7 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
 
   return (
     <section className="flex flex-col gap-3.5">
-      {/* Strict Section Heading: `អត្រាកំណែ` (KM) / `Solution` (EN) */}
+      {/* Section Heading: `ដំណោះស្រាយ` (KM) / `Solution` (EN) */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
           {t.fsSolutionHeading}

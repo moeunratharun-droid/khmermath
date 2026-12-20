@@ -98,10 +98,10 @@ export function PreSolveCard({
 
   return (
     <section className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-4">
-      {/* Header Row: Strict Title `Pre-solve` + Compact `Edit` / `កែសម្រួល` Button */}
+      {/* Header Row: Review Title + Compact Edit Button */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="text-sm font-bold tracking-tight text-[var(--fh-text)]">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <h2 className="khmer-safe text-sm font-bold tracking-tight text-[var(--fh-text)]">
             {t.fsPreSolveTitle}
           </h2>
           <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--fh-muted)]">
@@ -285,7 +285,7 @@ export function PreSolveCard({
             })}
           </ul>
 
-          {/* Add Part Button inside Expanded Pre-solve */}
+          {/* Add Part Button inside Expanded Review Card */}
           <button
             type="button"
             onClick={onOpenAddPart}

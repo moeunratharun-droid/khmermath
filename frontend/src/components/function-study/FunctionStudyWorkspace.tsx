@@ -150,7 +150,7 @@ export const FunctionStudyWorkspace = forwardRef<
   const [draftHintValue, setDraftHintValue] = useState("");
   const [draftHintNote, setDraftHintNote] = useState("");
 
-  // Tasks + Pre-solve expansion + Add Part modal
+  // Tasks + Review card expansion + Add Part modal
   const [tasks, setTasks] = useState<BuilderTaskItem[]>(createDefaultTasks);
   const [isPreSolveExpanded, setIsPreSolveExpanded] = useState(false);
   const [isAddPartOpen, setIsAddPartOpen] = useState(false);
@@ -324,7 +324,7 @@ export const FunctionStudyWorkspace = forwardRef<
         setResponse(null);
         setHasScannedDraft(true);
 
-        // Smooth-scroll to the populated Pre-solve card on mobile
+        // Smooth-scroll to the populated review card on mobile
         window.requestAnimationFrame(() => {
           preSolveContainerRef.current?.scrollIntoView({
             behavior: "smooth",
@@ -404,8 +404,8 @@ export const FunctionStudyWorkspace = forwardRef<
 
   return (
     <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
-      {/* Left Column: Entry Switcher + Manual Builder / Scan + Pre-solve */}
-      <div className="flex flex-col gap-3.5 lg:col-span-5">
+      {/* Left Column: Entry Switcher + Manual Builder / Scan + Review Card */}
+      <div className="flex flex-col gap-3.5 lg:sticky lg:top-20 lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 fh-scrollbar">
         {/* Clean 2-Tab Entry Switcher: Manual vs Scan Function Exercise */}
         <div
           role="tablist"
@@ -578,7 +578,7 @@ export const FunctionStudyWorkspace = forwardRef<
               )}
             </section>
 
-            {/* Populated Collapsed Pre-solve Card After Successful Photo Scan */}
+            {/* Populated Collapsed Review Card After Successful Photo Scan */}
             {hasScannedDraft && !isScanningPhoto && (
               <div ref={preSolveContainerRef}>
                 <PreSolveCard
@@ -903,7 +903,7 @@ export const FunctionStudyWorkspace = forwardRef<
               </div>
             </section>
 
-            {/* Pre-solve Card (Collapsed Summary + Expandable Inline Editor + Solve CTA) */}
+            {/* Review Card (Collapsed Summary + Expandable Inline Editor + Solve CTA) */}
             <PreSolveCard
               language={language}
               isExpanded={isPreSolveExpanded}
