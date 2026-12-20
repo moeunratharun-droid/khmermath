@@ -28,6 +28,8 @@ interface PreSolveCardProps {
   onOpenAddPart: () => void;
   onSolve: () => void;
   isSolving: boolean;
+  ocrReviewNotice?: boolean;
+  ocrWarnings?: string[];
 }
 
 function summarizeTaskParams(task: BuilderTaskItem): string {
@@ -78,6 +80,8 @@ export function PreSolveCard({
   onOpenAddPart,
   onSolve,
   isSolving,
+  ocrReviewNotice = false,
+  ocrWarnings = [],
 }: PreSolveCardProps) {
   const t = UI_STRINGS[language];
   const activeTaskCount = tasks.filter((item) => item.enabled).length;
@@ -139,6 +143,30 @@ export function PreSolveCard({
                 className="whitespace-nowrap"
               />
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Subtle Flat OCR Review Notice (shown when confidence is low or warnings exist) */}
+      {(ocrReviewNotice || ocrWarnings.length > 0) && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-2.5"
+        >
+          <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
+            {t.fsScanLowConfidenceNotice}
+          </p>
+          {ocrWarnings.length > 0 && (
+            <ul className="mt-1.5 flex flex-col gap-1 border-t border-[var(--fh-border)]/70 pt-1.5">
+              {ocrWarnings.map((warning, idx) => (
+                <li
+                  key={idx}
+                  className="break-words text-[11px] text-[var(--fh-muted)]"
+                >
+                  • {warning}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

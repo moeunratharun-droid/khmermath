@@ -1,17 +1,27 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useMemo, useState } from "react";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import type { Language } from "@/types/solver";
 import type {
   BuilderHintItem,
   BuilderTaskItem,
   CanonicalTaskType,
+  FunctionStudyOcrConfidence,
   FunctionStudyRequest,
   FunctionStudyResponse,
   StudyHintKind,
+  StudyTaskInput,
 } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
-import { solveFunctionStudy } from "@/lib/api";
+import { scanFunctionStudyExercise, solveFunctionStudy } from "@/lib/api";
+import { prepareFunctionStudyImage } from "@/lib/imagePrep";
 import { MathDisplay } from "@/components/MathDisplay";
 import { PreSolveCard } from "@/components/function-study/PreSolveCard";
 import { AddPartSheet } from "@/components/function-study/AddPartSheet";
@@ -71,6 +81,38 @@ function createDefaultTasks(): BuilderTaskItem[] {
   }));
 }
 
+function mapScannedTasksToBuilder(scanned: StudyTaskInput[]): BuilderTaskItem[] {
+  if (scanned.length === 0) return createDefaultTasks();
+  const claimedCoreIds = new Set<string>();
+  return scanned.map((task, idx) => {
+    const isSimplePrimary =
+      task.target_fn === "f" &&
+      (!task.params || Object.keys(task.params).length === 0);
+    const matchingCore = isSimplePrimary
+      ? CORE_TASK_DEFS.find(
+          (def) => def.type === task.type && !claimedCoreIds.has(def.id)
+        )
+      : undefined;
+
+    if (matchingCore) {
+      claimedCoreIds.add(matchingCore.id);
+      return {
+        ...task,
+        id: matchingCore.id,
+        enabled: true,
+        isCore: true,
+      };
+    }
+
+    return {
+      ...task,
+      id: task.id || `ocr-task-${idx + 1}`,
+      enabled: true,
+      isCore: false,
+    };
+  });
+}
+
 export const FunctionStudyWorkspace = forwardRef<
   FunctionStudyWorkspaceHandle,
   FunctionStudyWorkspaceProps
@@ -78,7 +120,18 @@ export const FunctionStudyWorkspace = forwardRef<
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<EntryTab>("manual");
-  const [showScanNotice, setShowScanNotice] = useState(false);
+
+  // Live exam photo scan state (Batch 6C)
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const preSolveContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isScanningPhoto, setIsScanningPhoto] = useState(false);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [hasScannedDraft, setHasScannedDraft] = useState(false);
+  const [ocrConfidence, setOcrConfidence] =
+    useState<FunctionStudyOcrConfidence | null>(null);
+  const [ocrWarnings, setOcrWarnings] = useState<string[]>([]);
 
   // Function definitions
   const [primaryLatex, setPrimaryLatex] = useState("");
@@ -206,6 +259,89 @@ export const FunctionStudyWorkspace = forwardRef<
     setHints((prev) => prev.filter((h) => h.id !== id));
   }
 
+  function handleResetScan() {
+    setScanPreviewUrl(null);
+    setScanError(null);
+    setHasScannedDraft(false);
+    setOcrConfidence(null);
+    setOcrWarnings([]);
+    if (cameraInputRef.current) cameraInputRef.current.value = "";
+    if (uploadInputRef.current) uploadInputRef.current.value = "";
+  }
+
+  async function handleScanFileSelected(
+    event: ChangeEvent<HTMLInputElement>
+  ) {
+    const file = event.target.files?.[0];
+    // Reset input value so picking the same image again still triggers onChange
+    event.target.value = "";
+    if (!file || isScanningPhoto) return;
+
+    setIsScanningPhoto(true);
+    setScanError(null);
+    setErrorMessage(null);
+    setHasScannedDraft(false);
+    setOcrConfidence(null);
+    setOcrWarnings([]);
+
+    try {
+      const prepared = await prepareFunctionStudyImage(file);
+      setScanPreviewUrl(prepared.dataUrl);
+
+      const res = await scanFunctionStudyExercise(
+        prepared.base64,
+        prepared.mimeType
+      );
+
+      if (res.status === "ok") {
+        setPrimaryLatex(res.primary_function.latex);
+        setPrimaryDomain(res.primary_function.domain_override ?? "");
+
+        if (
+          res.auxiliary_function &&
+          res.auxiliary_function.latex.trim().length > 0
+        ) {
+          setHasAuxiliary(true);
+          setAuxLatex(res.auxiliary_function.latex);
+          setAuxDomain(res.auxiliary_function.domain_override ?? "");
+        } else {
+          setHasAuxiliary(false);
+          setAuxLatex("");
+          setAuxDomain("");
+        }
+
+        const stamp = Date.now();
+        setHints(
+          res.hints.map((h, idx) => ({
+            ...h,
+            id: `ocr-hint-${stamp}-${idx}`,
+          }))
+        );
+        setTasks(mapScannedTasksToBuilder(res.tasks));
+        setOcrConfidence(res.confidence);
+        setOcrWarnings(res.warnings);
+        setIsPreSolveExpanded(false);
+        setResponse(null);
+        setHasScannedDraft(true);
+
+        // Smooth-scroll to the populated Pre-solve card on mobile
+        window.requestAnimationFrame(() => {
+          preSolveContainerRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        });
+        return;
+      }
+
+      setScanError(language === "km" ? res.messageKm : res.messageEn);
+    } catch {
+      setScanError(t.fsScanPrepareError);
+    } finally {
+      setIsScanningPhoto(false);
+    }
+  }
+
   async function handleSolve() {
     const cleanPrimary = primaryLatex.trim();
     if (!cleanPrimary) {
@@ -282,7 +418,7 @@ export const FunctionStudyWorkspace = forwardRef<
             aria-selected={entryTab === "manual"}
             onClick={() => {
               setEntryTab("manual");
-              setShowScanNotice(false);
+              setScanError(null);
             }}
             className={`khmer-safe min-h-[44px] rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
               entryTab === "manual"
@@ -307,55 +443,174 @@ export const FunctionStudyWorkspace = forwardRef<
           </button>
         </div>
 
-        {/* SCAN TAB — Ultra-clean: Header Title + Primary Camera/Upload Button ONLY */}
+        {/* SCAN TAB — Clean: Heading + Camera/Upload Controls ONLY */}
         {entryTab === "scan" ? (
-          <section className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-5">
-            <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
-              {t.fsScanHeading}
-            </h2>
+          <>
+            <section className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-5">
+              <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
+                {t.fsScanHeading}
+              </h2>
 
-            <button
-              type="button"
-              onClick={() => setShowScanNotice(true)}
-              className="khmer-safe mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
-            >
-              <svg
-                className="h-4 w-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-                <circle cx="12" cy="13" r="3" />
-              </svg>
-              <span>{t.fsScanPrimaryButton}</span>
-            </button>
+              {/* Hidden Native File Inputs (Camera Capture + Gallery Upload) */}
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void handleScanFileSelected(e)}
+              />
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleScanFileSelected(e)}
+              />
 
-            {showScanNotice && (
-              <div
-                role="status"
-                className="mt-3.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
-              >
-                <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
-                  {t.fsScanPendingNotice}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowScanNotice(false);
-                    setEntryTab("manual");
-                  }}
-                  className="khmer-safe mt-2.5 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3.5 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)]"
+              {/* Compact Image Thumbnail Preview (shown once a photo is selected) */}
+              {scanPreviewUrl && (
+                <div className="mt-3.5 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={scanPreviewUrl}
+                    alt={t.fsScanHeading}
+                    className="mx-auto max-h-[168px] w-full rounded-lg object-contain"
+                  />
+                </div>
+              )}
+
+              {/* Loading State */}
+              {isScanningPhoto ? (
+                <div
+                  role="status"
+                  className="khmer-safe mt-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-bold text-[var(--fh-text)]"
                 >
-                  {t.fsSwitchToManualButton}
-                </button>
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--fh-cta-bg)] border-t-transparent"
+                  />
+                  <span>{t.fsScanReadingStatus}</span>
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+                  >
+                    <svg
+                      className="h-4 w-4 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                      <circle cx="12" cy="13" r="3" />
+                    </svg>
+                    <span>
+                      {hasScannedDraft
+                        ? t.fsScanRetakeButton
+                        : t.fsScanTakePhotoButton}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)]"
+                  >
+                    <svg
+                      className="h-4 w-4 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                      <circle cx="9" cy="9" r="2" />
+                      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                    </svg>
+                    <span>{t.fsScanUploadPhotoButton}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Clean Error / No-Function-Study Recovery Card */}
+              {!isScanningPhoto && scanError && (
+                <div
+                  role="alert"
+                  className="mt-3.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
+                >
+                  <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
+                    {scanError}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleResetScan();
+                        uploadInputRef.current?.click();
+                      }}
+                      className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--fh-cta-bg)] px-3.5 text-xs font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+                    >
+                      {t.fsScanRetryButton}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanError(null);
+                        setEntryTab("manual");
+                      }}
+                      className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3.5 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)]"
+                    >
+                      {t.fsSwitchToManualButton}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Populated Collapsed Pre-solve Card After Successful Photo Scan */}
+            {hasScannedDraft && !isScanningPhoto && (
+              <div ref={preSolveContainerRef}>
+                <PreSolveCard
+                  language={language}
+                  isExpanded={isPreSolveExpanded}
+                  onToggleExpand={() => setIsPreSolveExpanded((v) => !v)}
+                  primaryLatex={primaryLatex}
+                  onPrimaryLatexChange={(val) => {
+                    setPrimaryLatex(val);
+                    setErrorMessage(null);
+                  }}
+                  primaryDomain={primaryDomain}
+                  onPrimaryDomainChange={setPrimaryDomain}
+                  hasAuxiliary={hasAuxiliary}
+                  auxLatex={auxLatex}
+                  onAuxLatexChange={setAuxLatex}
+                  hints={hints}
+                  onRemoveHint={handleRemoveHint}
+                  tasks={tasks}
+                  onToggleTask={handleToggleTaskById}
+                  onDeleteTask={handleDeleteTask}
+                  onOpenAddPart={() => setIsAddPartOpen(true)}
+                  onSolve={() => void handleSolve()}
+                  isSolving={isSolving}
+                  ocrReviewNotice={
+                    ocrConfidence === "low" || ocrWarnings.length > 0
+                  }
+                  ocrWarnings={ocrWarnings}
+                />
               </div>
             )}
-          </section>
+          </>
         ) : (
           <>
             {/* MANUAL TAB: Function Inputs + Auxiliary g(x) + Hints + Core Chips */}
@@ -667,6 +922,10 @@ export const FunctionStudyWorkspace = forwardRef<
               onOpenAddPart={() => setIsAddPartOpen(true)}
               onSolve={() => void handleSolve()}
               isSolving={isSolving}
+              ocrReviewNotice={
+                ocrConfidence === "low" || ocrWarnings.length > 0
+              }
+              ocrWarnings={ocrWarnings}
             />
           </>
         )}

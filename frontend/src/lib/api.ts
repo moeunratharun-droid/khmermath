@@ -4,8 +4,13 @@ import type {
   SolutionStep,
 } from "@/types/solver";
 import type {
+  FunctionDef,
+  FunctionStudyOcrConfidence,
+  FunctionStudyOcrResponse,
   FunctionStudyRequest,
   FunctionStudyResponse,
+  StudyHint,
+  StudyTaskInput,
 } from "@/types/functionStudy";
 
 const API_BASE_URL =
@@ -586,6 +591,142 @@ export async function solveFunctionStudy(
         "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
       messageEn:
         "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+interface ApiFunctionStudyOcrRaw {
+  status?: string;
+  confidence?: string;
+  primary_function?: FunctionDef | null;
+  auxiliary_function?: FunctionDef | null;
+  hints?: StudyHint[];
+  tasks?: StudyTaskInput[];
+  warnings?: string[];
+  message_km?: string;
+  message_en?: string;
+  detail?: string;
+}
+
+/**
+ * Call FastAPI `POST /api/ocr/function-study` to transcribe and structure a
+ * photographed BacII Function Study exercise into a `Pre-solve` draft.
+ * Strictly parser-only: never solves math.
+ */
+export async function scanFunctionStudyExercise(
+  imageBase64: string,
+  mimeType: string = "image/jpeg",
+  timeoutMs: number = 28000
+): Promise<FunctionStudyOcrResponse> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/ocr/function-study`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image_base64: imageBase64,
+        mime_type: mimeType,
+      }),
+      signal: controller.signal,
+    });
+
+    let raw: ApiFunctionStudyOcrRaw = {};
+    try {
+      raw = (await response.json()) as ApiFunctionStudyOcrRaw;
+    } catch {
+      raw = {};
+    }
+
+    if (!response.ok) {
+      return {
+        status: "error",
+        httpStatus: response.status,
+        messageKm:
+          raw.message_km ??
+          "មិនអាចស្កេនលំហាត់អនុគមន៍បាននៅពេលនេះទេ។ សូមសាកល្បងម្តងទៀត។",
+        messageEn:
+          raw.message_en ??
+          raw.detail ??
+          "Could not scan the function exercise right now. Please try again.",
+      };
+    }
+
+    const confidence: FunctionStudyOcrConfidence =
+      raw.confidence === "high" ||
+      raw.confidence === "medium" ||
+      raw.confidence === "low"
+        ? raw.confidence
+        : "medium";
+    const warnings = Array.isArray(raw.warnings)
+      ? raw.warnings.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+      : [];
+
+    if (
+      raw.status === "ok" &&
+      raw.primary_function &&
+      typeof raw.primary_function.latex === "string" &&
+      raw.primary_function.latex.trim().length > 0
+    ) {
+      return {
+        status: "ok",
+        confidence,
+        primary_function: raw.primary_function,
+        auxiliary_function: raw.auxiliary_function ?? null,
+        hints: Array.isArray(raw.hints) ? raw.hints : [],
+        tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+        warnings,
+      };
+    }
+
+    if (raw.status === "unreadable") {
+      return {
+        status: "unreadable",
+        confidence: "low",
+        warnings,
+        messageKm:
+          raw.message_km ??
+          "រូបភាពព្រិល ឬមិនច្បាស់គ្រប់គ្រាន់ដើម្បីអានរូបមន្ត។ សូមថតឡើងវិញឱ្យច្បាស់។",
+        messageEn:
+          raw.message_en ??
+          "The photo is too blurry or unreadable to extract the exercise. Please retake a clearer photo.",
+      };
+    }
+
+    return {
+      status: "no_function_study",
+      confidence: "low",
+      warnings,
+      messageKm:
+        raw.message_km ??
+        "មិនឃើញលំហាត់សិក្សាអនុគមន៍ក្នុងរូបភាពទេ សូមថតឱ្យច្បាស់លំហាត់ f(x) ឬប្ដូរទៅវាយបញ្ចូលផ្ទាល់។",
+      messageEn:
+        raw.message_en ??
+        "No Function Study exercise detected in this photo. Please retake a clearer photo or switch to manual input.",
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        status: "error",
+        httpStatus: 408,
+        messageKm:
+          "ការអានរូបភាពប្រើពេលយូរពេក។ សូមពិនិត្យអ៊ីនធឺណិត រួចសាកល្បងម្តងទៀត។",
+        messageEn:
+          "Reading the photo timed out. Please check your connection and try again.",
+      };
+    }
+    return {
+      status: "error",
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេសម្រាប់ស្កេនបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។",
+      messageEn:
+        "Could not reach the scan server. Please check your connection and try again.",
     };
   } finally {
     globalThis.clearTimeout(timeoutId);

@@ -181,3 +181,29 @@ export interface BuilderTaskItem extends StudyTaskInput {
 export interface BuilderHintItem extends StudyHint {
   id: string;
 }
+
+export type FunctionStudyOcrConfidence = "high" | "medium" | "low";
+
+export type FunctionStudyOcrResponse =
+  | {
+      status: "ok";
+      confidence: FunctionStudyOcrConfidence;
+      primary_function: FunctionDef;
+      auxiliary_function?: FunctionDef | null;
+      hints: StudyHint[];
+      tasks: StudyTaskInput[];
+      warnings: string[];
+    }
+  | {
+      status: "no_function_study" | "unreadable";
+      confidence: FunctionStudyOcrConfidence;
+      warnings: string[];
+      messageKm: string;
+      messageEn: string;
+    }
+  | {
+      status: "error";
+      httpStatus: number;
+      messageKm: string;
+      messageEn: string;
+    };

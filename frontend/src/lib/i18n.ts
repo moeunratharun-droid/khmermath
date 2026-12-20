@@ -56,6 +56,13 @@ export interface UiStrings {
   fsScanTab: string;
   fsScanHeading: string;
   fsScanPrimaryButton: string;
+  fsScanTakePhotoButton: string;
+  fsScanUploadPhotoButton: string;
+  fsScanReadingStatus: string;
+  fsScanRetakeButton: string;
+  fsScanRetryButton: string;
+  fsScanPrepareError: string;
+  fsScanLowConfidenceNotice: string;
   fsScanPendingNotice: string;
   fsSwitchToManualButton: string;
   fsPrimaryFnTitle: string;
@@ -200,6 +207,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsScanTab: "ស្កេនលំហាត់អនុគមន៍",
     fsScanHeading: "ស្កេនលំហាត់អនុគមន៍",
     fsScanPrimaryButton: "ថត ឬជ្រើសរូបលំហាត់",
+    fsScanTakePhotoButton: "ថតរូបលំហាត់",
+    fsScanUploadPhotoButton: "ជ្រើសរូបភាព",
+    fsScanReadingStatus: "កំពុងអានលំហាត់...",
+    fsScanRetakeButton: "ស្កេនរូបថ្មី",
+    fsScanRetryButton: "សាកល្បងម្តងទៀត",
+    fsScanPrepareError: "មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមជ្រើសរូបភាពផ្សេង។",
+    fsScanLowConfidenceNotice:
+      "សូមពិនិត្យកន្សោម និងសំណួរឡើងវិញតាមរយៈ «កែសម្រួល» មុនចុចដោះស្រាយ។",
     fsScanPendingNotice:
       "មុខងារបំប្លែងរូបភាពលំហាត់អនុគមន៍នឹងដាក់ឱ្យប្រើក្នុងដំណាក់កាលបន្ទាប់។ អ្នកអាចវាយបញ្ចូលផ្ទាល់បានភ្លាមៗ។",
     fsSwitchToManualButton: "ប្ដូរទៅវាយបញ្ចូលផ្ទាល់",
@@ -343,6 +358,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsScanTab: "Scan Function Exercise",
     fsScanHeading: "Scan Function Exercise",
     fsScanPrimaryButton: "Take or Upload Photo",
+    fsScanTakePhotoButton: "Take Photo",
+    fsScanUploadPhotoButton: "Upload Photo",
+    fsScanReadingStatus: "Reading exercise...",
+    fsScanRetakeButton: "Scan Another",
+    fsScanRetryButton: "Try Again",
+    fsScanPrepareError: "Could not read this image file. Please choose another photo.",
+    fsScanLowConfidenceNotice:
+      "Please double-check the extracted function and tasks via Edit before solving.",
     fsScanPendingNotice:
       "Photo parsing for multi-part function exercises arrives next. You can enter the function manually right now.",
     fsSwitchToManualButton: "Switch to Manual Input",
