@@ -745,14 +745,18 @@ export const FunctionStudyWorkspace = forwardRef<
                   type="button"
                   onClick={() => setHintsOpen((v) => !v)}
                   aria-expanded={hintsOpen}
-                  className="khmer-safe flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)]"
+                  className="khmer-safe flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)]"
                 >
-                  <span>
-                    {t.fsHintsTitle}
-                    {hints.length > 0 ? ` (${hints.length})` : ""}
-                  </span>
-                  <span className="text-[var(--fh-muted)]">
-                    {hintsOpen ? "▴" : "▾"}
+                  <span className="min-w-0 truncate">{t.fsHintsTitle}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {hints.length > 0 && (
+                      <span className="inline-flex min-w-[20px] items-center justify-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--fh-muted)]">
+                        {hints.length}
+                      </span>
+                    )}
+                    <span className="text-[var(--fh-muted)]">
+                      {hintsOpen ? "▴" : "▾"}
+                    </span>
                   </span>
                 </button>
 
