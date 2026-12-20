@@ -1,7 +1,11 @@
 "use client";
 
 import type { Language } from "@/types/solver";
-import type { StudyTaskResult } from "@/types/functionStudy";
+import type {
+  StudyHint,
+  StudyStep,
+  StudyTaskResult,
+} from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
 import { VariationTable } from "@/components/function-study/VariationTable";
@@ -9,6 +13,7 @@ import { VariationTable } from "@/components/function-study/VariationTable";
 interface SolutionCardsProps {
   results: StudyTaskResult[];
   language: Language;
+  hints?: StudyHint[];
 }
 
 /**
@@ -47,7 +52,123 @@ function splitConclusionLines(finalLatex: string): string[] {
   return parts.length > 0 ? parts : [trimmed];
 }
 
-export function SolutionCards({ results, language }: SolutionCardsProps) {
+function normalizeLatexForCompare(latex: string): string {
+  return latex
+    .replace(/\\(?:displaystyle|left|right|limits|quad|qquad|,|;|:)/g, "")
+    .replace(/\s+/g, "")
+    .replace(/[.,;]+$/g, "")
+    .trim();
+}
+
+/**
+ * Check whether every line in `conclusionLines` is already shown verbatim (or
+ * as the start-to-end equation of an equality chain) in the step rows above.
+ */
+function areConclusionLinesRepeated(
+  conclusionLines: string[],
+  steps: StudyStep[]
+): boolean {
+  if (conclusionLines.length === 0 || steps.length === 0) return false;
+
+  const stepNorms: string[] = [];
+  for (const step of steps) {
+    if (!step.latex.trim()) continue;
+    const rawPieces = splitConclusionLines(step.latex);
+    for (const piece of rawPieces) {
+      const norm = normalizeLatexForCompare(piece);
+      if (norm) stepNorms.push(norm);
+    }
+  }
+
+  if (stepNorms.length === 0) return false;
+
+  return conclusionLines.every((line) => {
+    const normLine = normalizeLatexForCompare(line);
+    if (!normLine) return true;
+
+    for (const sNorm of stepNorms) {
+      if (sNorm === normLine || sNorm.includes(normLine)) {
+        return true;
+      }
+      // Match `LHS = RHS` or `LHS \approx RHS` against a chain `LHS = mid = RHS`
+      const eqParts = normLine.split(/=|\\approx/);
+      if (eqParts.length === 2) {
+        const [lhs, rhs] = eqParts;
+        const stepChain = sNorm.split(/=|\\approx/);
+        if (
+          stepChain.length >= 2 &&
+          lhs &&
+          rhs &&
+          stepChain[0] === lhs &&
+          stepChain[stepChain.length - 1] === rhs
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+}
+
+function getRelevantApproxHints(
+  res: StudyTaskResult,
+  hints: StudyHint[]
+): Array<{ exprLatex: string; value: number }> {
+  const approxHints = hints
+    .filter(
+      (h): h is StudyHint & { expr_latex: string; value: number } =>
+        h.kind === "approx_value" &&
+        typeof h.expr_latex === "string" &&
+        h.expr_latex.trim().length > 0 &&
+        typeof h.value === "number" &&
+        Number.isFinite(h.value)
+    )
+    .map((h) => ({ exprLatex: h.expr_latex.trim(), value: h.value }));
+
+  if (approxHints.length === 0) return [];
+
+  const combinedLatex = [
+    res.final_latex,
+    ...res.steps.map((s) => s.latex),
+    ...(res.variation_table?.x_nodes.map(
+      (n) => `${n.x_latex} ${n.f_value_latex ?? ""}`
+    ) ?? []),
+    ...(res.variation_table?.extrema.map((e) => `${e.x_latex} ${e.y_latex}`) ??
+      []),
+  ].join(" ");
+
+  const hasApproxNumeric =
+    combinedLatex.includes("\\approx") ||
+    res.type === "evaluate_points" ||
+    res.type === "ivt_root" ||
+    Boolean(
+      res.variation_table?.extrema.some(
+        (ex) => ex.y_approx !== null && ex.y_approx !== undefined
+      )
+    );
+
+  if (!hasApproxNumeric) return [];
+
+  const normCombined = normalizeLatexForCompare(combinedLatex);
+  const directlyMatched = approxHints.filter((h) => {
+    const normExpr = normalizeLatexForCompare(h.exprLatex);
+    if (normExpr && normCombined.includes(normExpr)) return true;
+    const valStr = String(h.value);
+    if (normCombined.includes(valStr)) return true;
+    return false;
+  });
+
+  if (directlyMatched.length > 0) return directlyMatched;
+  // When a card prints `\approx` numeric values (e.g. `f(1) \approx 0.3` using `e \approx 2.7`),
+  // surface the exam's given approximation hint(s) so the rounding basis is transparent.
+  return combinedLatex.includes("\\approx") ? approxHints : [];
+}
+
+export function SolutionCards({
+  results,
+  language,
+  hints = [],
+}: SolutionCardsProps) {
   const t = UI_STRINGS[language];
 
   return (
@@ -77,7 +198,15 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
       {/* Ordered StudyTaskResult Cards */}
       <ol className="flex flex-col gap-3">
         {results.map((res, idx) => {
-          const badgeLabel = res.label.trim() || `${idx + 1}`;
+          const rawLabel = res.label.trim() || `${idx + 1}`;
+          const prevRawLabel =
+            idx > 0 ? results[idx - 1].label.trim() || `${idx}` : "";
+          const isContinuationLabel =
+            idx > 0 && rawLabel.length > 0 && rawLabel === prevRawLabel;
+          const badgeLabel = isContinuationLabel
+            ? `${rawLabel} (${t.fsContinuationShort})`
+            : rawLabel;
+
           const summaryTitle =
             language === "km"
               ? res.summary_km || res.summary_en
@@ -91,9 +220,30 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
               step.connector_km === "ដូចនេះ" &&
               !step.text_km.trim() &&
               !step.text_en.trim() &&
-              step.latex.trim() === res.final_latex.trim();
+              normalizeLatexForCompare(step.latex) ===
+                normalizeLatexForCompare(res.final_latex);
             return !(isLast && isBareTherefore && conclusionLines.length > 0);
           });
+
+          const isRawListTask =
+            res.type === "limits" || res.type === "evaluate_points";
+          const isRedundantConclusion =
+            displaySteps.length > 0 &&
+            (areConclusionLinesRepeated(conclusionLines, displaySteps) ||
+              (isRawListTask &&
+                displaySteps.filter((s) => s.latex.trim().length > 0).length >=
+                  conclusionLines.length));
+
+          const showConclusionBox =
+            conclusionLines.length > 0 && !isRedundantConclusion;
+
+          const relevantApproxHints = getRelevantApproxHints(res, hints);
+          const approxNoteLatex =
+            relevantApproxHints.length > 0
+              ? relevantApproxHints
+                  .map((h) => `${h.exprLatex} \\approx ${h.value}`)
+                  .join(",\\; ")
+              : "";
 
           return (
             <li
@@ -160,7 +310,7 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
                             >
                               <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
                                 {!step.is_continuation && connector ? (
-                                  <span className="khmer-safe shrink-0 text-xs font-bold text-[var(--fh-cta-bg)] sm:w-[5.25rem]">
+                                  <span className="khmer-safe shrink-0 text-xs font-medium text-[var(--fh-muted)] sm:w-[5.25rem]">
                                     {connector}
                                   </span>
                                 ) : (
@@ -172,7 +322,7 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
 
                                 <div className="min-w-0 flex-1">
                                   {prose && (
-                                    <p className="khmer-safe text-xs font-medium text-[var(--fh-muted)]">
+                                    <p className="khmer-safe text-sm font-medium leading-relaxed text-[var(--fh-text)]">
                                       {prose}
                                     </p>
                                   )}
@@ -190,6 +340,13 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
                           );
                         })}
                       </div>
+
+                      {approxNoteLatex && !showConclusionBox && !res.variation_table && (
+                        <p className="khmer-safe mt-2 border-t border-[var(--fh-border)]/60 pt-1.5 text-xs font-normal text-[var(--fh-muted)]">
+                          ({t.fsApproxNotePrefix}{" "}
+                          <MathDisplay latex={approxNoteLatex} />)
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -201,13 +358,26 @@ export function SolutionCards({ results, language }: SolutionCardsProps) {
                     />
                   )}
 
-                  {/* Flat 1px Bordered `ដូចនេះ` Conclusion Box (NO thick left accent border) */}
-                  {conclusionLines.length > 0 && (
+                  {approxNoteLatex && !showConclusionBox && res.variation_table && (
+                    <p className="khmer-safe mt-2 px-0.5 text-xs font-normal text-[var(--fh-muted)]">
+                      ({t.fsApproxNotePrefix}{" "}
+                      <MathDisplay latex={approxNoteLatex} />)
+                    </p>
+                  )}
+
+                  {/* Flat 1px Bordered `ដូចនេះ` Conclusion Box (rendered only when adding real synthesis) */}
+                  {showConclusionBox && (
                     <div className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)]/50 p-3">
-                      <div className="mb-2 flex items-center">
-                        <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--fh-text)]">
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 py-0.5 text-xs font-medium text-[var(--fh-muted)]">
                           {t.fsThereforeLabel}
                         </span>
+                        {approxNoteLatex && (
+                          <span className="khmer-safe text-xs font-normal text-[var(--fh-muted)]">
+                            ({t.fsApproxNotePrefix}{" "}
+                            <MathDisplay latex={approxNoteLatex} />)
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-col gap-1.5">
                         {conclusionLines.map((lineLatex, lIdx) => (

@@ -16,6 +16,7 @@ import type {
   FunctionStudyOcrConfidence,
   FunctionStudyRequest,
   FunctionStudyResponse,
+  StudyHint,
   StudyHintKind,
   StudyTaskInput,
 } from "@/types/functionStudy";
@@ -159,6 +160,7 @@ export const FunctionStudyWorkspace = forwardRef<
   const [isSolving, setIsSolving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [response, setResponse] = useState<FunctionStudyResponse | null>(null);
+  const [solvedHints, setSolvedHints] = useState<StudyHint[]>([]);
 
   // Support inserting formulas from the Formula Hub while in Function Study mode
   useImperativeHandle(
@@ -400,6 +402,7 @@ export const FunctionStudyWorkspace = forwardRef<
     }
 
     setResponse(apiRes.data);
+    setSolvedHints(payload.hints);
   }
 
   return (
@@ -965,7 +968,11 @@ export const FunctionStudyWorkspace = forwardRef<
           </div>
         ) : response ? (
           <>
-            <SolutionCards results={response.results} language={language} />
+            <SolutionCards
+              results={response.results}
+              language={language}
+              hints={solvedHints}
+            />
             {response.plot_data && response.plot_data.curves.length > 0 && (
               <FunctionGraph
                 plotData={response.plot_data}

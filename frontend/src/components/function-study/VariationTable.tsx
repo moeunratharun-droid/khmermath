@@ -44,9 +44,9 @@ function slotToFlexAlign(slot: VerticalSlot): string {
 }
 
 function slotToY(slot: VerticalSlot): number {
-  if (slot === "top") return 16;
-  if (slot === "bottom") return 68;
-  return 42;
+  if (slot === "top") return 10;
+  if (slot === "bottom") return 58;
+  return 34;
 }
 
 function DoubleVerticalBar({ fullHeight = true }: { fullHeight?: boolean }) {
@@ -54,7 +54,7 @@ function DoubleVerticalBar({ fullHeight = true }: { fullHeight?: boolean }) {
     <span
       aria-label="excluded value"
       className={`inline-flex items-stretch justify-center gap-[3px] ${
-        fullHeight ? "h-full min-h-[34px]" : "h-7"
+        fullHeight ? "h-full min-h-[28px]" : "h-6"
       }`}
     >
       <span className="w-[1.5px] bg-[var(--fh-text)]/80" />
@@ -77,20 +77,20 @@ function VariationArrowSvg({
 
   // Ensure clearly visible diagonal slope for monotone up/down segments
   if (direction === "up" && y1 <= y2) {
-    y1 = 66;
-    y2 = 18;
+    y1 = 58;
+    y2 = 10;
   } else if (direction === "down" && y1 >= y2) {
-    y1 = 18;
-    y2 = 66;
+    y1 = 10;
+    y2 = 58;
   } else if (direction === "const") {
-    y1 = 42;
-    y2 = 42;
+    y1 = 34;
+    y2 = 34;
   }
 
-  const x1 = 10;
-  const x2 = 74;
+  const x1 = 5;
+  const x2 = 79;
   const angle = Math.atan2(y2 - y1, x2 - x1);
-  const headLen = 8.5;
+  const headLen = 9;
   const hx1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
   const hy1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
   const hx2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
@@ -98,8 +98,8 @@ function VariationArrowSvg({
 
   return (
     <svg
-      viewBox="0 0 84 84"
-      className="h-[84px] w-full min-w-[68px] select-none"
+      viewBox="0 0 84 68"
+      className="h-[68px] w-full min-w-[68px] select-none"
       role="img"
       aria-label={
         direction === "up"
@@ -115,14 +115,14 @@ function VariationArrowSvg({
         x2={x2}
         y2={y2}
         stroke="var(--fh-text)"
-        strokeWidth="1.75"
+        strokeWidth="2.15"
         strokeLinecap="round"
       />
       <polyline
         points={`${hx1},${hy1} ${x2},${y2} ${hx2},${hy2}`}
         fill="none"
         stroke="var(--fh-text)"
-        strokeWidth="1.75"
+        strokeWidth="2.15"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -193,7 +193,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
             <tr className="border-b border-[var(--fh-border)]">
               <th
                 scope="row"
-                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-2.5 text-center text-sm font-bold text-[var(--fh-text)]"
+                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-1.5 text-center text-sm font-bold text-[var(--fh-text)]"
               >
                 <MathDisplay latex="x" />
               </th>
@@ -202,7 +202,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
                   return (
                     <td
                       key={`x-iv-${col.idx}`}
-                      className="min-w-[68px] px-1 py-2.5"
+                      className="min-w-[68px] px-1 py-1.5"
                     />
                   );
                 }
@@ -210,7 +210,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
                 return (
                   <td
                     key={`x-nd-${col.idx}`}
-                    className="whitespace-nowrap px-2.5 py-2.5 text-sm font-semibold text-[var(--fh-text)]"
+                    className="whitespace-nowrap px-2 py-1.5 text-sm font-semibold text-[var(--fh-text)]"
                   >
                     <MathDisplay latex={node.x_latex} />
                   </td>
@@ -222,7 +222,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
             <tr className="border-b border-[var(--fh-border)]">
               <th
                 scope="row"
-                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-2 text-center text-sm font-bold text-[var(--fh-text)]"
+                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-1 text-center text-sm font-bold text-[var(--fh-text)]"
               >
                 <MathDisplay latex={`${data.fn_name}'(x)`} />
               </th>
@@ -234,7 +234,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
                   return (
                     <td
                       key={`d-iv-${col.idx}`}
-                      className="px-2 py-2 text-base font-bold text-[var(--fh-text)]"
+                      className="px-2 py-1 text-base font-bold text-[var(--fh-text)]"
                     >
                       {signDisplay}
                     </td>
@@ -244,7 +244,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
                 return (
                   <td
                     key={`d-nd-${col.idx}`}
-                    className="h-[42px] px-2 py-0 text-center align-middle"
+                    className="h-[34px] px-2 py-0 text-center align-middle"
                   >
                     {node.is_asymptote || node.deriv_mark === "||" ? (
                       <div className="flex h-full items-center justify-center">
@@ -264,7 +264,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
             <tr>
               <th
                 scope="row"
-                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-3 text-center text-sm font-bold text-[var(--fh-text)]"
+                className="sticky left-0 z-10 w-[56px] min-w-[56px] border-r border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-1.5 text-center text-sm font-bold text-[var(--fh-text)]"
               >
                 <MathDisplay latex={`${data.fn_name}(x)`} />
               </th>
@@ -276,7 +276,7 @@ export function VariationTable({ data, language }: VariationTableProps) {
                   return (
                     <td
                       key={`f-iv-${col.idx}`}
-                      className="h-[96px] px-0.5 py-1.5 align-middle"
+                      className="h-[74px] px-0 py-0.5 align-middle"
                     >
                       <VariationArrowSvg
                         fromSlot={fromSlot}
@@ -294,9 +294,9 @@ export function VariationTable({ data, language }: VariationTableProps) {
                   return (
                     <td
                       key={`f-nd-${col.idx}`}
-                      className="h-[96px] whitespace-nowrap px-1.5 py-1.5 align-middle"
+                      className="h-[74px] whitespace-nowrap px-1 py-0.5 align-middle"
                     >
-                      <div className="flex h-[84px] items-stretch justify-center gap-1.5">
+                      <div className="flex h-[68px] items-stretch justify-center gap-1.5">
                         <div
                           className={`flex ${slotToFlexAlign(slot.leftSlot)} text-xs font-semibold text-[var(--fh-text)]`}
                         >
@@ -324,10 +324,10 @@ export function VariationTable({ data, language }: VariationTableProps) {
                 return (
                   <td
                     key={`f-nd-${col.idx}`}
-                    className="h-[96px] whitespace-nowrap px-2 py-1.5 align-middle"
+                    className="h-[74px] whitespace-nowrap px-1.5 py-0.5 align-middle"
                   >
                     <div
-                      className={`flex h-[84px] justify-center ${slotToFlexAlign(slot.regularSlot)} text-xs font-semibold text-[var(--fh-text)] sm:text-sm`}
+                      className={`flex h-[68px] justify-center ${slotToFlexAlign(slot.regularSlot)} text-xs font-semibold text-[var(--fh-text)] sm:text-sm`}
                     >
                       {node.f_value_latex ? (
                         <MathDisplay latex={node.f_value_latex} />

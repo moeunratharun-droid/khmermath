@@ -109,6 +109,8 @@ export interface UiStrings {
   fsGraphPointsLayer: string;
   fsTracePointLabel: string;
   fsTracePointOff: string;
+  fsContinuationShort: string;
+  fsApproxNotePrefix: string;
   fsEmptyResultTitle: string;
   fsTaskLabels: {
     domain: string;
@@ -262,6 +264,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsGraphPointsLayer: "ចំណុចពិសេស",
     fsTracePointLabel: "តាមដានចំណុច",
     fsTracePointOff: "បិទ",
+    fsContinuationShort: "ត",
+    fsApproxNotePrefix: "តាម",
     fsEmptyResultTitle: "ដំណោះស្រាយ និងក្រាបបង្ហាញនៅទីនេះ",
     fsTaskLabels: {
       domain: "ដែនកំណត់",
@@ -411,8 +415,10 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsGraphAsymptotesLayer: "Asymptotes",
     fsGraphTangentsLayer: "Tangents",
     fsGraphPointsLayer: "Key Points",
-    fsTracePointLabel: "Trace Point",
+    fsTracePointLabel: "Trace",
     fsTracePointOff: "Off",
+    fsContinuationShort: "cont.",
+    fsApproxNotePrefix: "using",
     fsEmptyResultTitle: "Solution and graph appear here",
     fsTaskLabels: {
       domain: "Domain",

@@ -272,6 +272,42 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
               <span>{t.fsGraphPointsLayer}</span>
             </button>
           )}
+
+          {traceSamples.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setTraceEnabled((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setTraceIndex(Math.floor(traceSamples.length / 2));
+                  }
+                  return next;
+                });
+              }}
+              aria-pressed={traceEnabled}
+              className={`khmer-safe inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors sm:min-h-[36px] ${
+                traceEnabled
+                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                  : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+              }`}
+            >
+              <svg
+                className="h-3.5 w-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+              </svg>
+              <span>{t.fsTracePointLabel}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -541,59 +577,37 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
         </svg>
       </div>
 
-      {/* Trace Point Slider Bar */}
-      {traceSamples.length > 1 && (
+      {/* Trace Point Slider & Readout Bar (shown only when Trace is active) */}
+      {traceEnabled && traceSamples.length > 1 && activeTracePoint && (
         <div className="border-t border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setTraceEnabled((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    setTraceIndex(Math.floor(traceSamples.length / 2));
-                  }
-                  return next;
-                });
-              }}
-              aria-pressed={traceEnabled}
-              className={`khmer-safe inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                traceEnabled
-                  ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
-                  : "border-[var(--fh-border)] bg-[var(--fh-elevated)] text-[var(--fh-text)]"
-              }`}
-            >
-              <span>{t.fsTracePointLabel}</span>
-            </button>
-
-            {activeTracePoint && (
-              <div className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--fh-text)]">
-                <MathDisplay
-                  latex={`\\left(x = ${formatNum(activeTracePoint.x)},\\; f(x) = ${formatNum(activeTracePoint.y)}\\right)`}
-                />
-              </div>
-            )}
+            <span className="khmer-safe text-xs font-medium text-[var(--fh-muted)]">
+              {t.fsTracePointLabel}
+            </span>
+            <div className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--fh-text)]">
+              <MathDisplay
+                latex={`\\left(x = ${formatNum(activeTracePoint.x)},\\; f(x) = ${formatNum(activeTracePoint.y)}\\right)`}
+              />
+            </div>
           </div>
 
-          {traceEnabled && (
-            <div className="mt-2.5 flex items-center gap-3">
-              <span className="text-[11px] font-medium text-[var(--fh-muted)]">
-                {formatNum(traceSamples[0].x)}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={traceSamples.length - 1}
-                value={clampedTraceIdx}
-                onChange={(e) => setTraceIndex(Number(e.target.value))}
-                aria-label={t.fsTracePointLabel}
-                className="h-2 flex-1 cursor-pointer accent-[var(--fh-cta-bg)]"
-              />
-              <span className="text-[11px] font-medium text-[var(--fh-muted)]">
-                {formatNum(traceSamples[traceSamples.length - 1].x)}
-              </span>
-            </div>
-          )}
+          <div className="mt-2.5 flex items-center gap-3">
+            <span className="text-[11px] font-medium text-[var(--fh-muted)]">
+              {formatNum(traceSamples[0].x)}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={traceSamples.length - 1}
+              value={clampedTraceIdx}
+              onChange={(e) => setTraceIndex(Number(e.target.value))}
+              aria-label={t.fsTracePointLabel}
+              className="h-2 flex-1 cursor-pointer accent-[var(--fh-cta-bg)]"
+            />
+            <span className="text-[11px] font-medium text-[var(--fh-muted)]">
+              {formatNum(traceSamples[traceSamples.length - 1].x)}
+            </span>
+          </div>
         </div>
       )}
     </section>
