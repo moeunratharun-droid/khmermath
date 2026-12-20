@@ -7,10 +7,10 @@ matching `BaseSolver` plugin. Any unrecognized or unsupported topic returns
 
 Priority order (zero routing collisions):
   Limits -> Integrals -> DiffEq -> Derivatives -> Complex Numbers
-  -> Combinatorics -> Sequences & Sums -> Exponentials -> Logarithms
-  -> Trigonometric Equations -> Algebraic Inequalities
-  -> Systems of Equations -> Single Equations -> Number Theory
-  -> Polynomials -> Arithmetic
+  -> Probability -> Matrices -> Combinatorics -> Sequences & Sums
+  -> Exponentials -> Logarithms -> Trigonometric Equations
+  -> Algebraic Inequalities -> 3D Vectors -> Systems of Equations
+  -> Conics -> Single Equations -> Number Theory -> Polynomials -> Arithmetic
 """
 
 from app.core.models import SolveResponse
@@ -28,8 +28,10 @@ from app.solvers.inequalities.classifier import InequalitiesClassifier
 from app.solvers.integrals.classifier import IntegralsClassifier
 from app.solvers.limits.classifier import LimitsClassifier
 from app.solvers.logarithms.classifier import LogarithmsClassifier
+from app.solvers.matrices.classifier import MatricesClassifier
 from app.solvers.number_theory.classifier import NumberTheoryClassifier
 from app.solvers.polynomials.classifier import PolynomialsClassifier
+from app.solvers.probability.classifier import ProbabilityClassifier
 from app.solvers.sequences.classifier import SequencesClassifier
 from app.solvers.trig_eq.classifier import TrigEqClassifier
 from app.solvers.vectors_3d.classifier import Vectors3DClassifier
@@ -49,6 +51,8 @@ class MathRouter:
                 DiffEqClassifier(),          # Must precede Derivatives/Equations for y'/y'' ODEs
                 DerivativesClassifier(),
                 ComplexNumbersClassifier(),  # Standalone `i` or complex `z`-equations
+                ProbabilityClassifier(),     # Formula probability (combinatorial ratios, events, Bayes, X ~ B(n, p))
+                MatricesClassifier(),        # Matrix algebra (1x1 to 3x3: arithmetic, det, inverse, AX = B)
                 CombinatoricsClassifier(),   # Factorials, A_n^k, C_n^k, comb equations in n
                 SequencesClassifier(),       # Finite sigma sums & arith/geom sequences
                 ExponentialsClassifier(),    # Exp eq/ineq before algebraic eq/ineq

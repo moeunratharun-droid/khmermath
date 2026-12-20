@@ -2091,3 +2091,376 @@ UNSUPPORTED_VEC3D_COLLINEAR_PLANE_EN = (
 )
 
 
+# ---------------------------------------------------------------------------
+# Batch 5B — Formula Probability (Grade 11–12 MoEYS & BacII)
+# ---------------------------------------------------------------------------
+
+def prob_given_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សរសេរឡើងវិញនូវទិន្នន័យប្រូបាប៊ីលីតេដែលគេបានឱ្យក្នុងប្រធានលំហាត់។",
+        "Restate the given probability values or expression from the problem.",
+    )
+
+
+def prob_combinatorial_count_explanation(is_sample_space: bool = False) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_sample_space:
+        return (
+            "គណនាចំនួនករណីអាចកើតទាំងអស់ n(Ω) ដោយប្រើរូបមន្តបន្សំ Cₙᵏ, ចម្លាស់ Aₙᵏ ឬហ្វាក់តូរីយ៉ែល n!។",
+            "Compute the total number of possible outcomes n(Ω) using C(n,k), A(n,k), or factorials.",
+        )
+    return (
+        "គណនាចំនួនករណីស្រប n(A) នៃព្រឹត្តិការណ៍ដោយប្រើរូបមន្តបន្សំ Cₙᵏ, ចម្លាស់ Aₙᵏ ឬហ្វាក់តូរីយ៉ែល n!។",
+        "Compute the number of favorable outcomes n(A) using C(n,k), A(n,k), or factorials.",
+    )
+
+
+def prob_classical_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាមនិយមន័យប្រូបាប៊ីលីតេបុរាណ P(A) = n(A) / n(Ω) ដែល n(Ω) > 0។",
+        "By the classical probability definition, P(A) = n(A) / n(Ω) where n(Ω) > 0.",
+    )
+
+
+def prob_simplify_fraction_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជំនួសតម្លៃរួចសម្រួលប្រភាគឱ្យទៅជាប្រភាគមិនអាចសម្រួលបាន។",
+        "Substitute the exact values and reduce the fraction to lowest terms.",
+    )
+
+
+def prob_complement_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រូបាប៊ីលីតេនៃព្រឹត្តិការណ៍ផ្ទុយ Ā គឺ P(Ā) = 1 - P(A)។",
+        "The probability of the complementary event Ā is P(Ā) = 1 − P(A).",
+    )
+
+
+def prob_union_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើរូបមន្តប្រជុំព្រឹត្តិការណ៍ពីរ៖ P(A ∪ B) = P(A) + P(B) - P(A ∩ B)។",
+        "Apply the addition rule for two events: P(A ∪ B) = P(A) + P(B) − P(A ∩ B).",
+    )
+
+
+def prob_intersection_from_union_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ទាញរកប្រូបាប៊ីលីតេប្រសព្វពីរូបមន្តប្រជុំ៖ P(A ∩ B) = P(A) + P(B) - P(A ∪ B)។",
+        "Rearrange the union rule to solve for the intersection: P(A ∩ B) = P(A) + P(B) − P(A ∪ B).",
+    )
+
+
+def prob_conditional_condition_explanation(cond_event: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ពិនិត្យលក្ខខណ្ឌ P({cond_event}) > 0 ដើម្បីឱ្យប្រូបាប៊ីលីតេមានលក្ខខណ្ឌកំណត់បាន។",
+        f"Verify P({cond_event}) > 0 so the conditional probability is well-defined.",
+    )
+
+
+def prob_conditional_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាមរូបមន្តប្រូបាប៊ីលីតេមានលក្ខខណ្ឌ៖ P(A | B) = P(A ∩ B) / P(B)។",
+        "Apply the conditional probability formula: P(A | B) = P(A ∩ B) / P(B).",
+    )
+
+
+def prob_product_rule_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាមរូបមន្តផលគុណប្រូបាប៊ីលីតេ៖ P(A ∩ B) = P(B) · P(A | B)។",
+        "Apply the product rule: P(A ∩ B) = P(B) · P(A | B).",
+    )
+
+
+def prob_total_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តប្រូបាប៊ីលីតេសរុបដោយបំបែកតាមព្រឹត្តិការណ៍ A និង Ā៖ P(B) = P(A)P(B|A) + P(Ā)P(B|Ā)។",
+        "Apply the Law of Total Probability over A and Ā: P(B) = P(A)P(B|A) + P(Ā)P(B|Ā).",
+    )
+
+
+def prob_bayes_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "អនុវត្តរូបមន្តបៃយ៉េស (Bayes)៖ P(A | B) = [P(A) · P(B | A)] / P(B)។",
+        "Apply Bayes' theorem: P(A | B) = [P(A) · P(B | A)] / P(B).",
+    )
+
+
+def prob_binomial_params_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កំណត់ប៉ារ៉ាម៉ែត្រនៃបំណែងចែកទ្វេធា X ~ B(n, p)៖ ចំនួនសាកល្បង n, ប្រូបាប៊ីលីតេជោគជ័យ p និង q = 1 - p។",
+        "Identify the binomial parameters X ~ B(n, p): number of trials n, success probability p, and failure probability q = 1 − p.",
+    )
+
+
+def prob_binomial_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "តាមរូបមន្តបំណែងចែកទ្វេធា (Bernoulli/Binomial)៖ P(X = k) = Cₙᵏ pᵏ (1 - p)ⁿ⁻ᵏ។",
+        "Use the binomial probability formula: P(X = k) = C(n, k) p^k (1 − p)^(n−k).",
+    )
+
+
+def prob_binomial_at_least_one_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើព្រឹត្តិការណ៍ផ្ទុយសម្រាប់ «យ៉ាងតិច ១»៖ P(X ≥ 1) = 1 - P(X = 0) = 1 - (1 - p)ⁿ។",
+        "Use the complement rule for 'at least one': P(X ≥ 1) = 1 − P(X = 0) = 1 − (1 − p)^n.",
+    )
+
+
+def prob_binomial_cumulative_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បូកប្រូបាប៊ីលីតេនៃករណីនីមួយៗ P(X = j) ក្នុងចន្លោះដែលសួរ រួចសម្រួលជាប្រភាគច្បាស់លាស់។",
+        "Sum the exact binomial probabilities P(X = j) over the required range and simplify.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_PROBABILITY_KM = (
+    "ទម្រង់លំហាត់ប្រូបាប៊ីលីតេនេះមិនទាន់គាំទ្រទេ។ សូមសាកល្បង P(A) ជាបន្សំ, P(Ā), P(A∪B), P(A|B), Bayes ឬ X ~ B(n, p)។"
+)
+UNSUPPORTED_PROBABILITY_EN = (
+    "This probability problem format is not supported yet. Try combinatorial P(A), complement, union/intersection, conditional/Bayes, or binomial X ~ B(n, p)."
+)
+UNSUPPORTED_PROB_RANGE_KM = (
+    "លក្ខខណ្ឌប្រូបាប៊ីលីតេមិនត្រឹមត្រូវ៖ តម្លៃប្រូបាប៊ីលីតេត្រូវតែស្ថិតក្នុងចន្លោះ 0 ≤ P ≤ 1។"
+)
+UNSUPPORTED_PROB_RANGE_EN = (
+    "Invalid probability domain: every probability must satisfy 0 ≤ P ≤ 1."
+)
+UNSUPPORTED_PROB_COMB_DOMAIN_KM = (
+    "លក្ខខណ្ឌបន្សំ/ចម្លាស់មិនត្រឹមត្រូវ៖ ត្រូវតែ 0 ≤ k ≤ n ហើយ n(Ω) > 0។"
+)
+UNSUPPORTED_PROB_COMB_DOMAIN_EN = (
+    "Invalid combinatorics domain: must satisfy 0 ≤ k ≤ n and n(Ω) > 0."
+)
+UNSUPPORTED_PROB_ZERO_DENOM_KM = (
+    "លក្ខខណ្ឌមិនត្រឹមត្រូវ៖ ប្រូបាប៊ីលីតេភាគបែងស្មើ 0 មិនអាចចែកនឹង 0 បានទេ។"
+)
+UNSUPPORTED_PROB_ZERO_DENOM_EN = (
+    "Invalid condition: the conditioning event has probability 0 (division by zero)."
+)
+UNSUPPORTED_PROB_INCONSISTENT_KM = (
+    "ទិន្នន័យប្រូបាប៊ីលីតេមិនស៊ីគ្នាទេ (ឧ. P(A ∩ B) > P(A), P(A ∩ B) > P(B) ឬ P(A ∪ B) មិនស្ថិតក្នុង [max(P(A), P(B)), 1])។"
+)
+UNSUPPORTED_PROB_INCONSISTENT_EN = (
+    "Inconsistent probability values (e.g., P(A ∩ B) exceeds P(A) or P(B), or P(A ∪ B) is outside [max(P(A), P(B)), 1])."
+)
+UNSUPPORTED_PROB_BINOMIAL_DOMAIN_KM = (
+    "លក្ខខណ្ឌបំណែងចែកទ្វេធាមិនត្រឹមត្រូវ៖ ត្រូវតែ n ជាចំនួនគត់ធម្មជាតិ (1 ≤ n ≤ 30), 0 ≤ p ≤ 1, 0 ≤ k ≤ n ជាចំនួនគត់ និងផលបូកមិនលើស 10 តួ។"
+)
+UNSUPPORTED_PROB_BINOMIAL_DOMAIN_EN = (
+    "Invalid binomial parameters: require integer n (1 ≤ n ≤ 30), 0 ≤ p ≤ 1, integer 0 ≤ k ≤ n, and at most 10 summed terms."
+)
+
+
+# ---------------------------------------------------------------------------
+# Batch 5B — Matrices (Grade 11–12 MoEYS / Foundation)
+# ---------------------------------------------------------------------------
+
+def matrix_given_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កំណត់ម៉ាទ្រីសដែលគេបានឱ្យក្នុងប្រធានលំហាត់។",
+        "State the given matrix or matrices from the problem.",
+    )
+
+
+def matrix_dim_condition_add_explanation(rows: int, cols: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"លក្ខខណ្ឌទំហំម៉ាទ្រីស៖ ម៉ាទ្រីសទាំងពីរមានទំហំ {rows}×{cols} ដូចគ្នា ទើបអាចបូក ឬដកធាតុត្រូវគ្នាបាន។",
+        f"Dimension condition: both matrices have the same size {rows}×{cols}, so entrywise addition/subtraction is valid.",
+    )
+
+
+def matrix_add_sub_compute_explanation(is_sub: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_sub:
+        return (
+            "ដកធាតុដែលនៅទីតាំងដូចគ្នាមួយទល់មួយ រួចសម្រួលតម្លៃនីមួយៗ។",
+            "Subtract corresponding entries position by position and simplify.",
+        )
+    return (
+        "បូកធាតុដែលនៅទីតាំងដូចគ្នាមួយទល់មួយ រួចសម្រួលតម្លៃនីមួយៗ។",
+        "Add corresponding entries position by position and simplify.",
+    )
+
+
+def matrix_scalar_mul_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គុណចំនួនថេរ k ជាមួយគ្រប់ធាតុទាំងអស់នៃម៉ាទ្រីស រួចសម្រួល។",
+        "Multiply the scalar k into every entry of the matrix and simplify.",
+    )
+
+
+def matrix_dim_condition_mul_explanation(m: int, p: int, n: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"លក្ខខណ្ឌទំហំម៉ាទ្រីស៖ ចំនួនជួរឈរនៃ A ({p}) ស្មើចំនួនជួរដេកនៃ B ({p}) ដូច្នេះផលគុណមានទំហំ {m}×{n}។",
+        f"Dimension condition: cols(A) = {p} equals rows(B) = {p}, so the product has size {m}×{n}.",
+    )
+
+
+def matrix_mul_compute_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គុណជួរដេកនៃម៉ាទ្រីសទី ១ ជាមួយជួរឈរនៃម៉ាទ្រីសទី ២ រួចបូកផលគុណនីមួយៗដើម្បីបានធាតុ cᵢⱼ។",
+        "Take the dot product of each row of the first matrix with each column of the second matrix.",
+    )
+
+
+def matrix_transpose_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្តូរជួរដេកទៅជាជួរឈរ (និងជួរឈរទៅជាជួរដេក) ដើម្បីបានម៉ាទ្រីសត្រង់ស្ប៉ូសេ Aᵀ។",
+        "Swap rows and columns to obtain the transpose matrix A^T.",
+    )
+
+
+def matrix_det_2x2_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ដេទែមីណង់ម៉ាទ្រីសការ៉េ ២×២ គឺ det(A) = ad - bc (ផលគុណអង្កត់ទ្រូងមេដកអង្កត់ទ្រូងរង)។",
+        "For a 2×2 matrix, the determinant is det(A) = ad − bc.",
+    )
+
+
+def matrix_det_3x3_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ពន្លាតដេទែមីណង់ ៣×៣ តាមជួរដេកទី ១ ដោយប្រើសញ្ញាឆ្លាស់ (+, -, +) និងដេទែមីណង់រង ២×២។",
+        "Expand the 3×3 determinant along the first row with alternating signs (+, −, +) and 2×2 minors.",
+    )
+
+
+def matrix_inv_condition_explanation(is_singular: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_singular:
+        return (
+            "ដោយ det(A) = 0 នោះម៉ាទ្រីស A មិនមានម៉ាទ្រីសច្រាស A⁻¹ ទេ។",
+            "Since det(A) = 0, the matrix A is singular and has no inverse A⁻¹.",
+        )
+    return (
+        "ដោយ det(A) ≠ 0 នោះម៉ាទ្រីស A មានម៉ាទ្រីសច្រាស A⁻¹ តែមួយគត់។",
+        "Since det(A) ≠ 0, the matrix A is invertible and has a unique inverse A⁻¹.",
+    )
+
+
+def matrix_inv_2x2_formula_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រើរូបមន្តម៉ាទ្រីសច្រាស ២×២៖ ប្តូរទីតាំង a និង d, ប្តូរសញ្ញា b និង c រួចគុណនឹង 1 / det(A)។",
+        "For a 2×2 inverse, swap a and d, negate b and c, and multiply by 1 / det(A).",
+    )
+
+
+def matrix_inv_3x3_cofactor_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គណនាម៉ាទ្រីសកូហ្វាក់ទ័រ C ដែល Cᵢⱼ = (-1)ⁱ⁺ʲ Mᵢⱼ រួចយកត្រង់ស្ប៉ូសេ Cᵀ (ម៉ាទ្រីសជាប់) និងគុណនឹង 1/det(A)។",
+        "Compute the cofactor matrix C with Cᵢⱼ = (−1)^(i+j) Mᵢⱼ, transpose to get the adjugate C^T, and scale by 1/det(A).",
+    )
+
+
+def matrix_linear_system_explanation(is_singular: bool) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    if is_singular:
+        return (
+            "ដោយ det(A) = 0 ម៉ាទ្រីស A គ្មានម៉ាទ្រីសច្រាស ដូច្នេះសមីការ AX = B គ្មានចម្លើយតែមួយទេ។",
+            "Since det(A) = 0, A is not invertible, so AX = B does not have a unique solution.",
+        )
+    return (
+        "គុណអង្គទាំងពីរពីខាងឆ្វេងនឹង A⁻¹ ដើម្បីបាន X = A⁻¹B រួចគណនាផលគុណម៉ាទ្រីស។",
+        "Left-multiply both sides by A⁻¹ to get X = A⁻¹B, then compute the matrix product.",
+    )
+
+
+# TODO: Needs MoEYS verification
+UNSUPPORTED_MATRIX_KM = (
+    "ទម្រង់លំហាត់ម៉ាទ្រីសនេះមិនទាន់គាំទ្រទេ។ សូមបញ្ចូលម៉ាទ្រីសទំហំ 1×1 ដល់ 3×3 (បូក ដក គុណ ត្រង់ស្ប៉ូសេ det, A⁻¹ ឬ AX = B)។"
+)
+UNSUPPORTED_MATRIX_EN = (
+    "This matrix problem format is not supported yet. Enter 1×1 to 3×3 matrices for addition, subtraction, multiplication, transpose, determinant, inverse, or AX = B."
+)
+UNSUPPORTED_MATRIX_DIM_MISMATCH_KM = (
+    "លក្ខខណ្ឌទំហំម៉ាទ្រីសមិនត្រឹមត្រូវ៖ ទំហំម៉ាទ្រីសមិនអាចអនុវត្តប្រមាណវិធីនេះបានទេ។"
+)
+UNSUPPORTED_MATRIX_DIM_MISMATCH_EN = (
+    "Matrix dimension condition failed: the matrix dimensions are incompatible for this operation."
+)
+UNSUPPORTED_MATRIX_NOT_SQUARE_KM = (
+    "លក្ខខណ្ឌទំហំម៉ាទ្រីសមិនត្រឹមត្រូវ៖ ប្រមាណវិធីនេះត្រូវការម៉ាទ្រីសការ៉េទំហំ 2×2 ឬ 3×3។"
+)
+UNSUPPORTED_MATRIX_NOT_SQUARE_EN = (
+    "Matrix dimension condition failed: this operation requires a square 2×2 or 3×3 matrix."
+)
+
+# TODO: Needs MoEYS verification
+MATRIX_INLINE_SAME_DIM_KM = "ព្រោះមានទំហំដូចគ្នា"
+MATRIX_INLINE_SAME_DIM_EN = "Same dimensions"
+
+
+def matrix_inline_mul_dim_note(name_a: str, name_b: str, inner_dim: int) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"ព្រោះជួរឈរ {name_a} = ជួរដេក {name_b} = {inner_dim}",
+        f"Since cols({name_a}) = rows({name_b}) = {inner_dim}",
+    )
+
+
+def matrix_dim_mismatch_add_sub(
+    rows_a: int, cols_a: int, rows_b: int, cols_b: int
+) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"លក្ខខណ្ឌទំហំម៉ាទ្រីសមិនត្រឹមត្រូវ៖ មិនអាចបូក ឬដកម៉ាទ្រីសទំហំ {rows_a}×{cols_a} និង {rows_b}×{cols_b} បានទេ (ត្រូវតែមានទំហំដូចគ្នា)។",
+        f"Matrix dimension condition failed: cannot add/subtract a {rows_a}×{cols_a} matrix and a {rows_b}×{cols_b} matrix (sizes must match).",
+    )
+
+
+def matrix_dim_mismatch_mul(
+    rows_a: int, cols_a: int, rows_b: int, cols_b: int
+) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"លក្ខខណ្ឌទំហំម៉ាទ្រីសមិនត្រឹមត្រូវ៖ មិនអាចគុណម៉ាទ្រីសទំហំ {rows_a}×{cols_a} ជាមួយ {rows_b}×{cols_b} បានទេ (ចំនួនជួរឈរ A ត្រូវស្មើចំនួនជួរដេក B)។",
+        f"Matrix dimension condition failed: cannot multiply a {rows_a}×{cols_a} matrix by a {rows_b}×{cols_b} matrix (cols(A) must equal rows(B)).",
+    )
+
+
+def matrix_dim_mismatch_linear_system(
+    rows_a: int, cols_a: int, rows_b: int, cols_b: int
+) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"លក្ខខណ្ឌទំហំម៉ាទ្រីសមិនត្រឹមត្រូវ៖ ក្នុងសមីការ AX = B ម៉ាទ្រីស A ទំហំ {rows_a}×{cols_a} និង B ទំហំ {rows_b}×{cols_b} ត្រូវតែមានចំនួនជួរដេកស្មើគ្នា។",
+        f"Matrix dimension condition failed: in AX = B, A ({rows_a}×{cols_a}) and B ({rows_b}×{cols_b}) must have the same number of rows.",
+    )
+
+
+def matrix_no_inverse_latex(name_a: str) -> str:
+    # TODO: Needs MoEYS verification
+    return rf"\text{{គ្មានម៉ាទ្រីសច្រាស ព្រោះ }} \det({name_a}) = 0"
+
+
+def matrix_no_unique_solution_latex(name_a: str) -> str:
+    # TODO: Needs MoEYS verification
+    return rf"\text{{គ្មានចម្លើយតែមួយ ព្រោះ }} \det({name_a}) = 0"
+
+
+

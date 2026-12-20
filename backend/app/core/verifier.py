@@ -38,9 +38,11 @@ from app.solvers.base import (
     IntegralDraft,
     LinearEquationDraft,
     LogarithmDraft,
+    MatrixDraft,
     NumberTheoryDraft,
     ODEDraft,
     PolynomialDraft,
+    ProbabilityDraft,
     QuadraticDraft,
     RationalEquationDraft,
     SequenceDraft,
@@ -1679,6 +1681,271 @@ def verify_vectors_3d_solution(draft: Vector3DDraft) -> bool:
             geo_plane = sp.Plane(p0, normal_vector=(a, b, c))
             geo_dist = sp.simplify(geo_plane.distance(sp.Point3D(mx, my, mz)))
             return _expressions_equal(draft.scalar_result, geo_dist)
+
+        return False
+    except Exception:
+        return False
+
+
+def _is_prob_in_unit_interval(expr: sp.Expr) -> bool:
+    """Return True iff `expr` is an exact finite real value in [0, 1]."""
+    if not _is_finite_real_number(expr):
+        return False
+    val = sp.simplify(expr)
+    return bool(val.is_real and (val >= 0) is sp.S.true and (val <= 1) is sp.S.true)
+
+
+def verify_probability_solution(draft: ProbabilityDraft) -> bool:
+    """
+    Independently verify a Formula Probability solution using exact SymPy
+    rational arithmetic, `sp.binomial`, `sp.ff`, and `sp.factorial`.
+    """
+    if not draft.steps:
+        return False
+
+    try:
+        if not _is_prob_in_unit_interval(draft.result_prob):
+            return False
+
+        if draft.kind == "combinatorial":
+            if draft.combinatorial_num_expr is None or draft.combinatorial_den_expr is None:
+                return False
+            num = sp.simplify(draft.combinatorial_num_expr.doit())
+            den = sp.simplify(draft.combinatorial_den_expr.doit())
+            if not (_is_finite_real_number(num) and _is_finite_real_number(den)):
+                return False
+            if (den <= 0) is sp.S.true or (num < 0) is sp.S.true:
+                return False
+            if isinstance(num, sp.Rational) and isinstance(den, sp.Rational):
+                truth = sp.Rational(num, den)
+            else:
+                truth = sp.simplify(num / den)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "complement":
+            if not draft.given_probs or "P(A)" not in draft.given_probs:
+                return False
+            p_a = draft.given_probs["P(A)"]
+            if not _is_prob_in_unit_interval(p_a):
+                return False
+            truth = sp.simplify(1 - p_a)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "union":
+            if not draft.given_probs:
+                return False
+            p_a = draft.given_probs.get("P(A)")
+            p_b = draft.given_probs.get("P(B)")
+            p_inter = draft.given_probs.get("P(A∩B)")
+            if p_a is None or p_b is None or p_inter is None:
+                return False
+            if not all(_is_prob_in_unit_interval(x) for x in (p_a, p_b, p_inter)):
+                return False
+            if (p_inter > p_a) is sp.S.true or (p_inter > p_b) is sp.S.true:
+                return False
+            truth = sp.simplify(p_a + p_b - p_inter)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "intersection":
+            if not draft.given_probs:
+                return False
+            p_a = draft.given_probs.get("P(A)")
+            p_b = draft.given_probs.get("P(B)")
+            p_union = draft.given_probs.get("P(A∪B)")
+            if p_a is None or p_b is None or p_union is None:
+                return False
+            if not all(_is_prob_in_unit_interval(x) for x in (p_a, p_b, p_union)):
+                return False
+            if (p_union < p_a) is sp.S.true or (p_union < p_b) is sp.S.true:
+                return False
+            truth = sp.simplify(p_a + p_b - p_union)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "conditional":
+            if not draft.given_probs:
+                return False
+            p_inter = draft.given_probs.get("P(A∩B)")
+            p_cond = draft.given_probs.get("P(B)")
+            if p_inter is None or p_cond is None:
+                return False
+            if not (_is_prob_in_unit_interval(p_inter) and _is_prob_in_unit_interval(p_cond)):
+                return False
+            if (p_cond <= 0) is sp.S.true or (p_inter > p_cond) is sp.S.true:
+                return False
+            truth = sp.simplify(p_inter / p_cond)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "product":
+            if not draft.given_probs:
+                return False
+            p_base = draft.given_probs.get("P(B)")
+            p_cond = draft.given_probs.get("P(A|B)")
+            if p_base is None or p_cond is None:
+                return False
+            if not (_is_prob_in_unit_interval(p_base) and _is_prob_in_unit_interval(p_cond)):
+                return False
+            truth = sp.simplify(p_base * p_cond)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "total_probability":
+            if not draft.given_probs:
+                return False
+            p_a = draft.given_probs.get("P(A)")
+            p_ba = draft.given_probs.get("P(B|A)")
+            p_bna = draft.given_probs.get("P(B|Ā)")
+            if p_a is None or p_ba is None or p_bna is None:
+                return False
+            if not all(_is_prob_in_unit_interval(x) for x in (p_a, p_ba, p_bna)):
+                return False
+            truth = sp.simplify(p_a * p_ba + (1 - p_a) * p_bna)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "bayes":
+            if not draft.given_probs:
+                return False
+            p_a = draft.given_probs.get("P(A)")
+            p_ba = draft.given_probs.get("P(B|A)")
+            p_bna = draft.given_probs.get("P(B|Ā)")
+            if p_a is None or p_ba is None or p_bna is None:
+                return False
+            if not all(_is_prob_in_unit_interval(x) for x in (p_a, p_ba, p_bna)):
+                return False
+            p_b = sp.simplify(p_a * p_ba + (1 - p_a) * p_bna)
+            if (p_b <= 0) is sp.S.true:
+                return False
+            num = (1 - p_a) * p_bna if draft.bayes_complement_target else p_a * p_ba
+            truth = sp.simplify(num / p_b)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        if draft.kind == "binomial":
+            n = draft.binomial_n
+            p = draft.binomial_p
+            k = draft.binomial_k
+            op = draft.binomial_op
+            if (
+                not isinstance(n, int)
+                or not isinstance(k, int)
+                or p is None
+                or op is None
+                or n < 1
+                or k < 0
+                or k > n
+                or not _is_prob_in_unit_interval(p)
+            ):
+                return False
+            if op == "=":
+                j_range = range(k, k + 1)
+            elif op == "<=":
+                j_range = range(0, k + 1)
+            elif op == "<":
+                j_range = range(0, k)
+            elif op == ">=":
+                j_range = range(k, n + 1)
+            elif op == ">":
+                j_range = range(k + 1, n + 1)
+            else:
+                return False
+
+            q = sp.simplify(1 - p)
+            total = sp.Integer(0)
+            for j in j_range:
+                total += sp.binomial(n, j) * (p**j) * (q ** (n - j))
+            truth = sp.simplify(total)
+            return _is_prob_in_unit_interval(truth) and _expressions_equal(draft.result_prob, truth)
+
+        return False
+    except Exception:
+        return False
+
+
+def _matrices_equal(m1: sp.Matrix, m2: sp.Matrix) -> bool:
+    """Verify exact entry-by-entry SymPy equality of two matrices."""
+    if m1.shape != m2.shape:
+        return False
+    for r in range(m1.rows):
+        for c in range(m1.cols):
+            if sp.simplify(m1[r, c] - m2[r, c]) != 0:
+                return False
+    return True
+
+
+def verify_matrix_solution(draft: MatrixDraft) -> bool:
+    """
+    Independently verify Matrix Algebra results using exact `sympy.Matrix`
+    operations (addition, subtraction, scalar product, multiplication,
+    transpose, determinant, inverse, and `AX = B`).
+    """
+    if not draft.steps or not isinstance(draft.matrix_a, sp.Matrix):
+        return False
+
+    try:
+        A = draft.matrix_a
+
+        if draft.kind == "add":
+            if draft.matrix_b is None or draft.result_matrix is None:
+                return False
+            if A.shape != draft.matrix_b.shape:
+                return False
+            return _matrices_equal(draft.result_matrix, A + draft.matrix_b)
+
+        if draft.kind == "sub":
+            if draft.matrix_b is None or draft.result_matrix is None:
+                return False
+            if A.shape != draft.matrix_b.shape:
+                return False
+            return _matrices_equal(draft.result_matrix, A - draft.matrix_b)
+
+        if draft.kind == "scalar_mul":
+            if draft.scalar_k is None or draft.result_matrix is None:
+                return False
+            return _matrices_equal(draft.result_matrix, draft.scalar_k * A)
+
+        if draft.kind == "mul":
+            if draft.matrix_b is None or draft.result_matrix is None:
+                return False
+            if A.cols != draft.matrix_b.rows:
+                return False
+            return _matrices_equal(draft.result_matrix, A * draft.matrix_b)
+
+        if draft.kind == "transpose":
+            if draft.result_matrix is None:
+                return False
+            return _matrices_equal(draft.result_matrix, A.T)
+
+        if draft.kind == "det":
+            if A.rows != A.cols or draft.result_scalar is None:
+                return False
+            truth = sp.simplify(A.det())
+            return _expressions_equal(draft.result_scalar, truth)
+
+        if draft.kind == "inverse":
+            if A.rows != A.cols:
+                return False
+            det_a = sp.simplify(A.det())
+            if draft.is_singular:
+                return det_a == 0 and draft.result_matrix is None
+            if det_a == 0 or draft.result_matrix is None:
+                return False
+            truth = A.inv()
+            if not _matrices_equal(draft.result_matrix, truth):
+                return False
+            eye_n = sp.eye(A.rows)
+            return _matrices_equal(A * draft.result_matrix, eye_n) and _matrices_equal(
+                draft.result_matrix * A, eye_n
+            )
+
+        if draft.kind == "linear_system":
+            if A.rows != A.cols or draft.matrix_b is None or A.rows != draft.matrix_b.rows:
+                return False
+            det_a = sp.simplify(A.det())
+            if draft.is_singular:
+                return det_a == 0 and draft.result_matrix is None
+            if det_a == 0 or draft.result_matrix is None:
+                return False
+            truth = A.inv() * draft.matrix_b
+            if not _matrices_equal(draft.result_matrix, truth):
+                return False
+            return _matrices_equal(A * draft.result_matrix, draft.matrix_b)
 
         return False
     except Exception:

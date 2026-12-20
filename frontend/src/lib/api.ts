@@ -89,6 +89,14 @@ const SUPPORTED_TOPICS: BilingualText[] = [
     en: "Combinatorics: Factorials (n!), Arrangements (Aₙᵏ), Combinations (Cₙᵏ) & Equations in n",
   },
   {
+    km: "ប្រូបាប៊ីលីតេ៖ បន្សំ P(A), ព្រឹត្តិការណ៍ផ្ទុយ, ប្រជុំ/ប្រសព្វ, មានលក្ខខណ្ឌ, Bayes និងទ្វេធា X ~ B(n, p)",
+    en: "Probability: Combinatorial P(A), Complement, Union/Intersection, Conditional, Bayes & Binomial X ~ B(n, p)",
+  },
+  {
+    km: "ម៉ាទ្រីស (1×1 ដល់ 3×3)៖ បូក ដក គុណ ត្រង់ស្ប៉ូសេ, ដេទែមីណង់ det(A), ម៉ាទ្រីសច្រាស A⁻¹ និង AX = B",
+    en: "Matrices (1×1 to 3×3): Add, Subtract, Multiply, Transpose, Determinant, Inverse A⁻¹ & AX = B",
+  },
+  {
     km: "សមីការត្រីកោណមាត្រ៖ មូលដ្ឋាន (sin, cos, tan, cot) និងសមីការដឺក្រេទី ២",
     en: "Trigonometric Equations: Basic (sin, cos, tan, cot) & Quadratic-in-Trig Equations",
   },
@@ -179,6 +187,18 @@ function getDomainLabel(domain: string): BilingualText {
       en: "Combinatorics",
     };
   }
+  if (domain === "probability") {
+    return {
+      km: "ប្រូបាប៊ីលីតេ",
+      en: "Probability",
+    };
+  }
+  if (domain === "matrices") {
+    return {
+      km: "ម៉ាទ្រីស",
+      en: "Matrices",
+    };
+  }
   if (domain === "trig_eq") {
     return {
       km: "សមីការត្រីកោណមាត្រ",
@@ -260,6 +280,12 @@ function getFormalIntroKhmer(domain: string): string {
   }
   if (domain === "combinatorics") {
     return "គណនា ឬដោះស្រាយចម្លាស់-បន្សំ";
+  }
+  if (domain === "probability") {
+    return "គណនាប្រូបាប៊ីលីតេ";
+  }
+  if (domain === "matrices") {
+    return "គណនាម៉ាទ្រីស";
   }
   if (domain === "trig_eq") {
     return "ដោះស្រាយសមីការត្រីកោណមាត្រ";

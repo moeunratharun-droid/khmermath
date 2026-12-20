@@ -340,6 +340,58 @@ class Vector3DDraft:
     final_answer_latex: str = ""
 
 
+@dataclass
+class ProbabilityDraft:
+    """Unverified Formula Probability draft for independent SymPy verification."""
+
+    steps: list[SolutionStep]
+    kind: Literal[
+        "combinatorial",
+        "complement",
+        "union",
+        "intersection",
+        "conditional",
+        "product",
+        "total_probability",
+        "bayes",
+        "binomial",
+    ]
+    result_prob: sp.Expr
+    final_answer_latex: str
+    combinatorial_num_expr: sp.Expr | None = None
+    combinatorial_den_expr: sp.Expr | None = None
+    given_probs: dict[str, sp.Expr] | None = None
+    bayes_complement_target: bool = False
+    binomial_n: int | None = None
+    binomial_p: sp.Expr | None = None
+    binomial_op: Literal["=", "<=", "<", ">=", ">"] | None = None
+    binomial_k: int | None = None
+
+
+@dataclass
+class MatrixDraft:
+    """Unverified Matrix Algebra draft for independent SymPy Matrix verification."""
+
+    steps: list[SolutionStep]
+    kind: Literal[
+        "add",
+        "sub",
+        "scalar_mul",
+        "mul",
+        "transpose",
+        "det",
+        "inverse",
+        "linear_system",
+    ]
+    matrix_a: sp.Matrix
+    matrix_b: sp.Matrix | None = None
+    scalar_k: sp.Expr | None = None
+    result_matrix: sp.Matrix | None = None
+    result_scalar: sp.Expr | None = None
+    is_singular: bool = False
+    final_answer_latex: str = ""
+
+
 class BaseSolver(ABC):
     """Abstract base class for all MoEYS domain solvers."""
 

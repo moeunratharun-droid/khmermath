@@ -147,6 +147,16 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
     { id: "c-vecdot", latexLabel: "\\vec{u}\\cdot\\vec{v}", insert: "\\vec{u}\\cdot\\vec{v}", ariaLabel: "3D dot product", compact: true },
     { id: "c-veccross", latexLabel: "\\vec{u}\\times\\vec{v}", insert: "\\vec{u}\\times\\vec{v}", ariaLabel: "3D cross product", compact: true },
     { id: "c-distmp", latexLabel: "d(M,P)", insert: "d(M(#0,#?,#?), #?)", ariaLabel: "Point to plane distance", compact: true },
+    // Row 9 (Batch 5B: Formula Probability templates)
+    { id: "c-prob-union", latexLabel: "P(A\\cup B)", insert: "P(A \\cup B)", ariaLabel: "Probability union P(A or B)", compact: true },
+    { id: "c-prob-inter", latexLabel: "P(A\\cap B)", insert: "P(A \\cap B)", ariaLabel: "Probability intersection P(A and B)", compact: true },
+    { id: "c-prob-cond", latexLabel: "P(A|B)", insert: "P(A|B)", ariaLabel: "Conditional probability P(A given B)", compact: true },
+    { id: "c-prob-binom", latexLabel: "X\\!\\sim\\!B(\\square,\\square)", insert: "X \\sim B(#0,#?)", ariaLabel: "Binomial distribution X ~ B(n, p)", compact: true },
+    // Row 10 (Batch 5B: Matrices templates)
+    { id: "c-mat-2x2", latexLabel: "\\bigl(\\begin{smallmatrix}\\square&\\square\\\\\\square&\\square\\end{smallmatrix}\\bigr)", insert: "\\begin{pmatrix}#0 & #? \\\\ #? & #?\\end{pmatrix}", ariaLabel: "2 by 2 matrix", compact: true },
+    { id: "c-mat-3x3", latexLabel: "(3\\times 3)", insert: "\\begin{pmatrix}#0 & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #?\\end{pmatrix}", ariaLabel: "3 by 3 matrix", compact: true },
+    { id: "c-mat-det", latexLabel: "\\det(\\square)", insert: "\\det(#0)", ariaLabel: "Matrix determinant", compact: true },
+    { id: "c-mat-inv", latexLabel: "\\square^{-1}", insert: "#0^{-1}", ariaLabel: "Matrix inverse", compact: true },
   ],
 };
 
