@@ -2,10 +2,13 @@
 
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { MathfieldElement } from "mathlive";
 import type { Language } from "@/types/solver";
@@ -160,6 +163,69 @@ const KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
   ],
 };
 
+/**
+ * Clean pasted math text (from chat, notes, or PDFs) into clean LaTeX for MathLive:
+ * - trims outer whitespace and optional markdown backticks/code fences
+ * - strips outer `$...$`, `$$...$$`, `\(...\)`, `\[...\]` math delimiters
+ * - collapses line breaks into single spaces without dropping any variables (e.g. `x`)
+ */
+function cleanPastedMath(raw: string): string {
+  let text = raw.replace(/\u200B|\uFEFF/g, "").trim();
+  if (!text) return "";
+
+  // Strip fenced markdown blocks like ```latex ... ```
+  const fenceMatch = text.match(/^```(?:latex|tex|math)?\s*([\s\S]*?)\s*```$/i);
+  if (fenceMatch) {
+    text = fenceMatch[1].trim();
+  }
+
+  // Strip wrapping single/double backticks
+  if (text.length >= 2 && text.startsWith("`") && text.endsWith("`")) {
+    text = text.slice(1, -1).trim();
+  }
+
+  // Iteratively strip outer math delimiters ($$, $, \[...\], \(...\))
+  let changed = true;
+  while (changed && text.length >= 2) {
+    changed = false;
+    if (text.length >= 4 && text.startsWith("$$") && text.endsWith("$$")) {
+      text = text.slice(2, -2).trim();
+      changed = true;
+    } else if (
+      text.length >= 2 &&
+      text.startsWith("$") &&
+      text.endsWith("$") &&
+      !text.slice(1, -1).includes("$")
+    ) {
+      text = text.slice(1, -1).trim();
+      changed = true;
+    } else if (
+      text.length >= 4 &&
+      text.startsWith("\\[") &&
+      text.endsWith("\\]")
+    ) {
+      text = text.slice(2, -2).trim();
+      changed = true;
+    } else if (
+      text.length >= 4 &&
+      text.startsWith("\\(") &&
+      text.endsWith("\\)")
+    ) {
+      text = text.slice(2, -2).trim();
+      changed = true;
+    }
+  }
+
+  // Normalize Unicode minus sign and collapse line breaks without dropping any characters
+  text = text
+    .replace(/\u2212/g, "-")
+    .replace(/\r\n|\r|\n/g, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+
+  return text;
+}
+
 export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
   function MathInputPad(
     {
@@ -177,10 +243,86 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
   ) {
     const t = UI_STRINGS[language];
     const mathFieldRef = useRef<MathfieldElement | null>(null);
+    const fallbackInputRef = useRef<HTMLInputElement | null>(null);
+    const copyTimerRef = useRef<number | null>(null);
+    const pasteTimerRef = useRef<number | null>(null);
     const lastExternalValueRef = useRef<string>(value);
     const [activeTab, setActiveTab] = useState<KeypadTab>("numbers");
     const [isMathLiveReady, setIsMathLiveReady] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [pasted, setPasted] = useState(false);
+    const [showPasteFallback, setShowPasteFallback] = useState(false);
+    const [fallbackText, setFallbackText] = useState("");
+
+    const flashPasted = useCallback(() => {
+      setPasted(true);
+      if (pasteTimerRef.current !== null) {
+        window.clearTimeout(pasteTimerRef.current);
+      }
+      pasteTimerRef.current = window.setTimeout(() => {
+        setPasted(false);
+        pasteTimerRef.current = null;
+      }, 1500);
+    }, []);
+
+    const commitPastedLatex = useCallback(
+      (raw: string, mode: "replace" | "insert" = "replace"): boolean => {
+        const cleaned = cleanPastedMath(raw);
+        if (!cleaned) return false;
+
+        const mf = mathFieldRef.current;
+        if (mf) {
+          if (mode === "insert" && mf.value.trim().length > 0) {
+            mf.focus();
+            mf.insert(cleaned, {
+              format: "latex",
+              selectionMode: "after",
+              focus: true,
+              feedback: false,
+            });
+            const next = mf.value;
+            lastExternalValueRef.current = next;
+            onChange(next);
+          } else {
+            lastExternalValueRef.current = cleaned;
+            mf.setValue(cleaned, { silenceNotifications: true });
+            mf.focus();
+            onChange(cleaned);
+          }
+        } else {
+          const current = lastExternalValueRef.current;
+          const next =
+            mode === "insert" && current.trim().length > 0
+              ? `${current}${cleaned}`
+              : cleaned;
+          lastExternalValueRef.current = next;
+          onChange(next);
+        }
+
+        flashPasted();
+        return true;
+      },
+      [flashPasted, onChange]
+    );
+
+    // Clean up confirmation timers on unmount.
+    useEffect(() => {
+      return () => {
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        if (pasteTimerRef.current !== null) {
+          window.clearTimeout(pasteTimerRef.current);
+        }
+      };
+    }, []);
+
+    // Auto-focus inline fallback input whenever it opens.
+    useEffect(() => {
+      if (showPasteFallback) {
+        fallbackInputRef.current?.focus();
+      }
+    }, [showPasteFallback]);
 
     // Load MathLive web component on client only (avoids SSR window errors).
     useEffect(() => {
@@ -226,14 +368,28 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
         }
       };
 
+      // Intercept native paste events so MathLive never strips variables (e.g. `x`)
+      // or leaves `$`/`$$`/`\(...\)` delimiters behind.
+      const handleNativePaste = (event: ClipboardEvent) => {
+        const raw = event.clipboardData?.getData("text/plain") ?? "";
+        if (!raw) return;
+        const cleaned = cleanPastedMath(raw);
+        if (!cleaned) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        commitPastedLatex(cleaned, mf.value.trim() ? "insert" : "replace");
+      };
+
       mf.addEventListener("input", handleInput);
       mf.addEventListener("keydown", handleKeyDown);
+      mf.addEventListener("paste", handleNativePaste, true);
 
       return () => {
         mf.removeEventListener("input", handleInput);
         mf.removeEventListener("keydown", handleKeyDown);
+        mf.removeEventListener("paste", handleNativePaste, true);
       };
-    }, [isMathLiveReady, onChange, onSolve]);
+    }, [commitPastedLatex, isMathLiveReady, onChange, onSolve]);
 
     // Sync MathLive ONLY when `value` changes externally.
     useEffect(() => {
@@ -308,12 +464,94 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
     async function handleCopyLatex() {
       const trimmed = value.trim();
       if (!trimmed) return;
+      let ok = false;
       try {
-        await navigator.clipboard.writeText(trimmed);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
+        if (
+          typeof navigator !== "undefined" &&
+          navigator.clipboard &&
+          typeof navigator.clipboard.writeText === "function"
+        ) {
+          await navigator.clipboard.writeText(trimmed);
+          ok = true;
+        }
       } catch {
-        // Ignore clipboard failures on non-HTTPS origins
+        ok = false;
+      }
+
+      if (!ok && typeof document !== "undefined") {
+        try {
+          const el = document.createElement("textarea");
+          el.value = trimmed;
+          el.setAttribute("readonly", "");
+          el.style.position = "fixed";
+          el.style.opacity = "0";
+          document.body.appendChild(el);
+          el.select();
+          ok = document.execCommand("copy");
+          document.body.removeChild(el);
+        } catch {
+          ok = false;
+        }
+      }
+
+      if (ok) {
+        setCopied(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 1500);
+      }
+    }
+
+    // Call navigator.clipboard.readText() directly inside the click gesture
+    // (required on iOS Safari to trigger the native Paste bubble).
+    async function handlePasteClick() {
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.readText === "function"
+      ) {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (commitPastedLatex(text, "replace")) {
+            setShowPasteFallback(false);
+            setFallbackText("");
+            return;
+          }
+        } catch {
+          // Permission denied, non-HTTPS, or iOS restriction -> show inline fallback
+        }
+      }
+      setShowPasteFallback((prev) => !prev);
+    }
+
+    function handleFallbackPaste(event: ReactClipboardEvent<HTMLInputElement>) {
+      const raw = event.clipboardData?.getData("text/plain") ?? "";
+      if (!raw) return;
+      if (commitPastedLatex(raw, "replace")) {
+        event.preventDefault();
+        setFallbackText("");
+        setShowPasteFallback(false);
+      }
+    }
+
+    function handleFallbackApply() {
+      if (commitPastedLatex(fallbackText, "replace")) {
+        setFallbackText("");
+        setShowPasteFallback(false);
+      }
+    }
+
+    function handleFallbackKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        handleFallbackApply();
+      } else if (event.key === "Escape") {
+        setShowPasteFallback(false);
+        setFallbackText("");
       }
     }
 
@@ -323,8 +561,8 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
       <div className="flex flex-col gap-3">
         {/* 1. Clutter-Free MathLive Input Card */}
         <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:border-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none dark:focus-within:border-[#71717A]">
-          <div className="flex items-center gap-2">
-            <div className="relative flex min-h-[56px] min-w-0 flex-1 items-center">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <div className="relative flex min-h-[52px] min-w-0 flex-1 items-center sm:min-h-[56px]">
               {isMathLiveReady ? (
                 <math-field
                   ref={mathFieldRef}
@@ -355,8 +593,8 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
               )}
             </div>
 
-            {/* Subtle Camera Scan, Copy LaTeX & Clear (×) Actions */}
-            <div className="flex shrink-0 items-center gap-1">
+            {/* Subtle Camera Scan, 1-Tap Paste, Copy & Clear (×) Actions */}
+            <div className="flex shrink-0 items-center justify-end gap-1 border-t border-[#F1F5F9] pt-1.5 sm:border-t-0 sm:pt-0 dark:border-[#1E1E22]">
               {onOpenCameraScan && (
                 <button
                   type="button"
@@ -364,7 +602,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
                   onClick={onOpenCameraScan}
                   aria-label={t.scanMathLabel}
                   title={t.scanMathLabel}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-all hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] sm:h-9 sm:w-9 dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] dark:focus-visible:ring-[#FAFAFA]"
                 >
                   <svg
                     className="h-4 w-4"
@@ -384,12 +622,54 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
 
               <button
                 type="button"
+                onClick={() => void handlePasteClick()}
+                aria-label={pasted ? t.pastedLabel : t.pasteLatexLabel}
+                title={pasted ? t.pastedLabel : t.pasteLatexLabel}
+                aria-expanded={showPasteFallback}
+                className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] sm:h-9 sm:w-9 dark:focus-visible:ring-[#FAFAFA] ${
+                  showPasteFallback
+                    ? "border-[#DBEAFE] bg-[#EFF6FF] text-[#0A84FF] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FAFAFA]"
+                    : "border-transparent text-[#64748B] hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+                }`}
+              >
+                {pasted ? (
+                  <svg
+                    className="h-4 w-4 text-[#059669] dark:text-[#10B981]"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                ) : (
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void handleCopyLatex()}
                 disabled={!hasContent}
                 aria-label={copied ? t.copiedLabel : t.copyLatexLabel}
                 title={copied ? t.copiedLabel : t.copyLatexLabel}
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] disabled:opacity-35 dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-all hover:border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0A84FF] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] disabled:opacity-35 sm:h-9 sm:w-9 dark:text-[#71717A] dark:hover:border-[#27272A] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] dark:focus-visible:ring-[#FAFAFA]"
               >
                 {copied ? (
                   <svg
@@ -428,7 +708,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
                 disabled={!hasContent}
                 aria-label={t.clearButton}
                 title={t.clearButton}
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-colors hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-35 dark:text-[#71717A] dark:hover:border-[#3F2024] dark:hover:bg-[#26181A] dark:hover:text-[#F87171]"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-transparent text-[#64748B] transition-all hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] disabled:opacity-35 sm:h-9 sm:w-9 dark:text-[#71717A] dark:hover:border-[#3F2024] dark:hover:bg-[#26181A] dark:hover:text-[#F87171] dark:focus-visible:ring-[#F87171]"
               >
                 <svg
                   className="h-4 w-4"
@@ -446,6 +726,48 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
               </button>
             </div>
           </div>
+
+          {/* Inline iOS / HTTP Fallback Paste Input (only visible if clipboard API is unavailable/blocked) */}
+          {showPasteFallback && (
+            <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1.5 dark:border-[#27272A] dark:bg-[#18181B]">
+              <input
+                ref={fallbackInputRef}
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                value={fallbackText}
+                onChange={(e) => setFallbackText(e.target.value)}
+                onPaste={handleFallbackPaste}
+                onKeyDown={handleFallbackKeyDown}
+                placeholder={t.pasteFallbackPlaceholder}
+                aria-label={t.pasteFallbackPlaceholder}
+                className="khmer-safe min-h-[44px] min-w-0 flex-1 bg-transparent px-2 text-base text-[#0F172A] placeholder:text-[#64748B] focus:outline-none sm:min-h-[36px] sm:text-sm dark:text-[#FAFAFA] dark:placeholder:text-[#71717A]"
+              />
+              <button
+                type="button"
+                onClick={handleFallbackApply}
+                disabled={!fallbackText.trim()}
+                aria-label={t.pasteApplyLabel}
+                className="khmer-safe flex h-11 shrink-0 items-center justify-center rounded-lg bg-[#0A84FF] px-3 text-xs font-semibold text-[#FFFFFF] transition-colors hover:bg-[#0070E0] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] disabled:opacity-40 sm:h-9 dark:bg-[#F4F4F5] dark:text-[#09090B] dark:hover:bg-[#FFFFFF] dark:focus-visible:ring-[#FAFAFA]"
+              >
+                {t.pasteApplyLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPasteFallback(false);
+                  setFallbackText("");
+                }}
+                aria-label={language === "km" ? "បិទ" : "Close"}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition-colors hover:bg-[#E2E8F0]/60 hover:text-[#0F172A] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] sm:h-9 sm:w-9 dark:text-[#71717A] dark:hover:bg-[#27272A] dark:hover:text-[#FAFAFA] dark:focus-visible:ring-[#FAFAFA]"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           {errorMessage && (
             <p className="khmer-safe mt-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#DC2626] dark:border-[#3F2024] dark:bg-[#26181A] dark:text-[#F87171]">

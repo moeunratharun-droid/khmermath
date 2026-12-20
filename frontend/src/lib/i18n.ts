@@ -9,6 +9,10 @@ export interface UiStrings {
   clearButton: string;
   copyLatexLabel: string;
   copiedLabel: string;
+  pasteLatexLabel: string;
+  pastedLabel: string;
+  pasteFallbackPlaceholder: string;
+  pasteApplyLabel: string;
   scanMathLabel: string;
   scanReadyNotice: string;
   formulasButton: string;
@@ -39,8 +43,12 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     solveButton: "ដោះស្រាយលំហាត់",
     solvingButton: "កំពុងដោះស្រាយ...",
     clearButton: "លុប",
-    copyLatexLabel: "ចម្លង LaTeX",
+    copyLatexLabel: "ចម្លង",
     copiedLabel: "បានចម្លង",
+    pasteLatexLabel: "បិទភ្ជាប់",
+    pastedLabel: "បានបិទភ្ជាប់",
+    pasteFallbackPlaceholder: "បិទភ្ជាប់នៅទីនេះ...",
+    pasteApplyLabel: "បញ្ចូល",
     scanMathLabel: "ស្កេនលំហាត់",
     scanReadyNotice: "ស្កេនរួចរាល់ — សូមពិនិត្យរូបមន្តមុនចុចដោះស្រាយ",
     formulasButton: "រូបមន្ត",
@@ -70,8 +78,12 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     solveButton: "Solve Problem",
     solvingButton: "Solving...",
     clearButton: "Clear",
-    copyLatexLabel: "Copy LaTeX",
+    copyLatexLabel: "Copy",
     copiedLabel: "Copied",
+    pasteLatexLabel: "Paste",
+    pastedLabel: "Pasted",
+    pasteFallbackPlaceholder: "Paste here...",
+    pasteApplyLabel: "Apply",
     scanMathLabel: "Scan Math",
     scanReadyNotice: "Scanned — check the expression before solving",
     formulasButton: "Formulas",
