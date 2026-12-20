@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Language, SolveResponse } from "@/types/solver";
+import type { AppMode } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import { solveProblemApi } from "@/lib/api";
 import { QUICK_EXAMPLES } from "@/data/mockSolutions";
@@ -21,6 +22,10 @@ import {
 import { FormalSolution } from "@/components/FormalSolution";
 import { FinalAnswerBox } from "@/components/FinalAnswerBox";
 import { UnsupportedCard } from "@/components/UnsupportedCard";
+import {
+  FunctionStudyWorkspace,
+  type FunctionStudyWorkspaceHandle,
+} from "@/components/function-study/FunctionStudyWorkspace";
 
 const THEME_STORAGE_KEY = "khmermath-theme";
 const THEME_EVENT = "khmermath-theme-change";
@@ -48,6 +53,7 @@ function getServerThemeSnapshot(): ThemeMode {
 }
 
 export default function Home() {
+  const [appMode, setAppMode] = useState<AppMode>("solve");
   const [language, setLanguage] = useState<Language>("km");
   const [latexInput, setLatexInput] = useState<string>("");
   const [result, setResult] = useState<SolveResponse | null>(null);
@@ -59,6 +65,7 @@ export default function Home() {
   const [formulaToast, setFormulaToast] = useState<boolean>(false);
   const [inputPulse, setInputPulse] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
+  const fsWorkspaceRef = useRef<FunctionStudyWorkspaceHandle | null>(null);
   const scanNoticeTimerRef = useRef<number | null>(null);
   const formulaToastTimerRef = useRef<number | null>(null);
   const inputPulseTimerRef = useRef<number | null>(null);
@@ -145,14 +152,18 @@ export default function Home() {
 
   const handleInsertSymbolFromDrawer = useCallback(
     (symbolLatex: string) => {
-      setErrorMessage(null);
-      setResult(null);
-      if (mathPadRef.current) {
-        mathPadRef.current.insertLatex(symbolLatex);
+      if (appMode === "function-study") {
+        fsWorkspaceRef.current?.insertLatex(symbolLatex);
       } else {
-        setLatexInput((prev) => prev + symbolLatex);
+        setErrorMessage(null);
+        setResult(null);
+        if (mathPadRef.current) {
+          mathPadRef.current.insertLatex(symbolLatex);
+        } else {
+          setLatexInput((prev) => prev + symbolLatex);
+        }
+        triggerInputPulse();
       }
-      triggerInputPulse();
       setFormulaToast(true);
       if (formulaToastTimerRef.current !== null) {
         window.clearTimeout(formulaToastTimerRef.current);
@@ -162,11 +173,12 @@ export default function Home() {
         formulaToastTimerRef.current = null;
       }, 1800);
     },
-    [triggerInputPulse]
+    [appMode, triggerInputPulse]
   );
 
   const handleTryFormulaExample = useCallback(
     (exampleLatex: string) => {
+      setAppMode("solve");
       setErrorMessage(null);
       setShowScanNotice(false);
       setResult(null);
@@ -222,7 +234,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#000000] dark:text-[#FAFAFA]">
+    <div className="flex min-h-screen flex-col bg-[var(--fh-canvas)] text-[var(--fh-text)]">
       <Header
         language={language}
         onLanguageChange={setLanguage}
@@ -230,11 +242,14 @@ export default function Home() {
         onToggleTheme={handleToggleTheme}
         onOpenFormulas={() => setIsFormulasOpen(true)}
         onLogoClick={handleResetToInput}
+        appMode={appMode}
+        onAppModeChange={setAppMode}
       />
 
-      {/* Responsive Workspace: single-column stack on mobile (390px+), 2-column split on desktop (lg+) */}
+      {/* Responsive Workspace: single-column stack on mobile (375px+), 2-column split on desktop (lg+) */}
       <main className="mx-auto w-full max-w-[1120px] flex-1 px-3.5 py-4 sm:px-6 lg:py-6">
-        <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
+        <div className={appMode === "solve" ? "block" : "hidden"}>
+          <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
           {/* Left Column: Math Input Card + Primary Solve Button + Keypad */}
           <div
             className={`lg:col-span-5 ${
@@ -310,6 +325,14 @@ export default function Home() {
               </div>
             )}
           </div>
+          </div>
+        </div>
+
+        <div className={appMode === "function-study" ? "block" : "hidden"}>
+          <FunctionStudyWorkspace
+            ref={fsWorkspaceRef}
+            language={language}
+          />
         </div>
       </main>
 

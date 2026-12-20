@@ -3,6 +3,10 @@ import type {
   SolveResponse,
   SolutionStep,
 } from "@/types/solver";
+import type {
+  FunctionStudyRequest,
+  FunctionStudyResponse,
+} from "@/types/functionStudy";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -487,5 +491,103 @@ export async function scanMathImage(
       messageEn:
         "Could not reach the scan server. Please check your connection and try again.",
     };
+  }
+}
+
+export type FunctionStudyApiResult =
+  | {
+      ok: true;
+      data: FunctionStudyResponse;
+    }
+  | {
+      ok: false;
+      httpStatus: number;
+      messageKm: string;
+      messageEn: string;
+    };
+
+interface ApiFunctionStudyErrorRaw {
+  message_km?: string;
+  message_en?: string;
+  detail?: string | Array<{ msg?: string }>;
+}
+
+/**
+ * Call the live FastAPI `POST /api/function-study` endpoint with clean
+ * timeout handling and bilingual error parsing.
+ */
+export async function solveFunctionStudy(
+  payload: FunctionStudyRequest,
+  timeoutMs: number = 25000
+): Promise<FunctionStudyApiResult> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/function-study`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiFunctionStudyErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      } else if (Array.isArray(errObj.detail) && errObj.detail.length > 0) {
+        const firstMsg = errObj.detail[0]?.msg;
+        if (typeof firstMsg === "string" && firstMsg.trim()) {
+          fallbackDetail = firstMsg;
+        }
+      }
+
+      return {
+        ok: false,
+        httpStatus: response.status,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចដោះស្រាយលំហាត់សិក្សាអនុគមន៍នេះបានទេ។ សូមពិនិត្យកន្សោមអនុគមន៍ ឬប៉ារ៉ាម៉ែត្រឡើងវិញ។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    return {
+      ok: true,
+      data: raw as FunctionStudyResponse,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        messageKm:
+          "ការគណនាប្រើពេលយូរពេក។ សូមសាកល្បងកាត់បន្ថយចំនួនសំណួរ ឬសាកល្បងម្តងទៀត។",
+        messageEn:
+          "The request timed out. Please simplify the study tasks or try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
+      messageEn:
+        "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
   }
 }

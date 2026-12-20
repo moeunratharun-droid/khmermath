@@ -48,6 +48,100 @@ export interface UiStrings {
     functions: string;
     calculus: string;
   };
+  // Header mode toggle
+  modeSolve: string;
+  modeFunctionStudy: string;
+  // Function Study (Batch 6B)
+  fsManualTab: string;
+  fsScanTab: string;
+  fsScanHeading: string;
+  fsScanPrimaryButton: string;
+  fsScanPendingNotice: string;
+  fsSwitchToManualButton: string;
+  fsPrimaryFnTitle: string;
+  fsPrimaryFnPlaceholder: string;
+  fsAuxFnTitle: string;
+  fsAuxFnAddButton: string;
+  fsAuxFnRemoveButton: string;
+  fsAuxFnPlaceholder: string;
+  fsDomainOptionalLabel: string;
+  fsDomainPlaceholder: string;
+  fsPreviewLabel: string;
+  fsHintsTitle: string;
+  fsHintsAddButton: string;
+  fsHintsEmpty: string;
+  fsHintKindLabel: string;
+  fsHintPositiveExpr: string;
+  fsHintLimitGiven: string;
+  fsHintApproxValue: string;
+  fsHintRawNote: string;
+  fsHintExprPlaceholder: string;
+  fsHintTargetPlaceholder: string;
+  fsHintValuePlaceholder: string;
+  fsHintNotePlaceholder: string;
+  fsCoreTasksLabel: string;
+  fsAddPartButton: string;
+  fsPreSolveTitle: string;
+  fsEditButton: string;
+  fsDoneButton: string;
+  fsSolveButton: string;
+  fsSolvingButton: string;
+  fsActivePartsUnit: string;
+  fsActiveHintsUnit: string;
+  fsNoTasksSelected: string;
+  fsEmptyFunctionError: string;
+  fsSolutionHeading: string;
+  fsThereforeLabel: string;
+  fsUnsupportedTaskNotice: string;
+  fsNeedsManualNotice: string;
+  fsVariationTableTitle: string;
+  fsExtremaLabel: string;
+  fsGraphTitle: string;
+  fsGraphAsymptotesLayer: string;
+  fsGraphTangentsLayer: string;
+  fsGraphPointsLayer: string;
+  fsTracePointLabel: string;
+  fsTracePointOff: string;
+  fsEmptyResultTitle: string;
+  fsTaskLabels: {
+    domain: string;
+    limits: string;
+    asymptotes: string;
+    derivative_verify: string;
+    variation_table: string;
+    rewrite_verify: string;
+    relative_position: string;
+    tangent_line: string;
+    ivt_root: string;
+    evaluate_points: string;
+  };
+  fsSheetTitle: string;
+  fsSheetPartType: string;
+  fsSheetTargetFn: string;
+  fsSheetLabelField: string;
+  fsSheetAddConfirm: string;
+  fsSheetCancel: string;
+  fsParamTargetExpr: string;
+  fsParamLineEq: string;
+  fsParamCompareMode: string;
+  fsParamCompareLine: string;
+  fsParamCompareFn: string;
+  fsParamTangentMode: string;
+  fsParamTangentAtX: string;
+  fsParamTangentParallel: string;
+  fsParamAbscissa: string;
+  fsParamSlope: string;
+  fsParamIntervalA: string;
+  fsParamIntervalB: string;
+  fsParamRequireUnique: string;
+  fsParamPointsList: string;
+  fsParamDerivMode: string;
+  fsParamDerivCompute: string;
+  fsParamDerivMatchExpr: string;
+  fsParamDerivMatchAux: string;
+  fsParamAsymptoteSide: string;
+  fsParamSideBoth: string;
+  fsParamValidationMissing: string;
 }
 
 export const UI_STRINGS: Record<Language, UiStrings> = {
@@ -100,6 +194,99 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       functions: "f(x)",
       calculus: "lim / ∫",
     },
+    modeSolve: "គណនា",
+    modeFunctionStudy: "សិក្សាអនុគមន៍",
+    fsManualTab: "វាយបញ្ចូលផ្ទាល់",
+    fsScanTab: "ស្កេនលំហាត់អនុគមន៍",
+    fsScanHeading: "ស្កេនលំហាត់អនុគមន៍",
+    fsScanPrimaryButton: "ថត ឬជ្រើសរូបលំហាត់",
+    fsScanPendingNotice:
+      "មុខងារបំប្លែងរូបភាពលំហាត់អនុគមន៍នឹងដាក់ឱ្យប្រើក្នុងដំណាក់កាលបន្ទាប់។ អ្នកអាចវាយបញ្ចូលផ្ទាល់បានភ្លាមៗ។",
+    fsSwitchToManualButton: "ប្ដូរទៅវាយបញ្ចូលផ្ទាល់",
+    fsPrimaryFnTitle: "អនុគមន៍គោល",
+    fsPrimaryFnPlaceholder: "ឧ. x^2 - 2x + 3 ឬ \\frac{x^2+1}{x-1}",
+    fsAuxFnTitle: "អនុគមន៍ជំនួយ",
+    fsAuxFnAddButton: "+ អនុគមន៍ជំនួយ",
+    fsAuxFnRemoveButton: "ដកចេញ",
+    fsAuxFnPlaceholder: "ឧ. x^2 + e^x - 1",
+    fsDomainOptionalLabel: "ដែនកំណត់បន្ថែម (ជាជម្រើស)",
+    fsDomainPlaceholder: "ឧ. (0, +oo) ឬ x != 1",
+    fsPreviewLabel: "មើលរូបមន្តជាមុន",
+    fsHintsTitle: "ទិន្នន័យជំនួយ",
+    fsHintsAddButton: "+ បន្ថែមទិន្នន័យ",
+    fsHintsEmpty: "មិនទាន់មានទិន្នន័យជំនួយ",
+    fsHintKindLabel: "ប្រភេទទិន្នន័យ",
+    fsHintPositiveExpr: "កន្សោមវិជ្ជមាន",
+    fsHintLimitGiven: "លីមីតដែលបានឱ្យ",
+    fsHintApproxValue: "តម្លៃប្រហែល",
+    fsHintRawNote: "កំណត់ចំណាំផ្សេងៗ",
+    fsHintExprPlaceholder: "កន្សោម LaTeX (ឧ. e^x + 1)",
+    fsHintTargetPlaceholder: "ចំណុចគោលដៅ (ឧ. +oo ឬ 0+)",
+    fsHintValuePlaceholder: "តម្លៃលេខ (ឧ. 0 ឬ 2.72)",
+    fsHintNotePlaceholder: "កំណត់ចំណាំជាភាសាខ្មែរ",
+    fsCoreTasksLabel: "សំណួរសិក្សាស្នូល",
+    fsAddPartButton: "+ បន្ថែមសំណួរ",
+    fsPreSolveTitle: "Pre-solve",
+    fsEditButton: "កែសម្រួល",
+    fsDoneButton: "រួចរាល់",
+    fsSolveButton: "ដោះស្រាយ",
+    fsSolvingButton: "កំពុងដោះស្រាយ...",
+    fsActivePartsUnit: "សំណួរ",
+    fsActiveHintsUnit: "ទិន្នន័យជំនួយ",
+    fsNoTasksSelected: "សូមជ្រើសរើសយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
+    fsEmptyFunctionError: "សូមបញ្ចូលកន្សោមអនុគមន៍គោលជាមុនសិន។",
+    fsSolutionHeading: "អត្រាកំណែ",
+    fsThereforeLabel: "ដូចនេះ",
+    fsUnsupportedTaskNotice: "សំណួររងនេះមិនទាន់គាំទ្រដោយស្វ័យប្រវត្តិទេ",
+    fsNeedsManualNotice: "សូមពិនិត្យសំណួររងនេះដោយផ្ទាល់",
+    fsVariationTableTitle: "តារាងអថេរភាព",
+    fsExtremaLabel: "ចំណុចបរមា",
+    fsGraphTitle: "ក្រាបនៃអនុគមន៍",
+    fsGraphAsymptotesLayer: "អាស៊ីមតូត",
+    fsGraphTangentsLayer: "បន្ទាត់ប៉ះ",
+    fsGraphPointsLayer: "ចំណុចពិសេស",
+    fsTracePointLabel: "តាមដានចំណុច",
+    fsTracePointOff: "បិទ",
+    fsEmptyResultTitle: "អត្រាកំណែ និងក្រាបបង្ហាញនៅទីនេះ",
+    fsTaskLabels: {
+      domain: "ដែនកំណត់",
+      limits: "លីមីត",
+      asymptotes: "អាស៊ីមតូត",
+      derivative_verify: "ដេរីវេ",
+      variation_table: "តារាងអថេរភាព",
+      rewrite_verify: "ផ្ទៀងផ្ទាត់ទម្រង់សមមូល",
+      relative_position: "ទីតាំងធៀបនៃក្រាប",
+      tangent_line: "បន្ទាត់ប៉ះ",
+      ivt_root: "ផ្ទៀងផ្ទាត់ឫស (តម្លៃកណ្តាល)",
+      evaluate_points: "គណនាតម្លៃត្រង់ចំណុច",
+    },
+    fsSheetTitle: "បន្ថែមសំណួររង",
+    fsSheetPartType: "ប្រភេទសំណួរ",
+    fsSheetTargetFn: "អនុគមន៍គោលដៅ",
+    fsSheetLabelField: "លេខសម្គាល់សំណួរ",
+    fsSheetAddConfirm: "បន្ថែមសំណួរ",
+    fsSheetCancel: "បោះបង់",
+    fsParamTargetExpr: "កន្សោមគោលដៅ (LaTeX)",
+    fsParamLineEq: "សមីការបន្ទាត់ (ឧ. y = x + 1)",
+    fsParamCompareMode: "ធៀបជាមួយ",
+    fsParamCompareLine: "បន្ទាត់",
+    fsParamCompareFn: "អនុគមន៍ជំនួយ",
+    fsParamTangentMode: "លក្ខខណ្ឌបន្ទាត់ប៉ះ",
+    fsParamTangentAtX: "ត្រង់អាប់ស៊ីស",
+    fsParamTangentParallel: "ស្របនឹងបន្ទាត់ ឬមេគុណប្រាប់ទិស",
+    fsParamAbscissa: "តម្លៃអាប់ស៊ីស (ឧ. 0 ឬ 1)",
+    fsParamSlope: "មេគុណប្រាប់ទិស ឬសមីការបន្ទាត់ (ឧ. 2 ឬ y = 2x + 1)",
+    fsParamIntervalA: "ចុងឆ្វេង a",
+    fsParamIntervalB: "ចុងស្តាំ b",
+    fsParamRequireUnique: "បញ្ជាក់ភាពតែមួយគត់នៃឫស",
+    fsParamPointsList: "បញ្ជីតម្លៃ x (បំបែកដោយសញ្ញាក្បៀស ឧ. 0, 1, 2)",
+    fsParamDerivMode: "របៀបគណនាដេរីវេ",
+    fsParamDerivCompute: "គណនាផ្ទាល់",
+    fsParamDerivMatchExpr: "ផ្ទៀងផ្ទាត់នឹងកន្សោម",
+    fsParamDerivMatchAux: "ផ្ទៀងផ្ទាត់ស្មើអនុគមន៍ជំនួយ",
+    fsParamAsymptoteSide: "ទិសដៅត្រួតពិនិត្យ",
+    fsParamSideBoth: "ទាំងពីរទិស",
+    fsParamValidationMissing: "សូមបំពេញទិន្នន័យចាំបាច់សម្រាប់សំណួរនេះ។",
   },
   en: {
     inputLabel: "Enter a math problem",
@@ -150,5 +337,98 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       functions: "f(x)",
       calculus: "lim / ∫",
     },
+    modeSolve: "Solve",
+    modeFunctionStudy: "Function Study",
+    fsManualTab: "Manual",
+    fsScanTab: "Scan Function Exercise",
+    fsScanHeading: "Scan Function Exercise",
+    fsScanPrimaryButton: "Take or Upload Photo",
+    fsScanPendingNotice:
+      "Photo parsing for multi-part function exercises arrives next. You can enter the function manually right now.",
+    fsSwitchToManualButton: "Switch to Manual Input",
+    fsPrimaryFnTitle: "Primary function",
+    fsPrimaryFnPlaceholder: "e.g. x^2 - 2x + 3 or \\frac{x^2+1}{x-1}",
+    fsAuxFnTitle: "Auxiliary function",
+    fsAuxFnAddButton: "+ Auxiliary g(x)",
+    fsAuxFnRemoveButton: "Remove",
+    fsAuxFnPlaceholder: "e.g. x^2 + e^x - 1",
+    fsDomainOptionalLabel: "Domain override (optional)",
+    fsDomainPlaceholder: "e.g. (0, +oo) or x != 1",
+    fsPreviewLabel: "Live preview",
+    fsHintsTitle: "Exam Hints",
+    fsHintsAddButton: "+ Add Hint",
+    fsHintsEmpty: "No hints added",
+    fsHintKindLabel: "Hint type",
+    fsHintPositiveExpr: "Positive expression",
+    fsHintLimitGiven: "Given limit",
+    fsHintApproxValue: "Approximation value",
+    fsHintRawNote: "Raw note",
+    fsHintExprPlaceholder: "Expression LaTeX (e.g. e^x + 1)",
+    fsHintTargetPlaceholder: "Target (e.g. +oo or 0+)",
+    fsHintValuePlaceholder: "Numeric value (e.g. 0 or 2.72)",
+    fsHintNotePlaceholder: "Optional note",
+    fsCoreTasksLabel: "Core Study Tasks",
+    fsAddPartButton: "+ Add Part",
+    fsPreSolveTitle: "Pre-solve",
+    fsEditButton: "Edit",
+    fsDoneButton: "Done",
+    fsSolveButton: "Solve",
+    fsSolvingButton: "Solving...",
+    fsActivePartsUnit: "parts",
+    fsActiveHintsUnit: "hints",
+    fsNoTasksSelected: "Select at least 1 task before solving.",
+    fsEmptyFunctionError: "Please enter the primary function first.",
+    fsSolutionHeading: "Solution",
+    fsThereforeLabel: "Therefore",
+    fsUnsupportedTaskNotice: "This sub-question is not supported automatically",
+    fsNeedsManualNotice: "Please review this sub-question manually",
+    fsVariationTableTitle: "Variation Table",
+    fsExtremaLabel: "Extrema",
+    fsGraphTitle: "Function Graph",
+    fsGraphAsymptotesLayer: "Asymptotes",
+    fsGraphTangentsLayer: "Tangents",
+    fsGraphPointsLayer: "Key Points",
+    fsTracePointLabel: "Trace Point",
+    fsTracePointOff: "Off",
+    fsEmptyResultTitle: "Solution and graph appear here",
+    fsTaskLabels: {
+      domain: "Domain",
+      limits: "Limits",
+      asymptotes: "Asymptotes",
+      derivative_verify: "Derivative",
+      variation_table: "Variation Table",
+      rewrite_verify: "Verify Rewrite",
+      relative_position: "Relative Position",
+      tangent_line: "Tangent Line",
+      ivt_root: "IVT Root Check",
+      evaluate_points: "Evaluate Points",
+    },
+    fsSheetTitle: "Add Sub-question",
+    fsSheetPartType: "Question Type",
+    fsSheetTargetFn: "Target Function",
+    fsSheetLabelField: "Part Label",
+    fsSheetAddConfirm: "Add Part",
+    fsSheetCancel: "Cancel",
+    fsParamTargetExpr: "Target expression (LaTeX)",
+    fsParamLineEq: "Line equation (e.g. y = x + 1)",
+    fsParamCompareMode: "Compare with",
+    fsParamCompareLine: "Line",
+    fsParamCompareFn: "Auxiliary function",
+    fsParamTangentMode: "Tangent condition",
+    fsParamTangentAtX: "At abscissa x₀",
+    fsParamTangentParallel: "Parallel to slope / line",
+    fsParamAbscissa: "Abscissa x₀ (e.g. 0 or 1)",
+    fsParamSlope: "Slope or line equation (e.g. 2 or y = 2x + 1)",
+    fsParamIntervalA: "Left endpoint a",
+    fsParamIntervalB: "Right endpoint b",
+    fsParamRequireUnique: "Verify uniqueness of root",
+    fsParamPointsList: "x-values (comma-separated, e.g. 0, 1, 2)",
+    fsParamDerivMode: "Derivative mode",
+    fsParamDerivCompute: "Compute directly",
+    fsParamDerivMatchExpr: "Verify against expression",
+    fsParamDerivMatchAux: "Verify equals auxiliary function",
+    fsParamAsymptoteSide: "Check side",
+    fsParamSideBoth: "Both sides",
+    fsParamValidationMissing: "Please fill in the required parameters.",
   },
 };
