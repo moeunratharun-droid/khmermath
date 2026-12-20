@@ -1152,16 +1152,25 @@ export function FormulaDrawer({
                   {t.formulaRecentLabel}
                 </p>
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                  {recentFormulas.map((item) => (
-                    <button
-                      key={`recent-${item.id}`}
-                      type="button"
-                      onClick={() => handleInsertFormula(item)}
-                      className="khmer-safe shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--fh-text)] transition-all hover:bg-[var(--fh-elevated)] active:scale-95"
-                    >
-                      {language === "km" ? item.label_km : item.label_en}
-                    </button>
-                  ))}
+                  {recentFormulas.map((item) => {
+                    const recentLabel =
+                      language === "km" ? item.label_km : item.label_en;
+                    return (
+                      <button
+                        key={`recent-${item.id}`}
+                        type="button"
+                        onClick={() => handleInsertFormula(item)}
+                        aria-label={`${t.formulaInsert}: ${recentLabel}`}
+                        title={recentLabel}
+                        className="shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs text-[var(--fh-text)] transition-all hover:bg-[var(--fh-elevated)] active:scale-95"
+                      >
+                        <MathDisplay
+                          latex={item.display_latex}
+                          className="text-xs text-[var(--fh-text)]"
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1243,133 +1252,129 @@ export function FormulaDrawer({
                           <ConicMiniSvg type={section.svg_diagram} />
                         )}
 
-                        {/* Formulas Separated by 1px Dividers (No Nested Boxes) */}
+                        {/* Formulas Separated by 1px Dividers (Single Compact Horizontal Rows) */}
                         <div className="divide-y divide-[var(--fh-border)]">
                           {section.formulas.map((formula) => {
                             const isPinned = pinnedSet.has(formula.id);
                             const isCopied = copiedId === formula.id;
                             const isPinPopping = poppingPinId === formula.id;
+                            const formulaLabel =
+                              language === "km"
+                                ? formula.label_km
+                                : formula.label_en;
 
                             return (
                               <div
                                 key={formula.id}
-                                className="px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
+                                aria-label={formulaLabel}
+                                className="flex items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
                               >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="khmer-safe min-w-0 text-xs font-medium text-[var(--fh-muted)]">
-                                    {language === "km"
-                                      ? formula.label_km
-                                      : formula.label_en}
-                                  </span>
-
-                                  {/* Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
-                                  <div className="flex shrink-0 items-center gap-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => togglePin(formula.id)}
-                                      aria-label={
-                                        isPinned
-                                          ? t.formulaUnpinLabel
-                                          : t.formulaPinLabel
-                                      }
-                                      title={
-                                        isPinned
-                                          ? t.formulaUnpinLabel
-                                          : t.formulaPinLabel
-                                      }
-                                      aria-pressed={isPinned}
-                                      className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-all hover:bg-[var(--fh-elevated)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
-                                        isPinned
-                                          ? "text-[var(--fh-cta-bg)]"
-                                          : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                                      }`}
-                                    >
-                                      <span
-                                        className={
-                                          isPinPopping
-                                            ? "fh-pin-pop inline-block"
-                                            : "inline-block"
-                                        }
-                                      >
-                                        {isPinned ? "★" : "☆"}
-                                      </span>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleCopyFormula(formula)
-                                      }
-                                      aria-label={
-                                        isCopied
-                                          ? t.copiedLabel
-                                          : t.copyLatexLabel
-                                      }
-                                      title={
-                                        isCopied
-                                          ? t.copiedLabel
-                                          : t.copyLatexLabel
-                                      }
-                                      className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
-                                    >
-                                      {isCopied ? (
-                                        <svg
-                                          key="check"
-                                          className="fh-icon-pop h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="2.4"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          aria-hidden="true"
-                                        >
-                                          <path d="M20 6 9 17l-5-5" />
-                                        </svg>
-                                      ) : (
-                                        <svg
-                                          key="copy"
-                                          className="h-3.5 w-3.5"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="2"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          aria-hidden="true"
-                                        >
-                                          <rect
-                                            width="14"
-                                            height="14"
-                                            x="8"
-                                            y="8"
-                                            rx="2"
-                                            ry="2"
-                                          />
-                                          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                                        </svg>
-                                      )}
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onMouseDown={(e) => e.preventDefault()}
-                                      onClick={() =>
-                                        handleInsertFormula(formula)
-                                      }
-                                      className="khmer-safe ml-1 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-all hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-95"
-                                    >
-                                      {t.formulaInsert}
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {/* Horizontally Scrollable KaTeX Expression */}
-                                <div className="mt-1 overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
+                                {/* Left: Horizontally Scrollable KaTeX Expression */}
+                                <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden py-1.5 no-scrollbar">
                                   <MathDisplay
                                     latex={formula.display_latex}
                                     className="text-sm text-[var(--fh-text)]"
                                   />
+                                </div>
+
+                                {/* Right: Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePin(formula.id)}
+                                    aria-label={`${
+                                      isPinned
+                                        ? t.formulaUnpinLabel
+                                        : t.formulaPinLabel
+                                    }: ${formulaLabel}`}
+                                    title={
+                                      isPinned
+                                        ? t.formulaUnpinLabel
+                                        : t.formulaPinLabel
+                                    }
+                                    aria-pressed={isPinned}
+                                    className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-all hover:bg-[var(--fh-elevated)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
+                                      isPinned
+                                        ? "text-[var(--fh-cta-bg)]"
+                                        : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                                    }`}
+                                  >
+                                    <span
+                                      className={
+                                        isPinPopping
+                                          ? "fh-pin-pop inline-block"
+                                          : "inline-block"
+                                      }
+                                    >
+                                      {isPinned ? "★" : "☆"}
+                                    </span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyFormula(formula)
+                                    }
+                                    aria-label={`${
+                                      isCopied
+                                        ? t.copiedLabel
+                                        : t.copyLatexLabel
+                                    }: ${formulaLabel}`}
+                                    title={
+                                      isCopied
+                                        ? t.copiedLabel
+                                        : t.copyLatexLabel
+                                    }
+                                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+                                  >
+                                    {isCopied ? (
+                                      <svg
+                                        key="check"
+                                        className="fh-icon-pop h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.4"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M20 6 9 17l-5-5" />
+                                      </svg>
+                                    ) : (
+                                      <svg
+                                        key="copy"
+                                        className="h-3.5 w-3.5"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <rect
+                                          width="14"
+                                          height="14"
+                                          x="8"
+                                          y="8"
+                                          rx="2"
+                                          ry="2"
+                                        />
+                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                                      </svg>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => handleInsertFormula(formula)}
+                                    aria-label={`${t.formulaInsert}: ${formulaLabel}`}
+                                    className="khmer-safe inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-all hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-95"
+                                  >
+                                    {t.formulaInsert}
+                                  </button>
                                 </div>
                               </div>
                             );
