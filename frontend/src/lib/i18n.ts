@@ -67,7 +67,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     scanMathLabel: "ស្កេនលំហាត់",
     scanReadyNotice: "ស្កេនរួចរាល់ — សូមពិនិត្យរូបមន្តមុនចុចដោះស្រាយ",
     formulasButton: "រូបមន្ត",
-    formulasTitle: "បណ្ណរូបមន្តថ្នាក់ទី ១២",
+    formulasTitle: "រូបមន្តថ្នាក់ទី ១២",
     formulaSearchPlaceholder: "ស្វែងរករូបមន្ត ឬជំពូក...",
     formulaKeepOpen: "បើកជាប់",
     formulaAllTab: "ទាំងអស់",
