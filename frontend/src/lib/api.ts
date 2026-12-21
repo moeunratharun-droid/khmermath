@@ -759,7 +759,11 @@ export type VectorOperationKind =
   | "cross"
   | "collinear"
   | "triangle_area"
-  | "parallelogram_area";
+  | "parallelogram_area"
+  | "plane_equation"
+  | "line_equation"
+  | "point_to_plane_distance"
+  | "sphere_equation";
 
 export interface VectorOperationInput {
   kind: VectorOperationKind;
@@ -773,6 +777,15 @@ export interface VectorOperationInput {
   points?: string[] | null;
   at_vertex?: string | null;
   label?: string | null;
+  // Grade 12 Space Geometry fields (plane, line, point-to-plane distance, sphere)
+  point?: string | null;
+  normal?: VectorScalarInput[] | null;
+  direction?: VectorScalarInput[] | null;
+  plane_coeffs?: VectorScalarInput[] | null;
+  radius?: VectorScalarInput | null;
+  center?: string | null;
+  surface_point?: string | null;
+  diameter?: [string, string] | null;
 }
 
 export interface VectorSolveRequest {

@@ -62,18 +62,30 @@ export interface UiStrings {
   vecManualTab: string;
   vecScanTab: string;
   vecScanHeading: string;
-  vecScanDropHint: string;
   vecScanReadingStatus: string;
   vecScanSuccessBanner: string;
   vecScanUnsupportedHeading: string;
   vecScanNotesPrefix: string;
   vecScanDismissLabel: string;
-  vecExampleMofButton: string;
   vecClearButton: string;
+  vecClearedToast: string;
+  vecUndoButton: string;
   vecPointsHeading: string;
   vecAddPointButton: string;
   vecRemovePointLabel: string;
-  vecOpsHeading: string;
+  vecQuestionsHeading: string;
+  vecAddQuestionButton: string;
+  vecEmptyQuestionsHint: string;
+  vecRemoveQuestionLabel: string;
+  vecSheetTitleAdd: string;
+  vecSheetTitleEdit: string;
+  vecSheetSaveButton: string;
+  vecSheetAddConfirmButton: string;
+  vecSheetCancelButton: string;
+  vecCatBasic: string;
+  vecCatProducts: string;
+  vecCatGeometry: string;
+  vecCatSpace: string;
   vecAddPairButton: string;
   vecAddTermButton: string;
   vecAtVertexLabel: string;
@@ -81,11 +93,30 @@ export interface UiStrings {
   vecVector1Label: string;
   vecVector2Label: string;
   vecPointsLabel: string;
+  vecPointLabel: string;
+  vecNormalVectorLabel: string;
+  vecDirectionVectorLabel: string;
+  vecPlaneCoeffsLabel: string;
+  vecCenterLabel: string;
+  vecRadiusLabel: string;
+  vecSurfacePointLabel: string;
+  vecDiameterLabel: string;
+  vecPlaneMode3Pts: string;
+  vecPlaneModePointNormal: string;
+  vecPlaneModePointPerpVec: string;
+  vecLineMode2Pts: string;
+  vecLineModePointDir: string;
+  vecLineModePointVec: string;
+  vecDistModeCoeffs: string;
+  vecDistMode3Pts: string;
+  vecSphereModeCenterRadius: string;
+  vecSphereModeCenterPoint: string;
+  vecSphereModeDiameter: string;
   vecCoeffPlaceholder: string;
   vecEmptyResultTitle: string;
   vecNoOpsError: string;
   vecInvalidCoordError: string;
-  vecCross3dOnlyHint: string;
+  vec3dOnlyHint: string;
   vecOpLabels: {
     point_vector: string;
     magnitude: string;
@@ -100,6 +131,10 @@ export interface UiStrings {
     linear_combination: string;
     midpoint: string;
     parallelogram_vertex: string;
+    plane_equation: string;
+    line_equation: string;
+    point_to_plane_distance: string;
+    sphere_equation: string;
   };
   // Function Study (Batch 6B)
   fsManualTab: string;
@@ -266,19 +301,31 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecManualTab: "វាយបញ្ចូលផ្ទាល់",
     vecScanTab: "ស្កេនលំហាត់",
     vecScanHeading: "ស្កេនលំហាត់វ៉ិចទ័រ",
-    vecScanDropHint: "ទម្លាក់រូបភាព ឬបិទភ្ជាប់ (Ctrl+V) នៅទីនេះ",
     vecScanReadingStatus: "កំពុងអានលំហាត់វ៉ិចទ័រ...",
     vecScanSuccessBanner:
       "បានស្កេនរួចរាល់ — សូមពិនិត្យសញ្ញា (+) / (-) នៃចំណុចមុនពេលដោះស្រាយ",
     vecScanUnsupportedHeading: "សំណួររងដែលមិនទាន់គាំទ្រដោយស្វ័យប្រវត្តិ",
     vecScanNotesPrefix: "កំណត់ចំណាំ",
     vecScanDismissLabel: "បិទសារ",
-    vecExampleMofButton: "ឧទាហរណ៍ MOF 2026",
-    vecClearButton: "សម្អាត",
+    vecClearButton: "សម្អាតលំហាត់",
+    vecClearedToast: "បានសម្អាតលំហាត់",
+    vecUndoButton: "ត្រឡប់វិញ",
     vecPointsHeading: "ចំណុច",
     vecAddPointButton: "+ បន្ថែមចំណុច",
     vecRemovePointLabel: "ដកចំណុច",
-    vecOpsHeading: "សំណួរ / ប្រមាណវិធីវ៉ិចទ័រ",
+    vecQuestionsHeading: "សំណួរ",
+    vecAddQuestionButton: "+ បន្ថែមសំណួរ",
+    vecEmptyQuestionsHint: "មិនទាន់មានសំណួរទេ — ចុច «+ បន្ថែមសំណួរ»",
+    vecRemoveQuestionLabel: "ដកសំណួរ",
+    vecSheetTitleAdd: "បន្ថែមសំណួរ",
+    vecSheetTitleEdit: "កែសម្រួលសំណួរ",
+    vecSheetSaveButton: "រក្សាទុក",
+    vecSheetAddConfirmButton: "បន្ថែមសំណួរ",
+    vecSheetCancelButton: "បោះបង់",
+    vecCatBasic: "មូលដ្ឋាន",
+    vecCatProducts: "ផលគុណ & មុំ",
+    vecCatGeometry: "ធរណីមាត្រ",
+    vecCatSpace: "ប្លង់ & លំហ",
     vecAddPairButton: "+ បន្ថែមវ៉ិចទ័រ",
     vecAddTermButton: "+ បន្ថែមតួ",
     vecAtVertexLabel: "កែងត្រង់",
@@ -286,11 +333,30 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecVector1Label: "វ៉ិចទ័រទី ១",
     vecVector2Label: "វ៉ិចទ័រទី ២",
     vecPointsLabel: "ចំណុច",
+    vecPointLabel: "ចំណុចកាត់តាម",
+    vecNormalVectorLabel: "វ៉ិចទ័រណរម៉ាល់ (a, b, c)",
+    vecDirectionVectorLabel: "វ៉ិចទ័រប្រាប់ទិស",
+    vecPlaneCoeffsLabel: "សមីការប្លង់ ax + by + cz + d = 0",
+    vecCenterLabel: "ផ្ចិត",
+    vecRadiusLabel: "កាំ R",
+    vecSurfacePointLabel: "ចំណុចលើស្វ៊ែរ",
+    vecDiameterLabel: "អង្កត់ផ្ចិត",
+    vecPlaneMode3Pts: "៣ ចំណុច",
+    vecPlaneModePointNormal: "ចំណុច + ណរម៉ាល់",
+    vecPlaneModePointPerpVec: "ចំណុច + វ៉ិចទ័រកែង",
+    vecLineMode2Pts: "២ ចំណុច",
+    vecLineModePointDir: "ចំណុច + ទិស",
+    vecLineModePointVec: "ចំណុច + វ៉ិចទ័រ",
+    vecDistModeCoeffs: "មេគុណ (a,b,c,d)",
+    vecDistMode3Pts: "ប្លង់ ៣ ចំណុច",
+    vecSphereModeCenterRadius: "ផ្ចិត + កាំ R",
+    vecSphereModeCenterPoint: "ផ្ចិត + ចំណុច",
+    vecSphereModeDiameter: "អង្កត់ផ្ចិត AB",
     vecCoeffPlaceholder: "មេគុណ",
     vecEmptyResultTitle: "ដំណោះស្រាយវ៉ិចទ័របង្ហាញនៅទីនេះ",
-    vecNoOpsError: "សូមជ្រើសរើសយ៉ាងតិច ១ ប្រមាណវិធីវ៉ិចទ័រ មុនចុចដោះស្រាយ។",
+    vecNoOpsError: "សូមបន្ថែមយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
     vecInvalidCoordError: "សូមបំពេញកូអរដោនេចំណុចទាំងអស់ឱ្យបានត្រឹមត្រូវ (ឧ. 2, -1/2, 0.5)។",
-    vecCross3dOnlyHint: "ផលគុណវ៉ិចទ័រគាំទ្រតែ 3D",
+    vec3dOnlyHint: "គាំទ្រតែ 3D",
     vecOpLabels: {
       point_vector: "គណនាវ៉ិចទ័រ",
       magnitude: "ប្រវែង / ណម",
@@ -299,12 +365,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       right_triangle: "បង្ហាញថាត្រីកោណកែង",
       angle: "មុំរវាងវ៉ិចទ័រ",
       cross: "ផលគុណវ៉ិចទ័រ",
-      collinear: "រត់ត្រង់ជួរ",
+      collinear: "ពិនិត្យរត់ត្រង់ជួរ",
       triangle_area: "ផ្ទៃក្រឡាត្រីកោណ",
       parallelogram_area: "ផ្ទៃក្រឡាប្រលេឡូក្រាម",
       linear_combination: "បន្សំលីនេអ៊ែរ",
       midpoint: "ចំណុចកណ្តាល",
       parallelogram_vertex: "កំពូលទី ៤ ប្រលេឡូក្រាម",
+      plane_equation: "សមីការប្លង់",
+      line_equation: "សមីការបន្ទាត់",
+      point_to_plane_distance: "ចម្ងាយពីចំណុចទៅប្លង់",
+      sphere_equation: "សមីការស្វ៊ែរ",
     },
     fsManualTab: "វាយបញ្ចូលផ្ទាល់",
     fsScanTab: "ស្កេនលំហាត់អនុគមន៍",
@@ -470,19 +540,31 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecManualTab: "Manual Input",
     vecScanTab: "Scan Problem",
     vecScanHeading: "Scan Vector Exercise",
-    vecScanDropHint: "Drop an image or paste (Ctrl+V) here",
     vecScanReadingStatus: "Reading vector exercise...",
     vecScanSuccessBanner:
       "Scan complete — please verify (+) / (-) signs of each point before solving",
     vecScanUnsupportedHeading: "Sub-questions not supported automatically yet",
     vecScanNotesPrefix: "Note",
     vecScanDismissLabel: "Dismiss",
-    vecExampleMofButton: "MOF 2026 Example",
-    vecClearButton: "Clear",
+    vecClearButton: "Clear workspace",
+    vecClearedToast: "Workspace cleared",
+    vecUndoButton: "Undo",
     vecPointsHeading: "Points",
     vecAddPointButton: "+ Add Point",
     vecRemovePointLabel: "Remove point",
-    vecOpsHeading: "Vector Operations",
+    vecQuestionsHeading: "Questions",
+    vecAddQuestionButton: "+ Add Question",
+    vecEmptyQuestionsHint: "No questions yet — tap \"+ Add Question\"",
+    vecRemoveQuestionLabel: "Remove question",
+    vecSheetTitleAdd: "Add Question",
+    vecSheetTitleEdit: "Edit Question",
+    vecSheetSaveButton: "Save",
+    vecSheetAddConfirmButton: "Add Question",
+    vecSheetCancelButton: "Cancel",
+    vecCatBasic: "Basic",
+    vecCatProducts: "Products & Angle",
+    vecCatGeometry: "Geometry",
+    vecCatSpace: "Plane & Space",
     vecAddPairButton: "+ Add Vector",
     vecAddTermButton: "+ Add Term",
     vecAtVertexLabel: "Right angle at",
@@ -490,11 +572,30 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecVector1Label: "First vector",
     vecVector2Label: "Second vector",
     vecPointsLabel: "Points",
+    vecPointLabel: "Point",
+    vecNormalVectorLabel: "Normal vector (a, b, c)",
+    vecDirectionVectorLabel: "Direction vector",
+    vecPlaneCoeffsLabel: "Plane ax + by + cz + d = 0",
+    vecCenterLabel: "Center",
+    vecRadiusLabel: "Radius R",
+    vecSurfacePointLabel: "Surface point",
+    vecDiameterLabel: "Diameter",
+    vecPlaneMode3Pts: "3 Points",
+    vecPlaneModePointNormal: "Point + Normal",
+    vecPlaneModePointPerpVec: "Point + Perp. Vector",
+    vecLineMode2Pts: "2 Points",
+    vecLineModePointDir: "Point + Direction",
+    vecLineModePointVec: "Point + Vector",
+    vecDistModeCoeffs: "Plane (a,b,c,d)",
+    vecDistMode3Pts: "3-Point Plane",
+    vecSphereModeCenterRadius: "Center + Radius",
+    vecSphereModeCenterPoint: "Center + Point",
+    vecSphereModeDiameter: "Diameter AB",
     vecCoeffPlaceholder: "Coeff",
     vecEmptyResultTitle: "Vector solution appears here",
-    vecNoOpsError: "Select at least 1 vector operation before solving.",
+    vecNoOpsError: "Add at least 1 question before solving.",
     vecInvalidCoordError: "Please fill in valid coordinates for every point (e.g. 2, -1/2, 0.5).",
-    vecCross3dOnlyHint: "Cross product is 3D only",
+    vec3dOnlyHint: "3D only",
     vecOpLabels: {
       point_vector: "Vector Components",
       magnitude: "Magnitude / Distance",
@@ -503,12 +604,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       right_triangle: "Right Triangle Proof",
       angle: "Angle Between Vectors",
       cross: "3D Cross Product",
-      collinear: "Collinearity",
+      collinear: "Collinearity Check",
       triangle_area: "Triangle Area",
       parallelogram_area: "Parallelogram Area",
       linear_combination: "Linear Combination",
       midpoint: "Midpoint",
       parallelogram_vertex: "Parallelogram 4th Vertex",
+      plane_equation: "Plane Equation",
+      line_equation: "Line Equation",
+      point_to_plane_distance: "Point-to-Plane Distance",
+      sphere_equation: "Sphere Equation",
     },
     fsManualTab: "Manual",
     fsScanTab: "Scan Function Exercise",

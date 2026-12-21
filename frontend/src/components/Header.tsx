@@ -466,7 +466,7 @@ export function Header({
       </div>
 
       {/* Mobile (< 768px): Full-Width X-Style Horizontally Scrollable Mode Tabs */}
-      <div className="border-t border-[var(--fh-border)]/60 md:hidden">
+      <div className="md:hidden">
         <ScrollableModeTabs
           tabs={modeTabs}
           activeMode={appMode}
