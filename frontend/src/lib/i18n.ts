@@ -54,9 +54,44 @@ export interface UiStrings {
   // Header mode toggle & utility menu
   modeSolve: string;
   modeFunctionStudy: string;
+  modeVectors: string;
   menuButtonLabel: string;
   menuLanguageLabel: string;
   menuThemeLabel: string;
+  // Grade 12 3D/2D Vector Workspace (វ៉ិចទ័រ)
+  vecExampleMofButton: string;
+  vecClearButton: string;
+  vecPointsHeading: string;
+  vecAddPointButton: string;
+  vecRemovePointLabel: string;
+  vecOpsHeading: string;
+  vecAddPairButton: string;
+  vecAddTermButton: string;
+  vecAtVertexLabel: string;
+  vecVectorLabel: string;
+  vecVector1Label: string;
+  vecVector2Label: string;
+  vecPointsLabel: string;
+  vecCoeffPlaceholder: string;
+  vecEmptyResultTitle: string;
+  vecNoOpsError: string;
+  vecInvalidCoordError: string;
+  vecCross3dOnlyHint: string;
+  vecOpLabels: {
+    point_vector: string;
+    magnitude: string;
+    dot: string;
+    orthogonal: string;
+    right_triangle: string;
+    angle: string;
+    cross: string;
+    collinear: string;
+    triangle_area: string;
+    parallelogram_area: string;
+    linear_combination: string;
+    midpoint: string;
+    parallelogram_vertex: string;
+  };
   // Function Study (Batch 6B)
   fsManualTab: string;
   fsScanTab: string;
@@ -215,9 +250,43 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     },
     modeSolve: "គណនា",
     modeFunctionStudy: "សិក្សាអនុគមន៍",
+    modeVectors: "វ៉ិចទ័រ",
     menuButtonLabel: "ម៉ឺនុយ",
     menuLanguageLabel: "ភាសា",
     menuThemeLabel: "រូបរាង",
+    vecExampleMofButton: "ឧទាហរណ៍ MOF 2026",
+    vecClearButton: "សម្អាត",
+    vecPointsHeading: "ចំណុច",
+    vecAddPointButton: "+ បន្ថែមចំណុច",
+    vecRemovePointLabel: "ដកចំណុច",
+    vecOpsHeading: "សំណួរ / ប្រមាណវិធីវ៉ិចទ័រ",
+    vecAddPairButton: "+ បន្ថែមវ៉ិចទ័រ",
+    vecAddTermButton: "+ បន្ថែមតួ",
+    vecAtVertexLabel: "កែងត្រង់",
+    vecVectorLabel: "វ៉ិចទ័រ",
+    vecVector1Label: "វ៉ិចទ័រទី ១",
+    vecVector2Label: "វ៉ិចទ័រទី ២",
+    vecPointsLabel: "ចំណុច",
+    vecCoeffPlaceholder: "មេគុណ",
+    vecEmptyResultTitle: "ដំណោះស្រាយវ៉ិចទ័របង្ហាញនៅទីនេះ",
+    vecNoOpsError: "សូមជ្រើសរើសយ៉ាងតិច ១ ប្រមាណវិធីវ៉ិចទ័រ មុនចុចដោះស្រាយ។",
+    vecInvalidCoordError: "សូមបំពេញកូអរដោនេចំណុចទាំងអស់ឱ្យបានត្រឹមត្រូវ (ឧ. 2, -1/2, 0.5)។",
+    vecCross3dOnlyHint: "ផលគុណវ៉ិចទ័រគាំទ្រតែ 3D",
+    vecOpLabels: {
+      point_vector: "គណនាវ៉ិចទ័រ",
+      magnitude: "ប្រវែង / ណម",
+      dot: "ផលគុណស្កាលែ",
+      orthogonal: "ពិនិត្យភាពកែង",
+      right_triangle: "បង្ហាញថាត្រីកោណកែង",
+      angle: "មុំរវាងវ៉ិចទ័រ",
+      cross: "ផលគុណវ៉ិចទ័រ",
+      collinear: "រត់ត្រង់ជួរ",
+      triangle_area: "ផ្ទៃក្រឡាត្រីកោណ",
+      parallelogram_area: "ផ្ទៃក្រឡាប្រលេឡូក្រាម",
+      linear_combination: "បន្សំលីនេអ៊ែរ",
+      midpoint: "ចំណុចកណ្តាល",
+      parallelogram_vertex: "កំពូលទី ៤ ប្រលេឡូក្រាម",
+    },
     fsManualTab: "វាយបញ្ចូលផ្ទាល់",
     fsScanTab: "ស្កេនលំហាត់អនុគមន៍",
     fsScanHeading: "ស្កេនលំហាត់អនុគមន៍",
@@ -375,9 +444,43 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     },
     modeSolve: "Solve",
     modeFunctionStudy: "Function Study",
+    modeVectors: "Vectors",
     menuButtonLabel: "Menu",
     menuLanguageLabel: "Language",
     menuThemeLabel: "Theme",
+    vecExampleMofButton: "MOF 2026 Example",
+    vecClearButton: "Clear",
+    vecPointsHeading: "Points",
+    vecAddPointButton: "+ Add Point",
+    vecRemovePointLabel: "Remove point",
+    vecOpsHeading: "Vector Operations",
+    vecAddPairButton: "+ Add Vector",
+    vecAddTermButton: "+ Add Term",
+    vecAtVertexLabel: "Right angle at",
+    vecVectorLabel: "Vector",
+    vecVector1Label: "First vector",
+    vecVector2Label: "Second vector",
+    vecPointsLabel: "Points",
+    vecCoeffPlaceholder: "Coeff",
+    vecEmptyResultTitle: "Vector solution appears here",
+    vecNoOpsError: "Select at least 1 vector operation before solving.",
+    vecInvalidCoordError: "Please fill in valid coordinates for every point (e.g. 2, -1/2, 0.5).",
+    vecCross3dOnlyHint: "Cross product is 3D only",
+    vecOpLabels: {
+      point_vector: "Vector Components",
+      magnitude: "Magnitude / Distance",
+      dot: "Dot Product",
+      orthogonal: "Orthogonality",
+      right_triangle: "Right Triangle Proof",
+      angle: "Angle Between Vectors",
+      cross: "3D Cross Product",
+      collinear: "Collinearity",
+      triangle_area: "Triangle Area",
+      parallelogram_area: "Parallelogram Area",
+      linear_combination: "Linear Combination",
+      midpoint: "Midpoint",
+      parallelogram_vertex: "Parallelogram 4th Vertex",
+    },
     fsManualTab: "Manual",
     fsScanTab: "Scan Function Exercise",
     fsScanHeading: "Scan Function Exercise",

@@ -732,3 +732,184 @@ export async function scanFunctionStudyExercise(
     globalThis.clearTimeout(timeoutId);
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Grade 12 2D/3D Vector Solver (`POST /api/vectors/solve`)
+ * Matches `backend/app/solvers/vectors_3d/schemas.py` 1:1.
+ * ------------------------------------------------------------------------- */
+
+export type VectorScalarInput = number | string;
+
+export interface VectorLinearCombinationTerm {
+  coeff: VectorScalarInput;
+  vec: string;
+}
+
+export type VectorOperationKind =
+  | "point_vector"
+  | "magnitude"
+  | "linear_combination"
+  | "midpoint"
+  | "parallelogram_vertex"
+  | "dot"
+  | "orthogonal"
+  | "right_triangle"
+  | "angle"
+  | "cross"
+  | "collinear"
+  | "triangle_area"
+  | "parallelogram_area";
+
+export interface VectorOperationInput {
+  kind: VectorOperationKind;
+  from_pt?: string | null;
+  to_pt?: string | null;
+  pairs?: Array<[string, string]> | null;
+  vec?: string | null;
+  u?: string | null;
+  v?: string | null;
+  terms?: VectorLinearCombinationTerm[] | null;
+  points?: string[] | null;
+  at_vertex?: string | null;
+  label?: string | null;
+}
+
+export interface VectorSolveRequest {
+  points: Record<string, VectorScalarInput[]>;
+  vectors?: Record<string, VectorScalarInput[]>;
+  operations: VectorOperationInput[];
+}
+
+export interface VectorSolutionStep {
+  step_number: number;
+  formal_latex: string;
+  formal_khmer_prefix: string;
+  connector_km?: string | null;
+  connector_en?: string | null;
+  inline_note_km?: string | null;
+  inline_note_en?: string | null;
+  is_continuation: boolean;
+  explanation_km: string;
+  explanation_en: string;
+}
+
+export interface VectorSolveResponse {
+  status: "solved" | "error";
+  dimension?: 2 | 3 | null;
+  verified: boolean;
+  steps: VectorSolutionStep[];
+  final_answer_latex?: string | null;
+  results: Record<string, unknown>;
+  message_km?: string | null;
+  message_en?: string | null;
+}
+
+export type VectorSolveApiResult =
+  | {
+      ok: true;
+      data: VectorSolveResponse;
+    }
+  | {
+      ok: false;
+      httpStatus: number;
+      messageKm: string;
+      messageEn: string;
+    };
+
+interface ApiVectorErrorRaw {
+  status?: string;
+  message_km?: string;
+  message_en?: string;
+  detail?: string | Array<{ msg?: string }>;
+}
+
+/**
+ * Call the live FastAPI `POST /api/vectors/solve` endpoint with exact structured
+ * 2D/3D points and operations, returning SymPy-verified MOF 2026 steps.
+ */
+export async function solveVectors(
+  payload: VectorSolveRequest,
+  timeoutMs: number = 20000
+): Promise<VectorSolveApiResult> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/vectors/solve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      } else if (Array.isArray(errObj.detail) && errObj.detail.length > 0) {
+        const firstMsg = errObj.detail[0]?.msg;
+        if (typeof firstMsg === "string" && firstMsg.trim()) {
+          fallbackDetail = firstMsg;
+        }
+      }
+
+      return {
+        ok: false,
+        httpStatus: response.status,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចគណនាលំហាត់វ៉ិចទ័រនេះបានទេ។ សូមពិនិត្យកូអរដោនេចំណុច ឬប្រមាណវិធីឡើងវិញ។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as VectorSolveResponse;
+    if (data.status === "error") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        messageKm:
+          data.message_km ??
+          "មិនអាចគណនាលំហាត់វ៉ិចទ័រនេះបានទេ។",
+        messageEn:
+          data.message_en ?? "Could not solve this vector problem.",
+      };
+    }
+
+    return {
+      ok: true,
+      data,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        messageKm: "ការគណនាវ៉ិចទ័រប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "The vector calculation timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
+      messageEn:
+        "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}

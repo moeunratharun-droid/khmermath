@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "@/types/solver";
 import type { AppMode } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
@@ -18,13 +18,14 @@ interface HeaderProps {
   onAppModeChange: (mode: AppMode) => void;
 }
 
+interface ModeTabItem {
+  id: AppMode;
+  label: string;
+}
+
 function CambodiaFlagIcon({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 16"
-      className={className}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 16" className={className} aria-hidden="true">
       <rect width="24" height="16" rx="2" fill="#032EA1" />
       <rect y="4" width="24" height="8" fill="#E00025" />
       {/* Minimal crisp Angkor Wat 3-tower silhouette */}
@@ -38,38 +39,193 @@ function CambodiaFlagIcon({ className }: { className?: string }) {
 
 function UkFlagIcon({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 16"
-      className={className}
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 16" className={className} aria-hidden="true">
       <clipPath id="km-uk-flag-clip">
         <rect width="24" height="16" rx="2" />
       </clipPath>
       <g clipPath="url(#km-uk-flag-clip)">
         <rect width="24" height="16" fill="#012169" />
-        <path
-          d="M0 0L24 16M24 0L0 16"
-          stroke="#FFFFFF"
-          strokeWidth="3"
-        />
-        <path
-          d="M0 0L24 16M24 0L0 16"
-          stroke="#C8102E"
-          strokeWidth="1.4"
-        />
-        <path
-          d="M12 0V16M0 8H24"
-          stroke="#FFFFFF"
-          strokeWidth="4.6"
-        />
-        <path
-          d="M12 0V16M0 8H24"
-          stroke="#C8102E"
-          strokeWidth="2.6"
-        />
+        <path d="M0 0L24 16M24 0L0 16" stroke="#FFFFFF" strokeWidth="3" />
+        <path d="M0 0L24 16M24 0L0 16" stroke="#C8102E" strokeWidth="1.4" />
+        <path d="M12 0V16M0 8H24" stroke="#FFFFFF" strokeWidth="4.6" />
+        <path d="M12 0V16M0 8H24" stroke="#C8102E" strokeWidth="2.6" />
       </g>
     </svg>
+  );
+}
+
+interface ScrollableModeTabsProps {
+  tabs: ModeTabItem[];
+  activeMode: AppMode;
+  language: Language;
+  onSelect: (mode: AppMode) => void;
+  compact?: boolean;
+}
+
+/**
+ * X/Twitter-style horizontally scrollable single-row mode tab bar:
+ * - Zero wrapping (`whitespace-nowrap`), cross-browser hidden scrollbar (`no-scrollbar`)
+ * - Smooth `2.5px` sliding underline synced to active tab offset/width via DOM measurement
+ * - Dynamic left/right edge fade masks shown strictly when overflow exists on that side
+ * - Smoothly scrolls active tab into view on selection
+ */
+function ScrollableModeTabs({
+  tabs,
+  activeMode,
+  language,
+  onSelect,
+  compact = false,
+}: ScrollableModeTabsProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const tabRefs = useRef<Partial<Record<AppMode, HTMLButtonElement | null>>>({});
+  const hasMeasuredRef = useRef(false);
+  const [fades, setFades] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  const updateFades = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const { scrollLeft, scrollWidth, clientWidth } = scroller;
+    if (clientWidth === 0) return;
+    const nextLeft = scrollLeft > 2;
+    const nextRight = scrollLeft + clientWidth < scrollWidth - 2;
+    setFades((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    );
+  }, []);
+
+  const syncIndicator = useCallback(
+    (animate: boolean) => {
+      const indicator = indicatorRef.current;
+      const activeBtn = tabRefs.current[activeMode];
+      if (!indicator || !activeBtn) return;
+      const width = activeBtn.offsetWidth;
+      if (width === 0) return;
+      const left = activeBtn.offsetLeft;
+
+      if (!animate) {
+        indicator.style.transition = "none";
+      } else {
+        indicator.style.transition =
+          "transform 250ms cubic-bezier(0.32, 0.72, 0, 1), width 250ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms ease-out";
+      }
+      indicator.style.transform = `translate3d(${left}px, 0, 0)`;
+      indicator.style.width = `${width}px`;
+      indicator.style.opacity = "1";
+      hasMeasuredRef.current = true;
+    },
+    [activeMode]
+  );
+
+  // Measure indicator on activeMode or language change, and smoothly scroll active tab into view
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      syncIndicator(hasMeasuredRef.current);
+      updateFades();
+      const activeBtn = tabRefs.current[activeMode];
+      if (activeBtn && activeBtn.offsetWidth > 0) {
+        activeBtn.scrollIntoView({
+          inline: "nearest",
+          block: "nearest",
+          behavior: hasMeasuredRef.current ? "smooth" : "auto",
+        });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeMode, language, syncIndicator, updateFades]);
+
+  // Re-measure cleanly on resize / font load / breakpoint visibility change
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+
+    const handleMeasure = () => {
+      syncIndicator(false);
+      updateFades();
+    };
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(handleMeasure)
+        : null;
+    observer?.observe(scroller);
+    window.addEventListener("resize", handleMeasure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", handleMeasure);
+    };
+  }, [syncIndicator, updateFades]);
+
+  return (
+    <div className="relative min-w-0 max-w-full">
+      {/* Dynamic Left Edge Fade Mask (only when scrollable left) */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-[var(--fh-surface)] to-transparent transition-opacity duration-150 ${
+          fades.left ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      {/* Horizontally Scrollable Single-Row Tab Track */}
+      <div
+        ref={scrollRef}
+        role="tablist"
+        aria-label="Workspace mode"
+        onScroll={updateFades}
+        className="flex w-full overflow-x-auto no-scrollbar"
+      >
+        <div className="relative mx-auto inline-flex min-w-max items-stretch">
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeMode;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onSelect(tab.id)}
+                className={`khmer-safe flex shrink-0 whitespace-nowrap items-center justify-center font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0075ff] dark:focus-visible:ring-[#ffffff] ${
+                  compact
+                    ? "min-h-[44px] px-4 text-xs sm:text-sm"
+                    : "h-12 px-4 text-sm"
+                } ${
+                  isActive
+                    ? "text-[#0075ff] dark:text-[#ffffff]"
+                    : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+
+          {/* Smooth 2.5px Sliding Active Underline Indicator */}
+          <span
+            ref={indicatorRef}
+            aria-hidden="true"
+            style={{ width: 0, opacity: 0 }}
+            className="pointer-events-none absolute bottom-0 left-0 h-[2.5px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+          />
+        </div>
+      </div>
+
+      {/* Dynamic Right Edge Fade Mask (only when scrollable right) */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[var(--fh-surface)] to-transparent transition-opacity duration-150 ${
+          fades.right ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </div>
   );
 }
 
@@ -107,59 +263,33 @@ export function Header({
     };
   }, [menuOpen]);
 
-  const isStudyMode = appMode === "function-study";
+  const modeTabs: ModeTabItem[] = [
+    { id: "solve", label: t.modeSolve },
+    { id: "function-study", label: t.modeFunctionStudy },
+    { id: "vectors", label: t.modeVectors },
+  ];
 
   return (
     <header className="sticky top-0 z-20 border-b border-[var(--fh-border)] bg-[var(--fh-surface)]">
-      {/* Main Row: Bare Monochrome Σ (Left) + Desktop Sliding Tabs (Center) + 2 Borderless Icons (Right) */}
+      {/* Main Row: Bare Monochrome Σ (Left) + Desktop Scrollable Mode Tabs (Center) + 2 Borderless Icons (Right) */}
       <div className="mx-auto flex w-full max-w-[1120px] items-center justify-between gap-2 px-3.5 sm:px-6">
         {/* Left: Bare Monochrome Σ Symbol Only (Black in Light Mode, White in Dark Mode) */}
         <button
           type="button"
           onClick={onLogoClick}
           aria-label="KhmerMath"
-          className="inline-flex h-12 min-w-[44px] items-center justify-start text-2xl font-bold leading-none text-[#09090b] transition-opacity hover:opacity-75 focus:outline-none dark:text-[#ffffff]"
+          className="inline-flex h-12 min-w-[44px] shrink-0 items-center justify-start text-2xl font-bold leading-none text-[#09090b] transition-opacity hover:opacity-75 focus:outline-none dark:text-[#ffffff]"
         >
           Σ
         </button>
 
-        {/* Center (Desktop >= 768px): Boxless Mode Tabs with 2.5px Sliding Underline */}
-        <div
-          role="tablist"
-          aria-label="Workspace mode"
-          className="relative hidden h-12 w-[300px] grid-cols-2 items-stretch md:grid"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isStudyMode}
-            onClick={() => onAppModeChange("solve")}
-            className={`khmer-safe flex items-center justify-center px-3 text-sm font-bold transition-colors ${
-              !isStudyMode
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-            }`}
-          >
-            {t.modeSolve}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isStudyMode}
-            onClick={() => onAppModeChange("function-study")}
-            className={`khmer-safe flex items-center justify-center px-3 text-sm font-bold transition-colors ${
-              isStudyMode
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-            }`}
-          >
-            {t.modeFunctionStudy}
-          </button>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute bottom-0 left-0 h-[2.5px] w-1/2 rounded-full bg-[#0075ff] transition-transform duration-250 ease-out dark:bg-[#ffffff] ${
-              isStudyMode ? "translate-x-full" : "translate-x-0"
-            }`}
+        {/* Center (Desktop >= 768px): X-Style Horizontally Scrollable Mode Tabs */}
+        <div className="hidden min-w-0 flex-1 justify-center md:flex">
+          <ScrollableModeTabs
+            tabs={modeTabs}
+            activeMode={appMode}
+            language={language}
+            onSelect={onAppModeChange}
           />
         </div>
 
@@ -335,46 +465,15 @@ export function Header({
         </div>
       </div>
 
-      {/* Mobile (< 768px): Boxless Full-Width Mode Tabs with 2.5px Sliding Underline */}
-      <div className="md:hidden">
-        <div
-          role="tablist"
-          aria-label="Workspace mode"
-          className="relative grid grid-cols-2"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isStudyMode}
-            onClick={() => onAppModeChange("solve")}
-            className={`khmer-safe flex min-h-[44px] items-center justify-center px-2 text-xs font-bold transition-colors sm:text-sm ${
-              !isStudyMode
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)]"
-            }`}
-          >
-            {t.modeSolve}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isStudyMode}
-            onClick={() => onAppModeChange("function-study")}
-            className={`khmer-safe flex min-h-[44px] items-center justify-center px-2 text-xs font-bold transition-colors sm:text-sm ${
-              isStudyMode
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)]"
-            }`}
-          >
-            {t.modeFunctionStudy}
-          </button>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute bottom-0 left-0 h-[2.5px] w-1/2 rounded-full bg-[#0075ff] transition-transform duration-250 ease-out dark:bg-[#ffffff] ${
-              isStudyMode ? "translate-x-full" : "translate-x-0"
-            }`}
-          />
-        </div>
+      {/* Mobile (< 768px): Full-Width X-Style Horizontally Scrollable Mode Tabs */}
+      <div className="border-t border-[var(--fh-border)]/60 md:hidden">
+        <ScrollableModeTabs
+          tabs={modeTabs}
+          activeMode={appMode}
+          language={language}
+          onSelect={onAppModeChange}
+          compact
+        />
       </div>
     </header>
   );

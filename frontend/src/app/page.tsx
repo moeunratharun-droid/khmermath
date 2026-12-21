@@ -26,6 +26,7 @@ import {
   FunctionStudyWorkspace,
   type FunctionStudyWorkspaceHandle,
 } from "@/components/function-study/FunctionStudyWorkspace";
+import { VectorWorkspace } from "@/components/VectorWorkspace";
 
 const THEME_STORAGE_KEY = "khmermath-theme";
 const THEME_EVENT = "khmermath-theme-change";
@@ -333,6 +334,10 @@ export default function Home() {
             ref={fsWorkspaceRef}
             language={language}
           />
+        </div>
+
+        <div className={appMode === "vectors" ? "block" : "hidden"}>
+          <VectorWorkspace language={language} />
         </div>
       </main>
 
