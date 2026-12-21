@@ -59,6 +59,15 @@ export interface UiStrings {
   menuLanguageLabel: string;
   menuThemeLabel: string;
   // Grade 12 3D/2D Vector Workspace (វ៉ិចទ័រ)
+  vecManualTab: string;
+  vecScanTab: string;
+  vecScanHeading: string;
+  vecScanDropHint: string;
+  vecScanReadingStatus: string;
+  vecScanSuccessBanner: string;
+  vecScanUnsupportedHeading: string;
+  vecScanNotesPrefix: string;
+  vecScanDismissLabel: string;
   vecExampleMofButton: string;
   vecClearButton: string;
   vecPointsHeading: string;
@@ -254,6 +263,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     menuButtonLabel: "ម៉ឺនុយ",
     menuLanguageLabel: "ភាសា",
     menuThemeLabel: "រូបរាង",
+    vecManualTab: "វាយបញ្ចូលផ្ទាល់",
+    vecScanTab: "ស្កេនលំហាត់",
+    vecScanHeading: "ស្កេនលំហាត់វ៉ិចទ័រ",
+    vecScanDropHint: "ទម្លាក់រូបភាព ឬបិទភ្ជាប់ (Ctrl+V) នៅទីនេះ",
+    vecScanReadingStatus: "កំពុងអានលំហាត់វ៉ិចទ័រ...",
+    vecScanSuccessBanner:
+      "បានស្កេនរួចរាល់ — សូមពិនិត្យសញ្ញា (+) / (-) នៃចំណុចមុនពេលដោះស្រាយ",
+    vecScanUnsupportedHeading: "សំណួររងដែលមិនទាន់គាំទ្រដោយស្វ័យប្រវត្តិ",
+    vecScanNotesPrefix: "កំណត់ចំណាំ",
+    vecScanDismissLabel: "បិទសារ",
     vecExampleMofButton: "ឧទាហរណ៍ MOF 2026",
     vecClearButton: "សម្អាត",
     vecPointsHeading: "ចំណុច",
@@ -448,6 +467,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     menuButtonLabel: "Menu",
     menuLanguageLabel: "Language",
     menuThemeLabel: "Theme",
+    vecManualTab: "Manual Input",
+    vecScanTab: "Scan Problem",
+    vecScanHeading: "Scan Vector Exercise",
+    vecScanDropHint: "Drop an image or paste (Ctrl+V) here",
+    vecScanReadingStatus: "Reading vector exercise...",
+    vecScanSuccessBanner:
+      "Scan complete — please verify (+) / (-) signs of each point before solving",
+    vecScanUnsupportedHeading: "Sub-questions not supported automatically yet",
+    vecScanNotesPrefix: "Note",
+    vecScanDismissLabel: "Dismiss",
     vecExampleMofButton: "MOF 2026 Example",
     vecClearButton: "Clear",
     vecPointsHeading: "Points",

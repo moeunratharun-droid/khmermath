@@ -90,3 +90,37 @@ class VectorSolveResponse(BaseModel):
     results: dict[str, Any] = Field(default_factory=dict)
     message_km: Optional[str] = None
     message_en: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Vector Exercise OCR Schemas (`POST /api/vectors/ocr`)
+# ---------------------------------------------------------------------------
+
+class VectorOCRRequest(BaseModel):
+    """JSON body sent to `POST /api/vectors/ocr`."""
+
+    image_base64: str = Field(..., min_length=1, description="Base64-encoded image bytes.")
+    mime_type: str = Field(
+        default="image/jpeg",
+        description="Image MIME type (image/jpeg, image/png, image/webp).",
+    )
+
+
+class VectorOCRPoint(BaseModel):
+    """Validated point extracted from a photographed vector exercise."""
+
+    label: str = Field(..., min_length=1, max_length=12)
+    x: str = Field(..., min_length=1, max_length=64)
+    y: str = Field(..., min_length=1, max_length=64)
+    z: Optional[str] = Field(default=None, max_length=64)
+
+
+class VectorOCRResponse(BaseModel):
+    """Strict structured output from `POST /api/vectors/ocr` ready for Scan-to-Fill."""
+
+    status: Literal["ok"] = "ok"
+    dimension: Literal[2, 3]
+    points: list[VectorOCRPoint] = Field(..., min_length=2, max_length=MAX_DEFINED_ITEMS)
+    tasks: list[VectorOperationInput] = Field(default_factory=list, max_length=MAX_VECTOR_OPS)
+    unsupported_questions: list[str] = Field(default_factory=list)
+    notes: Optional[str] = None

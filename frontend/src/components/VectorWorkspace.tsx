@@ -1,10 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from "react";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
 import {
+  scanVectorProblem,
   solveVectors,
+  type VectorOCRResponse,
   type VectorOperationInput,
   type VectorOperationKind,
   type VectorSolutionStep,
@@ -12,6 +22,18 @@ import {
   type VectorSolveResponse,
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
+
+type VectorEntryTab = "manual" | "scan";
+
+function splitPairRef(
+  ref: string | null | undefined,
+  fallback: [string, string]
+): [string, string] {
+  if (!ref) return fallback;
+  const m = ref.trim().match(/^([A-Z](?:_[0-9]+)?)([A-Z](?:_[0-9]+)?)$/);
+  if (!m) return fallback;
+  return [m[1], m[2]];
+}
 
 interface VectorWorkspaceProps {
   language: Language;
@@ -389,8 +411,22 @@ function formatConnectorLine(connector: string, inlineNote: string): string {
 export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   const t = UI_STRINGS[language];
 
+  const [entryTab, setEntryTab] = useState<VectorEntryTab>("manual");
   const [dimension, setDimension] = useState<Dimension>(3);
   const [points, setPoints] = useState<PointRow[]>(createDefaultPoints);
+
+  // Scan-to-Fill OCR state
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [showScanBanner, setShowScanBanner] = useState(false);
+  const [scanUnsupportedQuestions, setScanUnsupportedQuestions] = useState<
+    string[]
+  >([]);
+  const [scanNotes, setScanNotes] = useState<string | null>(null);
 
   // Selected operation kinds (ordered)
   const [selectedOps, setSelectedOps] = useState<VectorOperationKind[]>([
@@ -465,6 +501,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   }
 
   function handleLoadMof2026Example() {
+    setEntryTab("manual");
     setDimension(3);
     setPoints(createMof2026Points());
     setSelectedOps(["point_vector", "right_triangle"]);
@@ -477,6 +514,9 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
     ]);
     setRtVerts(["A", "C", "E"]);
     setRtAtVertex("A");
+    setShowScanBanner(false);
+    setScanUnsupportedQuestions([]);
+    setScanNotes(null);
     setErrorMessage(null);
     setResponse(null);
   }
@@ -506,10 +546,168 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
     ]);
     setMidPair(["A", "B"]);
     setParaVertPts(["A", "B", "C"]);
+    setShowScanBanner(false);
+    setScanUnsupportedQuestions([]);
+    setScanNotes(null);
+    setScanPreviewUrl(null);
+    setScanError(null);
     setErrorMessage(null);
     setResponse(null);
     setSolvedOps([]);
   }
+
+  const applyScannedVectorData = useCallback((data: VectorOCRResponse) => {
+    const dim: Dimension = data.dimension === 2 ? 2 : 3;
+    const mappedPoints: PointRow[] = data.points.map((pt) => ({
+      label: pt.label,
+      x: pt.x,
+      y: pt.y,
+      z: pt.z ?? "0",
+    }));
+    const labels = mappedPoints.map((p) => p.label);
+    const p0 = labels[0] ?? "A";
+    const p1 = labels[1] ?? p0;
+    const p2 = labels[2] ?? p1;
+    const defaultPair: [string, string] = [p0, p1];
+    const defaultPair2: [string, string] = [p0, p2];
+
+    setDimension(dim);
+    setPoints(mappedPoints);
+
+    const nextOps: VectorOperationKind[] = [];
+    for (const task of data.tasks) {
+      if (dim === 2 && task.kind === "cross") continue;
+      if (!nextOps.includes(task.kind)) {
+        nextOps.push(task.kind);
+      }
+
+      if (task.kind === "point_vector") {
+        if (task.pairs && task.pairs.length > 0) {
+          setVecPairs(task.pairs.map(([a, b]) => [a, b]));
+        } else if (task.from_pt && task.to_pt) {
+          setVecPairs([[task.from_pt, task.to_pt]]);
+        } else {
+          setVecPairs([defaultPair]);
+        }
+      } else if (task.kind === "magnitude") {
+        if (task.from_pt && task.to_pt) {
+          setMagPair([task.from_pt, task.to_pt]);
+        } else {
+          setMagPair(splitPairRef(task.vec, defaultPair));
+        }
+      } else if (task.kind === "dot") {
+        setDotPair1(splitPairRef(task.u, defaultPair));
+        setDotPair2(splitPairRef(task.v, defaultPair2));
+      } else if (task.kind === "orthogonal") {
+        setOrthPair1(splitPairRef(task.u, defaultPair));
+        setOrthPair2(splitPairRef(task.v, defaultPair2));
+      } else if (task.kind === "right_triangle" && task.points && task.points.length === 3) {
+        setRtVerts([task.points[0], task.points[1], task.points[2]]);
+        setRtAtVertex(task.at_vertex || task.points[0]);
+      } else if (task.kind === "angle") {
+        setAngPair1(splitPairRef(task.u, defaultPair));
+        setAngPair2(splitPairRef(task.v, defaultPair2));
+      } else if (task.kind === "cross") {
+        setCrossPair1(splitPairRef(task.u, defaultPair));
+        setCrossPair2(splitPairRef(task.v, defaultPair2));
+      } else if (task.kind === "collinear" && task.points && task.points.length === 3) {
+        setColPts([task.points[0], task.points[1], task.points[2]]);
+      } else if (task.kind === "triangle_area" && task.points && task.points.length === 3) {
+        setTriPts([task.points[0], task.points[1], task.points[2]]);
+      } else if (task.kind === "parallelogram_area" && task.points && task.points.length >= 3) {
+        const a = task.points[0];
+        const b = task.points[1];
+        const d = task.points.length === 4 ? task.points[3] : task.points[2];
+        setParaAreaPts([a, b, d]);
+      } else if (task.kind === "linear_combination" && task.terms && task.terms.length > 0) {
+        setLcTerms(
+          task.terms.map((term) => {
+            const [from, to] = splitPairRef(term.vec, defaultPair);
+            return { coeff: String(term.coeff), from, to };
+          })
+        );
+      } else if (task.kind === "midpoint" && task.from_pt && task.to_pt) {
+        setMidPair([task.from_pt, task.to_pt]);
+      } else if (task.kind === "parallelogram_vertex" && task.points && task.points.length === 3) {
+        setParaVertPts([task.points[0], task.points[1], task.points[2]]);
+      }
+    }
+
+    setSelectedOps(nextOps.length > 0 ? nextOps : ["point_vector"]);
+    if (nextOps.length === 0) {
+      setVecPairs([defaultPair]);
+    }
+    setScanUnsupportedQuestions(data.unsupported_questions ?? []);
+    setScanNotes(data.notes ?? null);
+    setShowScanBanner(true);
+    setScanError(null);
+    setErrorMessage(null);
+    setResponse(null);
+    setSolvedOps([]);
+    setEntryTab("manual");
+  }, []);
+
+  const handleScanFile = useCallback(
+    async (file: File) => {
+      if (isScanning) return;
+      setIsScanning(true);
+      setScanError(null);
+      setErrorMessage(null);
+
+      const res = await scanVectorProblem(file);
+      setIsScanning(false);
+
+      if (res.ok) {
+        setScanPreviewUrl(res.previewUrl);
+        applyScannedVectorData(res.data);
+        return;
+      }
+
+      if (res.previewUrl) {
+        setScanPreviewUrl(res.previewUrl);
+      }
+      setScanError(language === "km" ? res.messageKm : res.messageEn);
+    },
+    [applyScannedVectorData, isScanning, language]
+  );
+
+  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    void handleScanFile(file);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragOver(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) {
+      void handleScanFile(file);
+    }
+  }
+
+  // Support Ctrl+V clipboard image paste while Scan tab is active
+  useEffect(() => {
+    if (entryTab !== "scan") return;
+    const onPaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            event.preventDefault();
+            void handleScanFile(blob);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [entryTab, handleScanFile]);
 
   function handleAddPoint() {
     if (points.length >= 16) return;
@@ -713,54 +911,292 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
 
   return (
     <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
-      {/* Left Column: Dimension Toggle + Example + Points + Operations + Primary CTA */}
+      {/* Left Column: Inline Entry Toggle + Manual Builder / Scan Panel */}
       <div className="flex flex-col gap-3.5 lg:sticky lg:top-20 lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 fh-scrollbar">
-        {/* Top Controls Row: 3D/2D Toggle + MOF 2026 Example Preset + Clear */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="group"
-            aria-label="Vector dimension"
-            className="inline-flex rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
+        {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
+        <div
+          role="tablist"
+          aria-label="Vector input method"
+          className="grid grid-cols-2 border-b border-[var(--fh-border)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryTab === "manual"}
+            onClick={() => {
+              setEntryTab("manual");
+              setScanError(null);
+            }}
+            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
+              entryTab === "manual"
+                ? "text-[#0075ff] dark:text-[#ffffff]"
+                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+            }`}
           >
-            {([3, 2] as Dimension[]).map((dim) => {
-              const active = dimension === dim;
-              return (
-                <button
-                  key={dim}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleDimensionChange(dim)}
-                  className={`min-h-[44px] min-w-[46px] rounded-lg px-3 text-xs font-bold transition-colors sm:min-h-[36px] ${
-                    active
-                      ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
-                      : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                  }`}
-                >
-                  {dim}D
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleLoadMof2026Example}
-              className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3 text-xs font-bold text-[#0075ff] transition-colors hover:bg-[#DBEAFE] active:scale-95 sm:min-h-[38px] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:bg-[#27272A]"
-            >
-              {t.vecExampleMofButton}
-            </button>
-            <button
-              type="button"
-              onClick={handleClear}
-              className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3 text-xs font-semibold text-[var(--fh-muted)] transition-colors hover:text-[var(--fh-text)] active:scale-95 sm:min-h-[38px]"
-            >
-              {t.vecClearButton}
-            </button>
-          </div>
+            <span>{t.vecManualTab}</span>
+            {entryTab === "manual" && (
+              <span
+                aria-hidden="true"
+                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryTab === "scan"}
+            onClick={() => setEntryTab("scan")}
+            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
+              entryTab === "scan"
+                ? "text-[#0075ff] dark:text-[#ffffff]"
+                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+            }`}
+          >
+            <span>{t.vecScanTab}</span>
+            {entryTab === "scan" && (
+              <span
+                aria-hidden="true"
+                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+              />
+            )}
+          </button>
         </div>
 
-        {/* Points Input Section (`ចំណុច`) */}
+        {/* SCAN PANEL: Camera, Upload, Drag-and-Drop & Ctrl+V Paste */}
+        {entryTab === "scan" ? (
+          <section
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={handleDrop}
+            className={`rounded-2xl border bg-[var(--fh-surface)] p-4 transition-colors ${
+              isDragOver
+                ? "border-[#0075ff] dark:border-[#ffffff]"
+                : "border-[var(--fh-border)]"
+            }`}
+          >
+            <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
+              {t.vecScanHeading}
+            </h2>
+            <p className="khmer-safe mt-1 text-xs text-[var(--fh-muted)]">
+              {t.vecScanDropHint}
+            </p>
+
+            {/* Hidden Native Inputs */}
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={handleFileInputChange}
+            />
+            <input
+              ref={uploadInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileInputChange}
+            />
+
+            {/* Crisp Preview Thumbnail */}
+            {scanPreviewUrl && (
+              <div className="mt-3 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={scanPreviewUrl}
+                  alt={t.vecScanHeading}
+                  className="mx-auto max-h-[180px] w-full rounded-lg object-contain"
+                />
+              </div>
+            )}
+
+            {/* Loading State or Camera + Upload Buttons */}
+            {isScanning ? (
+              <div
+                role="status"
+                className="khmer-safe mt-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-bold text-[var(--fh-text)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-[#0075ff] border-t-transparent dark:border-[#ffffff] dark:border-t-transparent"
+                />
+                <span>{t.vecScanReadingStatus}</span>
+              </div>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                >
+                  <svg
+                    className="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                  <span>{t.fsScanTakePhotoButton}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => uploadInputRef.current?.click()}
+                  className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+                >
+                  <svg
+                    className="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                  </svg>
+                  <span>{t.fsScanUploadPhotoButton}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Clean Scan Error Recovery */}
+            {!isScanning && scanError && (
+              <div
+                role="alert"
+                className="mt-3.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
+              >
+                <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
+                  {scanError}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScanError(null);
+                      uploadInputRef.current?.click();
+                    }}
+                    className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#0075ff] px-3.5 text-xs font-bold text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                  >
+                    {t.fsScanRetryButton}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScanError(null);
+                      setEntryTab("manual");
+                    }}
+                    className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3.5 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+                  >
+                    {t.fsSwitchToManualButton}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {/* Top Controls Row: 3D/2D Toggle + MOF 2026 Example Preset + Clear */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Vector dimension"
+                className="inline-flex rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
+              >
+                {([3, 2] as Dimension[]).map((dim) => {
+                  const active = dimension === dim;
+                  return (
+                    <button
+                      key={dim}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleDimensionChange(dim)}
+                      className={`min-h-[44px] min-w-[46px] rounded-lg px-3 text-xs font-bold transition-colors sm:min-h-[36px] ${
+                        active
+                          ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
+                          : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                      }`}
+                    >
+                      {dim}D
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleLoadMof2026Example}
+                  className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-3 text-xs font-bold text-[#0075ff] transition-colors hover:bg-[#DBEAFE] active:scale-95 sm:min-h-[38px] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:bg-[#27272A]"
+                >
+                  {t.vecExampleMofButton}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3 text-xs font-semibold text-[var(--fh-muted)] transition-colors hover:text-[var(--fh-text)] active:scale-95 sm:min-h-[38px]"
+                >
+                  {t.vecClearButton}
+                </button>
+              </div>
+            </div>
+
+            {/* Compact Dismissible Scan-to-Fill Verification Banner */}
+            {showScanBanner && (
+              <div
+                role="status"
+                className="flex items-start justify-between gap-2 rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]/80 px-3 py-2.5 text-xs text-[#0F172A] dark:border-[#27272A] dark:bg-[#18181B] dark:text-[#FAFAFA]"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="khmer-safe font-semibold text-[#0075ff] dark:text-[#ffffff]">
+                    {t.vecScanSuccessBanner}
+                  </p>
+                  {scanNotes && (
+                    <p className="khmer-safe text-[11px] text-[var(--fh-muted)]">
+                      {t.vecScanNotesPrefix}: {scanNotes}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowScanBanner(false)}
+                  aria-label={t.vecScanDismissLabel}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm text-[var(--fh-muted)] hover:bg-black/5 hover:text-[var(--fh-text)] dark:hover:bg-white/10"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {/* Quiet Inline Notice for Skipped / Unsupported Sub-Questions */}
+            {scanUnsupportedQuestions.length > 0 && (
+              <div className="border-l-2 border-[var(--fh-border)] pl-3 py-0.5 text-xs text-[var(--fh-muted)]">
+                <p className="khmer-safe font-semibold text-[var(--fh-text)]">
+                  {t.vecScanUnsupportedHeading}:
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {scanUnsupportedQuestions.map((qText, qIdx) => (
+                    <li key={qIdx} className="khmer-safe break-words">
+                      • {qText}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Points Input Section (`ចំណុច`) */}
         <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
@@ -1253,14 +1689,16 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
           </button>
         </section>
 
-        {/* Inline Bilingual Error Banner */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
-          >
-            {errorMessage}
-          </div>
+            {/* Inline Bilingual Error Banner */}
+            {errorMessage && (
+              <div
+                role="alert"
+                className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
+              >
+                {errorMessage}
+              </div>
+            )}
+          </>
         )}
       </div>
 

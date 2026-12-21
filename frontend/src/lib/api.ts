@@ -12,6 +12,7 @@ import type {
   StudyHint,
   StudyTaskInput,
 } from "@/types/functionStudy";
+import { prepareFunctionStudyImage } from "@/lib/imagePrep";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -908,6 +909,153 @@ export async function solveVectors(
         "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
       messageEn:
         "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Grade 12 Vector Scan-to-Fill OCR (`POST /api/vectors/ocr`)
+ * ------------------------------------------------------------------------- */
+
+export interface VectorOCRPoint {
+  label: string;
+  x: string;
+  y: string;
+  z?: string | null;
+}
+
+export interface VectorOCRResponse {
+  status: "ok";
+  dimension: 2 | 3;
+  points: VectorOCRPoint[];
+  tasks: VectorOperationInput[];
+  unsupported_questions: string[];
+  notes?: string | null;
+}
+
+export type VectorOcrApiResult =
+  | {
+      ok: true;
+      data: VectorOCRResponse;
+      previewUrl: string;
+    }
+  | {
+      ok: false;
+      httpStatus: number;
+      previewUrl?: string;
+      messageKm: string;
+      messageEn: string;
+    };
+
+/**
+ * Prepare a photographed/uploaded/pasted vector exercise image and call
+ * `POST /api/vectors/ocr` to extract structured points & tasks for review.
+ */
+export async function scanVectorProblem(
+  file: File,
+  timeoutMs: number = 28000
+): Promise<VectorOcrApiResult> {
+  if (!file.type || !file.type.startsWith("image/")) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "សូមជ្រើសរើសឯកសាររូបភាព (JPG, PNG, WebP)។",
+      messageEn: "Please choose an image file (JPG, PNG, WebP).",
+    };
+  }
+
+  let prepared: { dataUrl: string; base64: string; mimeType: "image/jpeg" };
+  try {
+    prepared = await prepareFunctionStudyImage(file);
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមជ្រើសរូបភាពផ្សេង។",
+      messageEn: "Could not read this image file. Please choose another photo.",
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/vectors/ocr`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image_base64: prepared.base64,
+        mime_type: prepared.mimeType,
+      }),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        previewUrl: prepared.dataUrl,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចស្កេនលំហាត់វ៉ិចទ័របាននៅពេលនេះទេ។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as VectorOCRResponse;
+    if (data.status !== "ok" || !Array.isArray(data.points) || data.points.length < 2) {
+      return {
+        ok: false,
+        httpStatus: 422,
+        previewUrl: prepared.dataUrl,
+        messageKm:
+          "មិនឃើញកូអរដោនេចំណុចវ៉ិចទ័រក្នុងរូបភាពទេ។ សូមថតឱ្យច្បាស់ជាងនេះ។",
+        messageEn:
+          "No vector point coordinates detected in this image. Please try a clearer photo.",
+      };
+    }
+
+    return {
+      ok: true,
+      data,
+      previewUrl: prepared.dataUrl,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        previewUrl: prepared.dataUrl,
+        messageKm: "ការស្កេនលំហាត់វ៉ិចទ័រប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "Scanning the vector problem timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      previewUrl: prepared.dataUrl,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេសម្រាប់ស្កេនបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។",
+      messageEn:
+        "Could not reach the scan server. Please check your connection and try again.",
     };
   } finally {
     globalThis.clearTimeout(timeoutId);

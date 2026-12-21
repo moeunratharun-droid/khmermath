@@ -1,0 +1,287 @@
+r"""
+Mocked Unit & Integration Tests for `POST /api/vectors/ocr` — KhmerMath
+
+CRITICAL: All Gemini Vision HTTP calls are strictly mocked via `monkeypatch`
+(zero external network traffic during pytest).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.vectors import reset_vector_ocr_rate_limiter
+from app.main import app
+
+
+client = TestClient(app)
+
+# Valid minimal JPEG byte payload encoded as base64
+_TINY_JPEG_B64 = base64.b64encode(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9").decode("ascii")
+
+
+class _MockGeminiResponse:
+    def __init__(self, status_code: int, body: Any) -> None:
+        self.status_code = status_code
+        self._body = body
+
+    def json(self) -> Any:
+        return self._body
+
+
+def _gemini_payload_for_text(raw_text: str) -> dict[str, Any]:
+    return {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [{"text": raw_text}],
+                }
+            }
+        ]
+    }
+
+
+def _patch_gemini_mock(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    raw_text: str,
+    status_code: int = 200,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-mock-key-never-real")
+
+    async def _fake_post(self, url: str, headers: dict, json: dict):  # noqa: A002
+        return _MockGeminiResponse(status_code, _gemini_payload_for_text(raw_text))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", _fake_post)
+
+
+@pytest.fixture(autouse=True)
+def _reset_limiter():
+    reset_vector_ocr_rate_limiter()
+    yield
+    reset_vector_ocr_rate_limiter()
+
+
+# ---------------------------------------------------------------------------
+# 1. MOF 2026 VI. A. End-to-End Mocked OCR -> Live `/api/vectors/solve`
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_mof_2026_vi_a_passes_directly_into_solve(monkeypatch: pytest.MonkeyPatch):
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "-2", "z": "0"},
+                {"label": "B", "x": "-2", "y": "0", "z": "-1"},
+                {"label": "C", "x": "-2", "y": "-1", "z": "2"},
+                {"label": "D", "x": "-2", "y": "1", "z": "-2"},
+                {"label": "E", "x": "2", "y": "5", "z": "-2"},
+                {"label": "F", "x": "-1", "y": "0", "z": "-2"},
+            ],
+            "tasks": [
+                {
+                    "kind": "point_vector",
+                    "pairs": [["A", "C"], ["A", "E"], ["B", "D"], ["B", "F"], ["D", "F"]],
+                },
+                {
+                    "kind": "right_triangle",
+                    "points": ["A", "C", "E"],
+                    "at_vertex": "A",
+                },
+            ],
+            "unsupported_questions": [],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["status"] == "ok"
+    assert ocr_body["dimension"] == 3
+    assert len(ocr_body["points"]) == 6
+    assert len(ocr_body["tasks"]) == 2
+    assert ocr_body["unsupported_questions"] == []
+
+    # Feed OCR output directly into `POST /api/vectors/solve`
+    solve_payload = {
+        "points": {
+            pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]
+        },
+        "operations": ocr_body["tasks"],
+    }
+    solve_res = client.post("/api/vectors/solve", json=solve_payload)
+    assert solve_res.status_code == 200
+    solve_body = solve_res.json()
+    assert solve_body["status"] == "solved"
+    assert solve_body["verified"] is True
+    assert solve_body["results"]["vectors"]["AC"] == ["-3", "1", "2"]
+    assert solve_body["results"]["vectors"]["AE"] == ["1", "7", "-2"]
+    assert solve_body["results"]["vectors"]["BD"] == ["0", "1", "-1"]
+    assert solve_body["results"]["vectors"]["BF"] == ["1", "0", "-1"]
+    assert solve_body["results"]["vectors"]["DF"] == ["1", "-1", "0"]
+    assert solve_body["results"]["right_triangle"]["is_right_triangle"] is True
+
+
+# ---------------------------------------------------------------------------
+# 2. Partial Scan with `unsupported_questions` + Undefined-Point Task Filter
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_partial_scan_keeps_supported_tasks_and_lists_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "-1/2", "z": "0"},
+                {"label": "B", "x": "2", "y": "1", "z": "3"},
+                {"label": "C", "x": "0", "y": "2", "z": "1"},
+            ],
+            "tasks": [
+                {"kind": "point_vector", "pairs": [["A", "B"], ["A", "C"], ["A", "Z"]]},
+                {"kind": "triangle_area", "points": ["A", "B", "C"]},
+                # Malformed task referencing undefined point Z -> filtered cleanly
+                {"kind": "dot", "u": "AB", "v": "AZ"},
+            ],
+            "unsupported_questions": ["រកសមីការប្លង់ (ABC)"],
+            "notes": "សូមពិនិត្យសញ្ញា -1/2 នៃចំណុច A",
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/png"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["dimension"] == 3
+    assert len(body["points"]) == 3
+    assert body["points"][0]["y"] == "-1/2"
+    # Invalid pair ["A", "Z"] and dot referencing AZ were stripped safely
+    assert len(body["tasks"]) == 2
+    assert body["tasks"][0]["pairs"] == [["A", "B"], ["A", "C"]]
+    assert body["tasks"][1]["kind"] == "triangle_area"
+    assert body["unsupported_questions"] == ["រកសមីការប្លង់ (ABC)"]
+    assert body["notes"] is not None
+
+
+# ---------------------------------------------------------------------------
+# 3. 2D Scan + Filtering 3D-Only Cross Product Cleanly
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_2d_points_filters_cross_to_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 2,
+            "points": [
+                {"label": "A", "x": "1", "y": "2"},
+                {"label": "B", "x": "4", "y": "6"},
+                {"label": "C", "x": "0", "y": "5"},
+            ],
+            "tasks": [
+                {"kind": "magnitude", "from_pt": "A", "to_pt": "B"},
+                {"kind": "cross", "u": "AB", "v": "AC"},
+            ],
+            "unsupported_questions": [],
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/webp"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["dimension"] == 2
+    assert all(pt["z"] is None for pt in body["points"])
+    assert len(body["tasks"]) == 1
+    assert body["tasks"][0]["kind"] == "magnitude"
+    assert len(body["unsupported_questions"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# 4. Invalid File Type, Non-Vector Image, Malformed JSON & Injection Rejection
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_rejects_invalid_mime_non_vector_and_malformed_json(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # 4a. Invalid MIME type -> clean HTTP 400 (no Vision call needed)
+    bad_mime = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "application/pdf"},
+    )
+    assert bad_mime.status_code == 400
+    assert bad_mime.json()["status"] == "error"
+    assert bad_mime.json()["message_km"]
+
+    # 4b. Non-vector image -> clean HTTP 400
+    _patch_gemini_mock(
+        monkeypatch,
+        raw_text=json.dumps(
+            {
+                "status": "no_vector_problem",
+                "dimension": 3,
+                "points": [],
+                "tasks": [],
+                "unsupported_questions": [],
+            }
+        ),
+    )
+    no_vec = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert no_vec.status_code == 400
+    assert no_vec.json()["status"] == "error"
+    assert no_vec.json()["message_km"]
+
+    # 4c. Malformed non-JSON Vision response -> clean HTTP 422 (never 500)
+    _patch_gemini_mock(monkeypatch, raw_text="not valid json {{{")
+    bad_json = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert bad_json.status_code == 422
+    assert bad_json.json()["status"] == "error"
+    assert bad_json.json()["message_km"]
+
+    # 4d. Unsafe code injection in Vision coordinate output -> stripped -> clean HTTP 400
+    _patch_gemini_mock(
+        monkeypatch,
+        raw_text=json.dumps(
+            {
+                "status": "ok",
+                "dimension": 3,
+                "points": [
+                    {"label": "A", "x": "__import__('os').system('ls')", "y": "0", "z": "0"},
+                    {"label": "B", "x": "1", "y": "2", "z": "3"},
+                ],
+                "tasks": [],
+                "unsupported_questions": [],
+            }
+        ),
+    )
+    inj = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert inj.status_code == 400
+    assert inj.json()["status"] == "error"
