@@ -17,12 +17,11 @@ interface SolutionCardsProps {
 }
 
 /**
- * Split multi-part conclusion LaTeX joined by top-level `, \quad` or `,\quad`
- * so each equation sits cleanly on its own horizontal-scroll line without
- * breaking awkwardly after `=`.
+ * Split multi-part LaTeX joined by top-level `, \quad` or `,\quad`
+ * so each equation sits cleanly on its own vertically stacked line.
  */
-function splitConclusionLines(finalLatex: string): string[] {
-  const trimmed = finalLatex.trim();
+function splitEquationLines(rawLatex: string): string[] {
+  const trimmed = rawLatex.trim();
   if (!trimmed) return [];
 
   const parts: string[] = [];
@@ -61,53 +60,196 @@ function normalizeLatexForCompare(latex: string): string {
 }
 
 /**
- * Check whether every line in `conclusionLines` is already shown verbatim (or
- * as the start-to-end equation of an equality chain) in the step rows above.
+ * Format plain bold step numbering in authentic MOF/MoEYS textbook style:
+ * `1` -> `1.`, `1` (continuation) -> `1. (ត)`, `2.ក` -> `2.ក`, `b` -> `b.`
  */
-function areConclusionLinesRepeated(
-  conclusionLines: string[],
-  steps: StudyStep[]
-): boolean {
-  if (conclusionLines.length === 0 || steps.length === 0) return false;
+function formatTextbookNumber(
+  rawLabel: string,
+  isContinuation: boolean,
+  contShort: string
+): string {
+  const trimmed = rawLabel.trim();
+  let formatted = trimmed;
+  if (/^\d+$/.test(trimmed) || /^[a-zA-Z]$/.test(trimmed)) {
+    formatted = `${trimmed}.`;
+  }
+  return isContinuation ? `${formatted} (${contShort})` : formatted;
+}
 
-  const stepNorms: string[] = [];
-  for (const step of steps) {
-    if (!step.latex.trim()) continue;
-    const rawPieces = splitConclusionLines(step.latex);
-    for (const piece of rawPieces) {
-      const norm = normalizeLatexForCompare(piece);
-      if (norm) stepNorms.push(norm);
+/**
+ * Find the first top-level `=` (brace depth 0) in a LaTeX line to align equations
+ * vertically inside `\begin{aligned}...\end{aligned}`.
+ */
+function injectAlignmentAmpersand(line: string): { aligned: string; hasAnchor: boolean } {
+  if (line.includes("\\begin{") || line.includes("&")) {
+    return { aligned: line, hasAnchor: false };
+  }
+
+  let depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === "{") {
+      depth++;
+      continue;
+    }
+    if (ch === "}" && depth > 0) {
+      depth--;
+      continue;
+    }
+    if (depth === 0 && ch === "=") {
+      return {
+        aligned: `${line.slice(0, i)}&=${line.slice(i + 1)}`,
+        hasAnchor: true,
+      };
     }
   }
 
-  if (stepNorms.length === 0) return false;
+  return { aligned: `&${line}`, hasAnchor: false };
+}
 
-  return conclusionLines.every((line) => {
-    const normLine = normalizeLatexForCompare(line);
-    if (!normLine) return true;
+/**
+ * Build a cleanly aligned KaTeX `\begin{aligned}` block when stacking 2+ equations
+ * that share top-level `=`. Returns `null` if lines should render individually.
+ */
+function buildAlignedMathBlock(lines: string[]): string | null {
+  if (lines.length < 2) return null;
+  if (lines.some((l) => l.includes("\\begin{"))) return null;
 
-    for (const sNorm of stepNorms) {
-      if (sNorm === normLine || sNorm.includes(normLine)) {
-        return true;
-      }
-      // Match `LHS = RHS` or `LHS \approx RHS` against a chain `LHS = mid = RHS`
-      const eqParts = normLine.split(/=|\\approx/);
-      if (eqParts.length === 2) {
-        const [lhs, rhs] = eqParts;
-        const stepChain = sNorm.split(/=|\\approx/);
-        if (
-          stepChain.length >= 2 &&
-          lhs &&
-          rhs &&
-          stepChain[0] === lhs &&
-          stepChain[stepChain.length - 1] === rhs
-        ) {
-          return true;
+  const transformed = lines.map(injectAlignmentAmpersand);
+  const anchorCount = transformed.filter((t) => t.hasAnchor).length;
+  if (anchorCount === 0) return null;
+
+  return `\\begin{aligned}${transformed
+    .map((t) => t.aligned)
+    .join(" \\\\[4pt] ")}\\end{aligned}`;
+}
+
+/**
+ * Split a `បើ ... នោះ ...` implication (`LHS \iff RHS` or `LHS \Rightarrow RHS`)
+ * at brace depth 0 so it reads naturally inline in classroom style.
+ */
+function splitIfThenLatex(latex: string): [string, string] | null {
+  let depth = 0;
+  for (let i = 0; i < latex.length; i++) {
+    const ch = latex[i];
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+
+    if (depth === 0 && ch === "\\") {
+      for (const op of ["\\iff", "\\Leftrightarrow", "\\Rightarrow"]) {
+        if (latex.startsWith(op, i)) {
+          const lhs = latex.slice(0, i).trim();
+          const rhs = latex.slice(i + op.length).trim();
+          if (lhs && rhs) return [lhs, rhs];
         }
       }
     }
-    return false;
-  });
+  }
+  return null;
+}
+
+interface GroupedStepBlock {
+  kind: "if_then" | "for_clause" | "standard";
+  connector: string;
+  prose: string;
+  lines: string[];
+  ifThenParts?: [string, string];
+}
+
+function groupStepsForTextbook(
+  steps: StudyStep[],
+  language: Language
+): GroupedStepBlock[] {
+  const blocks: GroupedStepBlock[] = [];
+
+  for (const step of steps) {
+    const connector = (
+      language === "en"
+        ? step.connector_en || step.connector_km
+        : step.connector_km
+    ).trim();
+    const prose = (
+      language === "en" ? step.text_en || step.text_km : step.text_km
+    ).trim();
+    const latexLines = step.latex.trim() ? splitEquationLines(step.latex) : [];
+
+    // Pattern 1: `បើ ... នោះ ...` (`If ... then ...`)
+    if (
+      (step.connector_km === "បើ" || connector === "បើ" || connector === "If") &&
+      latexLines.length === 1
+    ) {
+      const pair = splitIfThenLatex(latexLines[0]);
+      if (pair) {
+        blocks.push({
+          kind: "if_then",
+          connector,
+          prose: prose || (language === "en" ? "then" : "នោះ"),
+          lines: latexLines,
+          ifThenParts: pair,
+        });
+        continue;
+      }
+    }
+
+    // Pattern 2: `ចំពោះ ... គេបាន ... ។` (`For ... Function ...`)
+    if (
+      (step.connector_km === "ចំពោះ" || connector === "ចំពោះ" || connector === "For") &&
+      prose &&
+      latexLines.length === 1
+    ) {
+      blocks.push({
+        kind: "for_clause",
+        connector,
+        prose,
+        lines: latexLines,
+      });
+      continue;
+    }
+
+    // Merge consecutive continuation math-only lines into the previous standard block
+    // so stacked equations share one aligned `=` column.
+    if (
+      step.is_continuation &&
+      !prose &&
+      latexLines.length > 0 &&
+      blocks.length > 0 &&
+      blocks[blocks.length - 1].kind === "standard"
+    ) {
+      blocks[blocks.length - 1].lines.push(...latexLines);
+      continue;
+    }
+
+    blocks.push({
+      kind: "standard",
+      connector,
+      prose,
+      lines: latexLines,
+    });
+  }
+
+  return blocks;
+}
+
+function formatConnectorHeading(connector: string, prose: string): string {
+  if (!connector && !prose) return "";
+  if (!connector) return prose;
+
+  const noColonWithProse =
+    connector === "ដោយ" ||
+    connector === "Since" ||
+    connector === "តាម" ||
+    connector === "From";
+
+  if (!prose) {
+    return connector.endsWith(":") ? connector : `${connector}:`;
+  }
+
+  if (noColonWithProse) {
+    return `${connector} ${prose}`;
+  }
+
+  const withColon = connector.endsWith(":") ? connector : `${connector}:`;
+  return `${withColon} ${prose}`;
 }
 
 function getRelevantApproxHints(
@@ -159,8 +301,6 @@ function getRelevantApproxHints(
   });
 
   if (directlyMatched.length > 0) return directlyMatched;
-  // When a card prints `\approx` numeric values (e.g. `f(1) \approx 0.3` using `e \approx 2.7`),
-  // surface the exam's given approximation hint(s) so the rounding basis is transparent.
   return combinedLatex.includes("\\approx") ? approxHints : [];
 }
 
@@ -172,19 +312,19 @@ export function SolutionCards({
   const t = UI_STRINGS[language];
 
   return (
-    <section className="flex flex-col gap-3.5">
-      {/* Section Heading: `ដំណោះស្រាយ` (KM) / `Solution` (EN) */}
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
+    <section className="flex flex-col">
+      {/* Clean Textbook Section Heading (no pill badges) */}
+      <div className="flex items-baseline justify-between gap-2 border-b border-[var(--fh-border)] pb-2.5">
+        <h2 className="khmer-safe text-base font-bold tracking-tight text-[var(--fh-text)]">
           {t.fsSolutionHeading}
         </h2>
-        <span className="khmer-safe inline-flex items-center gap-1 rounded-full border border-[#059669]/25 bg-[#059669]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#059669] dark:border-[#10B981]/25 dark:bg-[#10B981]/10 dark:text-[#10B981]">
+        <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
           <svg
-            className="h-3 w-3 shrink-0"
+            className="h-3.5 w-3.5 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.6"
+            strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
@@ -195,47 +335,63 @@ export function SolutionCards({
         </span>
       </div>
 
-      {/* Ordered StudyTaskResult Cards */}
-      <ol className="flex flex-col gap-3">
+      {/* Boxless MOF 2026 Textbook Solution Steps separated by subtle 1px dividers */}
+      <ol className="flex flex-col divide-y divide-[var(--fh-border)]">
         {results.map((res, idx) => {
           const rawLabel = res.label.trim() || `${idx + 1}`;
           const prevRawLabel =
             idx > 0 ? results[idx - 1].label.trim() || `${idx}` : "";
           const isContinuationLabel =
             idx > 0 && rawLabel.length > 0 && rawLabel === prevRawLabel;
-          const badgeLabel = isContinuationLabel
-            ? `${rawLabel} (${t.fsContinuationShort})`
-            : rawLabel;
+          const stepNumberLabel = formatTextbookNumber(
+            rawLabel,
+            isContinuationLabel,
+            t.fsContinuationShort
+          );
 
           const summaryTitle =
             language === "km"
               ? res.summary_km || res.summary_en
               : res.summary_en || res.summary_km;
-          const conclusionLines = splitConclusionLines(res.final_latex);
 
-          // Avoid repeating an identical bare `ដូចនេះ` step right above the conclusion box
-          const displaySteps = res.steps.filter((step, sIdx) => {
+          const conclusionLines = splitEquationLines(res.final_latex);
+          const hasNonEmptyConclusion =
+            conclusionLines.length > 0 && res.final_latex.trim() !== "\\emptyset";
+
+          // Lift trailing `ដូចនេះ` step prose so it joins the boxed `ដូចនេះ:` line without duplication
+          let conclusionProse = "";
+          const filteredSteps = res.steps.filter((step, sIdx) => {
             const isLast = sIdx === res.steps.length - 1;
-            const isBareTherefore =
-              step.connector_km === "ដូចនេះ" &&
+            const isThereforeStep = step.connector_km === "ដូចនេះ";
+
+            if (isLast && isThereforeStep && hasNonEmptyConclusion) {
+              conclusionProse =
+                language === "en"
+                  ? step.text_en || step.text_km
+                  : step.text_km;
+              return false;
+            }
+
+            // Also deduplicate intermediate bare `ដូចនេះ` steps (e.g. multiple tangent lines)
+            if (
+              isThereforeStep &&
               !step.text_km.trim() &&
               !step.text_en.trim() &&
-              normalizeLatexForCompare(step.latex) ===
-                normalizeLatexForCompare(res.final_latex);
-            return !(isLast && isBareTherefore && conclusionLines.length > 0);
+              hasNonEmptyConclusion &&
+              conclusionLines.some(
+                (cl) =>
+                  normalizeLatexForCompare(cl) ===
+                  normalizeLatexForCompare(step.latex)
+              )
+            ) {
+              return false;
+            }
+
+            return true;
           });
 
-          const isRawListTask =
-            res.type === "limits" || res.type === "evaluate_points";
-          const isRedundantConclusion =
-            displaySteps.length > 0 &&
-            (areConclusionLinesRepeated(conclusionLines, displaySteps) ||
-              (isRawListTask &&
-                displaySteps.filter((s) => s.latex.trim().length > 0).length >=
-                  conclusionLines.length));
-
-          const showConclusionBox =
-            conclusionLines.length > 0 && !isRedundantConclusion;
+          const groupedBlocks = groupStepsForTextbook(filteredSteps, language);
+          const alignedConclusionLatex = buildAlignedMathBlock(conclusionLines);
 
           const relevantApproxHints = getRelevantApproxHints(res, hints);
           const approxNoteLatex =
@@ -246,29 +402,28 @@ export function SolutionCards({
               : "";
 
           return (
-            <li
-              key={`${res.id}-${idx}`}
-              className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-4"
-            >
-              {/* Card Header */}
-              <div className="flex items-start justify-between gap-2 border-b border-[var(--fh-border)] pb-2.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="khmer-safe inline-flex min-h-[26px] shrink-0 items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 text-xs font-bold text-[var(--fh-text)]">
-                    {badgeLabel}
-                  </span>
-                  <h3 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
-                    {summaryTitle || res.type}
-                  </h3>
-                </div>
-
-                <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 py-0.5 text-xs font-semibold text-[var(--fh-muted)]">
-                  <MathDisplay latex={`${res.target_fn}(x)`} />
+            <li key={`${res.id}-${idx}`} className="py-5 first:pt-4">
+              {/* Plain Bold Step Number + Crisp Accent Triangle Bullet Sub-part Heading */}
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
+                  {stepNumberLabel}
                 </span>
+                <h3 className="khmer-safe flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-[var(--fh-text)]">
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-xs text-[#0075ff] dark:text-[#FAFAFA]"
+                  >
+                    ▸
+                  </span>
+                  <span className="min-w-0 break-words">
+                    {summaryTitle || res.type}
+                  </span>
+                </h3>
               </div>
 
-              {/* Quiet Per-Card Notice for `unsupported` or `needs_manual` */}
+              {/* Quiet Inline Notice for `unsupported` or `needs_manual` */}
               {res.status !== "solved" ? (
-                <div className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)]/60 p-3">
+                <div className="mt-2.5 pl-4">
                   <p className="khmer-safe text-xs font-semibold text-[var(--fh-text)]">
                     {res.status === "needs_manual"
                       ? t.fsNeedsManualNotice
@@ -283,74 +438,109 @@ export function SolutionCards({
                   )}
                 </div>
               ) : (
-                <>
-                  {/* Concise Khmer Steps */}
-                  {displaySteps.length > 0 && (
-                    <div className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5">
-                      <div className="flex flex-col gap-2">
-                        {displaySteps.map((step, sIdx) => {
-                          const connector =
-                            language === "en"
-                              ? step.connector_en || step.connector_km
-                              : step.connector_km;
-                          const prose =
-                            language === "en"
-                              ? step.text_en || step.text_km
-                              : step.text_km;
-                          const showDivider = sIdx > 0 && !step.is_continuation;
-
+                <div className="mt-3 flex flex-col gap-3">
+                  {/* Classroom Connectors & Aligned Vertically Stacked KaTeX Equations */}
+                  {groupedBlocks.length > 0 && (
+                    <div className="flex flex-col gap-2.5">
+                      {groupedBlocks.map((block, bIdx) => {
+                        if (block.kind === "if_then" && block.ifThenParts) {
+                          const [lhs, rhs] = block.ifThenParts;
                           return (
                             <div
-                              key={sIdx}
-                              className={
-                                showDivider
-                                  ? "border-t border-[var(--fh-border)]/70 pt-2"
-                                  : ""
-                              }
+                              key={bIdx}
+                              className="khmer-safe flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-[var(--fh-text)]"
                             >
-                              <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
-                                {!step.is_continuation && connector ? (
-                                  <span className="khmer-safe shrink-0 text-xs font-medium text-[var(--fh-muted)] sm:w-[5.25rem]">
-                                    {connector}
-                                  </span>
-                                ) : (
-                                  <span
-                                    aria-hidden="true"
-                                    className="hidden sm:inline-block sm:w-[5.25rem] sm:shrink-0"
-                                  />
-                                )}
-
-                                <div className="min-w-0 flex-1">
-                                  {prose && (
-                                    <p className="khmer-safe text-sm font-medium leading-relaxed text-[var(--fh-text)]">
-                                      {prose}
-                                    </p>
-                                  )}
-                                  {step.latex && (
-                                    <div className="mt-0.5 overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 text-sm text-[var(--fh-text)]">
-                                      <MathDisplay
-                                        latex={step.latex}
-                                        className="whitespace-nowrap"
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
+                              <span className="font-medium text-[var(--fh-text)]">
+                                {block.connector}
+                              </span>
+                              <span className="overflow-x-auto no-scrollbar">
+                                <MathDisplay
+                                  latex={lhs}
+                                  className="whitespace-nowrap"
+                                />
+                              </span>
+                              <span className="font-medium text-[var(--fh-text)]">
+                                {block.prose}
+                              </span>
+                              <span className="overflow-x-auto no-scrollbar">
+                                <MathDisplay
+                                  latex={rhs}
+                                  className="whitespace-nowrap"
+                                />
+                              </span>
                             </div>
                           );
-                        })}
-                      </div>
+                        }
 
-                      {approxNoteLatex && !showConclusionBox && !res.variation_table && (
-                        <p className="khmer-safe mt-2 border-t border-[var(--fh-border)]/60 pt-1.5 text-xs font-normal text-[var(--fh-muted)]">
-                          ({t.fsApproxNotePrefix}{" "}
-                          <MathDisplay latex={approxNoteLatex} />)
-                        </p>
-                      )}
+                        if (block.kind === "for_clause" && block.lines[0]) {
+                          return (
+                            <div
+                              key={bIdx}
+                              className="khmer-safe flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-[var(--fh-text)]"
+                            >
+                              <span className="font-medium text-[var(--fh-text)]">
+                                {block.connector}
+                              </span>
+                              <span className="overflow-x-auto no-scrollbar">
+                                <MathDisplay
+                                  latex={block.lines[0]}
+                                  className="whitespace-nowrap"
+                                />
+                              </span>
+                              <span className="text-[var(--fh-text)]">
+                                {block.prose}
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        const headingText = formatConnectorHeading(
+                          block.connector,
+                          block.prose
+                        );
+                        const alignedBlockLatex = buildAlignedMathBlock(
+                          block.lines
+                        );
+
+                        return (
+                          <div key={bIdx} className="flex flex-col gap-1">
+                            {headingText && (
+                              <p className="khmer-safe text-sm font-medium text-[var(--fh-text)]">
+                                {headingText}
+                              </p>
+                            )}
+
+                            {alignedBlockLatex ? (
+                              <div className="overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 pl-4 text-sm text-[var(--fh-text)]">
+                                <MathDisplay
+                                  latex={alignedBlockLatex}
+                                  className="inline-block whitespace-nowrap"
+                                />
+                              </div>
+                            ) : (
+                              block.lines.length > 0 && (
+                                <div className="flex flex-col gap-1 pl-4">
+                                  {block.lines.map((lineLatex, lIdx) => (
+                                    <div
+                                      key={lIdx}
+                                      className="overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 text-sm text-[var(--fh-text)]"
+                                    >
+                                      <MathDisplay
+                                        latex={lineLatex}
+                                        className="inline-block whitespace-nowrap"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              )
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
-                  {/* Embedded Variation Table (when present) */}
+                  {/* Classic Single-Line Textbook Variation Table */}
                   {res.variation_table && (
                     <VariationTable
                       data={res.variation_table}
@@ -358,43 +548,56 @@ export function SolutionCards({
                     />
                   )}
 
-                  {approxNoteLatex && !showConclusionBox && res.variation_table && (
-                    <p className="khmer-safe mt-2 px-0.5 text-xs font-normal text-[var(--fh-muted)]">
+                  {/* Conclusion: Plain-Text `ដូចនេះ:` + Sharp 1px Rectangular Box Framing ONLY the Final Answer */}
+                  {hasNonEmptyConclusion && (
+                    <div className="mt-1 flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                        <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
+                          {t.fsThereforeLabel}:
+                        </span>
+
+                        {conclusionProse && (
+                          <span className="khmer-safe text-sm text-[var(--fh-text)]">
+                            {conclusionProse}
+                          </span>
+                        )}
+
+                        <div className="max-w-full overflow-x-auto overflow-y-hidden no-scrollbar rounded-[2px] border border-[var(--fh-text)] px-3 py-1.5 text-sm font-bold text-[var(--fh-text)]">
+                          {alignedConclusionLatex ? (
+                            <MathDisplay
+                              latex={alignedConclusionLatex}
+                              className="inline-block whitespace-nowrap"
+                            />
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              {conclusionLines.map((lineLatex, lIdx) => (
+                                <MathDisplay
+                                  key={lIdx}
+                                  latex={lineLatex}
+                                  className="inline-block whitespace-nowrap"
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {approxNoteLatex && (
+                        <p className="khmer-safe text-xs font-normal text-[var(--fh-muted)]">
+                          ({t.fsApproxNotePrefix}{" "}
+                          <MathDisplay latex={approxNoteLatex} />)
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {!hasNonEmptyConclusion && approxNoteLatex && (
+                    <p className="khmer-safe text-xs font-normal text-[var(--fh-muted)]">
                       ({t.fsApproxNotePrefix}{" "}
                       <MathDisplay latex={approxNoteLatex} />)
                     </p>
                   )}
-
-                  {/* Flat 1px Bordered `ដូចនេះ` Conclusion Box (rendered only when adding real synthesis) */}
-                  {showConclusionBox && (
-                    <div className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)]/50 p-3">
-                      <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 py-0.5 text-xs font-medium text-[var(--fh-muted)]">
-                          {t.fsThereforeLabel}
-                        </span>
-                        {approxNoteLatex && (
-                          <span className="khmer-safe text-xs font-normal text-[var(--fh-muted)]">
-                            ({t.fsApproxNotePrefix}{" "}
-                            <MathDisplay latex={approxNoteLatex} />)
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        {conclusionLines.map((lineLatex, lIdx) => (
-                          <div
-                            key={lIdx}
-                            className="overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 text-sm font-bold text-[var(--fh-text)] sm:text-[15px]"
-                          >
-                            <MathDisplay
-                              latex={lineLatex}
-                              className="inline-block whitespace-nowrap"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </>
+                </div>
               )}
             </li>
           );

@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import type { Language } from "@/types/solver";
 import type {
   BuilderHintItem,
@@ -8,6 +9,10 @@ import type {
 } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
+import {
+  VisualMathField,
+  type VisualMathFieldHandle,
+} from "@/components/function-study/VisualMathField";
 
 interface PreSolveCardProps {
   language: Language;
@@ -30,6 +35,16 @@ interface PreSolveCardProps {
   isSolving: boolean;
   ocrReviewNotice?: boolean;
   ocrWarnings?: string[];
+  primaryFieldRef?: RefObject<VisualMathFieldHandle | null>;
+  auxFieldRef?: RefObject<VisualMathFieldHandle | null>;
+  domainInputRef?: RefObject<HTMLInputElement | null>;
+  isPrimaryActive?: boolean;
+  isAuxActive?: boolean;
+  isDomainActive?: boolean;
+  onActivatePrimaryFn?: () => void;
+  onActivateAuxFn?: () => void;
+  onActivateDomain?: () => void;
+  onCloseDock?: () => void;
 }
 
 function summarizeTaskParams(task: BuilderTaskItem): string {
@@ -82,6 +97,16 @@ export function PreSolveCard({
   isSolving,
   ocrReviewNotice = false,
   ocrWarnings = [],
+  primaryFieldRef,
+  auxFieldRef,
+  domainInputRef,
+  isPrimaryActive = false,
+  isAuxActive = false,
+  isDomainActive = false,
+  onActivatePrimaryFn,
+  onActivateAuxFn,
+  onActivateDomain,
+  onCloseDock,
 }: PreSolveCardProps) {
   const t = UI_STRINGS[language];
   const activeTaskCount = tasks.filter((item) => item.enabled).length;
@@ -98,27 +123,23 @@ export function PreSolveCard({
 
   return (
     <section className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-4">
-      {/* Header Row: Review Title + Compact Edit Button */}
+      {/* Header Row: Review Title + Clean Inline Plain-Text Counts + Edit Button */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
           <h2 className="khmer-safe text-sm font-bold tracking-tight text-[var(--fh-text)]">
             {t.fsPreSolveTitle}
           </h2>
-          <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--fh-muted)]">
+          <span className="khmer-safe text-xs font-normal text-[var(--fh-muted)]">
             {activeTaskCount} {t.fsActivePartsUnit}
+            {hints.length > 0 && ` · ${hints.length} ${t.fsActiveHintsUnit}`}
           </span>
-          {hints.length > 0 && (
-            <span className="khmer-safe inline-flex items-center rounded-md border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--fh-muted)]">
-              {hints.length} {t.fsActiveHintsUnit}
-            </span>
-          )}
         </div>
 
         <button
           type="button"
           onClick={onToggleExpand}
           aria-expanded={isExpanded}
-          className="khmer-safe inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] sm:min-h-[38px]"
+          className="khmer-safe inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA] sm:min-h-[38px]"
         >
           <span>{isExpanded ? t.fsDoneButton : t.fsEditButton}</span>
         </button>
@@ -171,44 +192,57 @@ export function PreSolveCard({
         </div>
       )}
 
-      {/* Expanded Inline Editor */}
+      {/* Expanded Inline Visual Editor (applies to both Manual & OCR scan edits) */}
       {isExpanded && (
         <div className="mt-3 flex flex-col gap-3 border-t border-[var(--fh-border)] pt-3">
-          {/* Inline Function LaTeX Inputs */}
+          {/* Unified Visual Math Inputs + Quick-Domain Input */}
           <div className="flex flex-col gap-2">
-            <label className="flex items-center gap-2 text-xs font-bold text-[var(--fh-muted)]">
-              <MathDisplay latex="f(x) =" />
-              <input
-                type="text"
-                value={primaryLatex}
-                onChange={(e) => onPrimaryLatexChange(e.target.value)}
-                placeholder={t.fsPrimaryFnPlaceholder}
-                aria-label="f(x)"
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] placeholder:font-sans placeholder:text-xs placeholder:text-[var(--fh-muted)]/70 focus:border-[var(--fh-cta-bg)] focus:outline-none"
-              />
-            </label>
+            <VisualMathField
+              ref={primaryFieldRef}
+              prefixLatex="f(x) ="
+              value={primaryLatex}
+              placeholder={t.fsPrimaryFnPlaceholder}
+              ariaLabel="f(x)"
+              isActive={isPrimaryActive}
+              onChange={onPrimaryLatexChange}
+              onActivate={onActivatePrimaryFn}
+              onSubmit={onCloseDock}
+            />
 
             <input
+              ref={domainInputRef}
               type="text"
               value={primaryDomain}
               onChange={(e) => onPrimaryDomainChange(e.target.value)}
+              onFocus={() => onActivateDomain?.()}
+              onClick={() => onActivateDomain?.()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onCloseDock?.();
+                }
+              }}
               placeholder={t.fsDomainPlaceholder}
               aria-label={t.fsDomainOptionalLabel}
-              className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:border-[var(--fh-cta-bg)] focus:outline-none"
+              className={`khmer-safe min-h-[44px] w-full rounded-xl border bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:outline-none ${
+                isDomainActive
+                  ? "border-[#0075ff] dark:border-[#FAFAFA]"
+                  : "border-[var(--fh-border)] focus:border-[#0075ff] dark:focus:border-[#FAFAFA]"
+              }`}
             />
 
             {hasAuxiliary && (
-              <label className="flex items-center gap-2 text-xs font-bold text-[var(--fh-muted)]">
-                <MathDisplay latex="g(x) =" />
-                <input
-                  type="text"
-                  value={auxLatex}
-                  onChange={(e) => onAuxLatexChange(e.target.value)}
-                  placeholder={t.fsAuxFnPlaceholder}
-                  aria-label="g(x)"
-                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] placeholder:font-sans placeholder:text-xs placeholder:text-[var(--fh-muted)]/70 focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                />
-              </label>
+              <VisualMathField
+                ref={auxFieldRef}
+                prefixLatex="g(x) ="
+                value={auxLatex}
+                placeholder={t.fsAuxFnPlaceholder}
+                ariaLabel="g(x)"
+                isActive={isAuxActive}
+                onChange={onAuxLatexChange}
+                onActivate={onActivateAuxFn}
+                onSubmit={onCloseDock}
+              />
             )}
           </div>
 
@@ -250,9 +284,9 @@ export function PreSolveCard({
                       type="checkbox"
                       checked={task.enabled}
                       onChange={() => onToggleTask(task.id)}
-                      className="h-4 w-4 shrink-0 accent-[var(--fh-cta-bg)]"
+                      className="h-4 w-4 shrink-0 accent-[#0075ff] dark:accent-[#FAFAFA]"
                     />
-                    <span className="khmer-safe shrink-0 rounded-md border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--fh-text)]">
+                    <span className="khmer-safe shrink-0 text-xs font-bold text-[var(--fh-text)]">
                       {task.label}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -268,8 +302,8 @@ export function PreSolveCard({
                   </label>
 
                   <div className="flex shrink-0 items-center gap-1">
-                    <span className="rounded-md border border-[var(--fh-border)] bg-[var(--fh-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--fh-muted)]">
-                      {task.target_fn}
+                    <span className="text-[11px] font-semibold text-[var(--fh-muted)]">
+                      {task.target_fn}(x)
                     </span>
                     <button
                       type="button"
@@ -289,7 +323,7 @@ export function PreSolveCard({
           <button
             type="button"
             onClick={onOpenAddPart}
-            className="khmer-safe min-h-[44px] w-full rounded-xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)]"
+            className="khmer-safe min-h-[44px] w-full rounded-xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
           >
             {t.fsAddPartButton}
           </button>

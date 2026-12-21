@@ -98,6 +98,7 @@ export interface UiStrings {
   fsPreSolveTitle: string;
   fsEditButton: string;
   fsDoneButton: string;
+  fsQuickDomainAria: string;
   fsSolveButton: string;
   fsSolvingButton: string;
   fsActivePartsUnit: string;
@@ -260,6 +261,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsPreSolveTitle: "ពិនិត្យសំណួរ",
     fsEditButton: "កែសម្រួល",
     fsDoneButton: "រួចរាល់",
+    fsQuickDomainAria: "ឧបករណ៍បញ្ចូលដែនកំណត់",
     fsSolveButton: "ដោះស្រាយ",
     fsSolvingButton: "កំពុងដោះស្រាយ...",
     fsActivePartsUnit: "សំណួរ",
@@ -420,6 +422,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsPreSolveTitle: "Pre-solve",
     fsEditButton: "Edit",
     fsDoneButton: "Done",
+    fsQuickDomainAria: "Quick domain symbols",
     fsSolveButton: "Solve",
     fsSolvingButton: "Solving...",
     fsActivePartsUnit: "parts",

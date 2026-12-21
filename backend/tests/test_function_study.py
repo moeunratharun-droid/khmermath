@@ -650,3 +650,45 @@ def test_api_function_study_rejects_too_many_tasks():
         },
     )
     assert res.status_code == 422
+
+
+def test_unicode_quick_domain_overrides_and_mof_classroom_phrasing():
+    # Verify Quick Domain strip tokens (ℝ, \, {, }, [, ], ∪, -∞, +∞) parse cleanly
+    req_excl = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"\frac{1}{x}", domain_override="ℝ \\ {0}"),
+        tasks=[
+            StudyTaskInput(id="d1", label="1", target_fn="f", type="domain"),
+            StudyTaskInput(id="v1", label="2", target_fn="f", type="variation_table"),
+        ],
+    )
+    resp_excl = run_function_study(req_excl)
+    assert resp_excl.status == "solved"
+    assert resp_excl.results[0].data["excluded_points"] == ["0"]
+    assert resp_excl.results[0].summary_km == "រកដែនកំណត់នៃអនុគមន៍ f"
+    assert resp_excl.results[1].summary_km == "សិក្សាអថេរភាពនៃ f លើដែនកំណត់"
+
+    req_union = FunctionStudyRequest(
+        primary_function=FunctionDef(
+            name="f",
+            latex=r"\frac{x + 1}{x - 2}",
+            domain_override="(-∞, 2) ∪ (2, +∞)",
+        ),
+        tasks=[StudyTaskInput(id="d2", label="1", target_fn="f", type="domain")],
+    )
+    resp_union = run_function_study(req_union)
+    assert resp_union.status == "solved"
+    assert resp_union.results[0].data["excluded_points"] == ["2"]
+
+    req_interval = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"x^3 - 3x"),
+        auxiliary_function=FunctionDef(
+            name="g",
+            latex=r"x^2 - 4",
+            domain_override="(-3, 3)",
+        ),
+        tasks=[StudyTaskInput(id="d3", label="1", target_fn="g", type="domain")],
+    )
+    resp_int = run_function_study(req_interval)
+    assert resp_int.status == "solved"
+    assert resp_int.results[0].data["domain_latex"] == "(-3, 3)"
+    assert resp_int.results[0].summary_km == "រកដែនកំណត់នៃអនុគមន៍ g"

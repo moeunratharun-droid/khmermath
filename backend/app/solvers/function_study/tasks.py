@@ -200,9 +200,9 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
                 StudyStep(
                     connector_km="ដោយ",
                     connector_en="Since",
-                    text_km="លក្ខខណ្ឌពិតចំពោះគ្រប់ចំនួនពិត",
-                    text_en="The condition holds for all real numbers",
-                    latex=r"\forall x \in \mathbb{R}",
+                    text_km="លក្ខខណ្ឌពិតចំពោះគ្រប់",
+                    text_en="The condition holds for all",
+                    latex=r"x \in \mathbb{R}",
                 )
             )
     else:
@@ -210,9 +210,9 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
             StudyStep(
                 connector_km="ដោយ",
                 connector_en="Since",
-                text_km="អនុគមន៍កំណត់ចំពោះគ្រប់ចំនួនពិត",
-                text_en="The function is defined for all real numbers",
-                latex=r"\forall x \in \mathbb{R}",
+                text_km="អនុគមន៍កំណត់ចំពោះគ្រប់",
+                text_en="The function is defined for all",
+                latex=r"x \in \mathbb{R}",
             )
         )
 
@@ -232,8 +232,8 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="ដែនកំណត់នៃអនុគមន៍",
-        summary_en="Domain of the function",
+        summary_km=f"រកដែនកំណត់នៃអនុគមន៍ {fn}",
+        summary_en=f"Find the domain of {fn}",
         final_latex=final_tex,
         steps=steps,
         data={
@@ -284,19 +284,17 @@ def handle_rewrite_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskR
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"{fn}(x) = {sp.latex(rec.expr)}",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}",
         ),
         StudyStep(
             connector_km="គេបាន",
             connector_en="We get",
-            text_km="ផ្ទៀងផ្ទាត់សមភាពពិជគណិតលើដែនកំណត់",
-            text_en="Verify algebraic equivalence on the domain",
-            latex=rf"{sp.latex(rec.expr)} = {sp.latex(target_expr)}",
+            latex=rf"{fn}(x) = {_tex(rec.expr)} = {_tex(target_expr)}",
         ),
         StudyStep(
             connector_km="ដូចនេះ",
             connector_en="Therefore",
-            latex=rf"{fn}(x) = {sp.latex(target_expr)}",
+            latex=rf"{fn}(x) = {_tex(target_expr)}",
         ),
     ]
 
@@ -307,11 +305,11 @@ def handle_rewrite_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskR
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="ផ្ទៀងផ្ទាត់ទម្រង់សមមូលនៃអនុគមន៍",
-        summary_en="Verified equivalent function form",
-        final_latex=rf"{fn}(x) = {sp.latex(target_expr)}",
+        summary_km=f"បង្ហាញទម្រង់សមមូលនៃអនុគមន៍ {fn}",
+        summary_en=f"Verify equivalent form of {fn}",
+        final_latex=rf"{fn}(x) = {_tex(target_expr)}",
         steps=steps,
-        data={"equivalent": True, "target_latex": sp.latex(target_expr)},
+        data={"equivalent": True, "target_latex": _tex(target_expr)},
     )
 
 
@@ -433,8 +431,8 @@ def handle_limits(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="គណនាលីមីតតាមចុងដែនកំណត់",
-        summary_en="Computed limits at domain boundaries",
+        summary_km=f"គណនាលីមីតនៃអនុគមន៍ {fn} ត្រង់ចុងដែនកំណត់",
+        summary_en=f"Compute limits of {fn} at domain boundaries",
         final_latex=final_tex,
         steps=steps,
         data={"limits": limit_records},
@@ -541,8 +539,8 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             type=task.type,
             status="solved",
             verified=True,
-            summary_km=f"ផ្ទៀងផ្ទាត់{kind_km}",
-            summary_en=f"Verified {kind_en}",
+            summary_km=f"បង្ហាញ{kind_km}នៃក្រាប ({fn})",
+            summary_en=f"Verify {kind_en} of ({fn})",
             final_latex=clean_line_tex,
             steps=steps,
             data={
@@ -567,8 +565,8 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 StudyStep(
                     connector_km="ដោយ",
                     connector_en="Since",
-                    text_km="លីមីតត្រង់ចំណុចមិនកំណត់ស្មើអនន្ត នាំឱ្យមានអាស៊ីមតូតឈរ",
-                    text_en="Infinite limit at excluded point gives vertical asymptote",
+                    text_km="មានអាស៊ីមតូតឈរ",
+                    text_en="Vertical asymptote",
                     latex=va_tex,
                 )
             )
@@ -648,8 +646,8 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             StudyStep(
                 connector_km="ដូចនេះ",
                 connector_en="Therefore",
-                text_km="ក្រាបនៃអនុគមន៍គ្មានអាស៊ីមតូតទេ។",
-                text_en="The curve has no asymptotes.",
+                text_km=f"ក្រាប ({fn}) គ្មានអាស៊ីមតូតទេ។",
+                text_en=f"The curve ({fn}) has no asymptotes.",
                 latex="",
             )
         )
@@ -671,8 +669,8 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="កំណត់អាស៊ីមតូតនៃក្រាប",
-        summary_en="Detected curve asymptotes",
+        summary_km=f"រកអាស៊ីមតូតនៃក្រាប ({fn})",
+        summary_en=f"Find asymptotes of ({fn})",
         final_latex=final_tex,
         steps=steps,
         data={"asymptotes": found},
@@ -805,10 +803,10 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         above_tex = r" \cup ".join(above_intervals)
         steps.append(
             StudyStep(
-                connector_km="ដូចនេះ",
-                connector_en="Therefore",
-                text_km="ក្រាបនៅលើបន្ទាត់ ឬខ្សែកោងធៀប លើចន្លោះ",
-                text_en="Curve lies above on",
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបានក្រាប ({fn}) នៅលើ {rhs_curve_name} ។",
+                text_en=f"Curve ({fn}) lies above {rhs_curve_name}.",
                 latex=rf"x \in {above_tex}",
             )
         )
@@ -818,12 +816,11 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         below_tex = r" \cup ".join(below_intervals)
         steps.append(
             StudyStep(
-                connector_km="ដូចនេះ" if not above_intervals else "",
-                connector_en="Therefore" if not above_intervals else "",
-                text_km="ក្រាបនៅក្រោមបន្ទាត់ ឬខ្សែកោងធៀប លើចន្លោះ",
-                text_en="Curve lies below on",
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបានក្រាប ({fn}) នៅក្រោម {rhs_curve_name} ។",
+                text_en=f"Curve ({fn}) lies below {rhs_curve_name}.",
                 latex=rf"x \in {below_tex}",
-                is_continuation=bool(above_intervals),
             )
         )
         conclusion_parts.append(rf"\text{{នៅក្រោម: }} {below_tex}")
@@ -834,12 +831,11 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         )
         steps.append(
             StudyStep(
-                connector_km="",
-                connector_en="",
+                connector_km="នោះ",
+                connector_en="Thus",
                 text_km="ក្រាបប្រសព្វគ្នាត្រង់ចំណុច",
                 text_en="Intersection point(s)",
                 latex=inter_tex,
-                is_continuation=True,
             )
         )
         conclusion_parts.append(rf"\text{{ប្រសព្វ: }} {inter_tex}")
@@ -851,8 +847,8 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="សិក្សាទីតាំងធៀបនៃក្រាប",
-        summary_en=f"Relative position vs {rhs_curve_name}",
+        summary_km=f"សិក្សាទីតាំងធៀបនៃក្រាប ({fn})",
+        summary_en=f"Relative position of ({fn}) vs {rhs_curve_name}",
         final_latex=r", \quad ".join(conclusion_parts),
         steps=steps,
         data={
@@ -917,8 +913,8 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             sign_op = ">" if ref_rec.proven_sign == 1 else "<"
             steps.append(
                 StudyStep(
-                    connector_km="តាម",
-                    connector_en="By previous result",
+                    connector_km="ដោយ",
+                    connector_en="Since",
                     latex=rf"{ref_rec.name}(x) {sign_op} 0 \Rightarrow {fn}'(x) {sign_op} 0",
                 )
             )
@@ -931,8 +927,8 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             type=task.type,
             status="solved",
             verified=True,
-            summary_km="ផ្ទៀងផ្ទាត់ដេរីវេភ្ជាប់នឹងអនុគមន៍ជំនួយ",
-            summary_en=f"Verified {fn}'(x) = {ref_rec.name}(x)",
+            summary_km=f"បង្ហាញថា {fn}'(x) = {ref_rec.name}(x)",
+            summary_en=f"Verify {fn}'(x) = {ref_rec.name}(x)",
             final_latex=final_tex,
             steps=steps,
             data={
@@ -974,8 +970,8 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             type=task.type,
             status="solved",
             verified=True,
-            summary_km="គណនា និងផ្ទៀងផ្ទាត់ដេរីវេ",
-            summary_en="Computed and verified derivative",
+            summary_km=f"គណនា និងបង្ហាញដេរីវេ {fn}'(x)",
+            summary_en=f"Compute and verify {fn}'(x)",
             final_latex=final_tex,
             steps=steps,
             data={"derivative_latex": sp.latex(target_expr)},
@@ -992,8 +988,8 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="គណនាដេរីវេនៃអនុគមន៍",
-        summary_en="Computed derivative",
+        summary_km=f"គណនាដេរីវេនៃអនុគមន៍ {fn}",
+        summary_en=f"Compute derivative of {fn}",
         final_latex=final_tex,
         steps=steps,
         data={"derivative_latex": sp.latex(deriv)},
@@ -1222,8 +1218,8 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         op = ">" if known_sign == 1 else "<"
         steps.append(
             StudyStep(
-                connector_km="តាម",
-                connector_en="From auxiliary result",
+                connector_km="ដោយ",
+                connector_en="Since",
                 latex=rf"{fn}'(x) = {linked_source_name}(x) {op} 0, \quad \forall x \in D_{{{fn}}}",
             )
         )
@@ -1240,8 +1236,10 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         roots_tex = r" \text{ ឬ } ".join(rf"x = {sp.latex(r)}" for r in roots)
         steps.append(
             StudyStep(
-                connector_km="គេបាន",
-                connector_en="We get",
+                connector_km="បើ",
+                connector_en="If",
+                text_km="នោះ",
+                text_en="then",
                 latex=rf"{fn}'(x) = 0 \iff {roots_tex}",
             )
         )
@@ -1254,11 +1252,11 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         inc_tex = r", \; ".join(inc_ivs)
         steps.append(
             StudyStep(
-                connector_km="ដូចនេះ",
-                connector_en="Therefore",
-                text_km="អនុគមន៍កើនលើចន្លោះ",
-                text_en="Function is increasing on",
-                latex=inc_tex,
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបានអនុគមន៍ {fn} កើន ។",
+                text_en=f"Function {fn} is increasing.",
+                latex=rf"x \in {inc_tex}",
             )
         )
         summary_parts.append(rf"\text{{កើន: }} {inc_tex}")
@@ -1267,12 +1265,11 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         dec_tex = r", \; ".join(dec_ivs)
         steps.append(
             StudyStep(
-                connector_km="ដូចនេះ" if not inc_ivs else "",
-                connector_en="Therefore" if not inc_ivs else "",
-                text_km="អនុគមន៍ចុះលើចន្លោះ",
-                text_en="Function is decreasing on",
-                latex=dec_tex,
-                is_continuation=bool(inc_ivs),
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបានអនុគមន៍ {fn} ចុះ ។",
+                text_en=f"Function {fn} is decreasing.",
+                latex=rf"x \in {dec_tex}",
             )
         )
         summary_parts.append(rf"\text{{ចុះ: }} {dec_tex}")
@@ -1283,8 +1280,6 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
             StudyStep(
                 connector_km="នោះ",
                 connector_en="Therefore",
-                text_km="ទាញបានសញ្ញានៃអនុគមន៍ចំពោះគ្រប់ចំនួនពិត",
-                text_en="Global sign deduced for all real x",
                 latex=rf"{fn}(x) {op} 0, \quad \forall x \in \mathbb{{R}}",
             )
         )
@@ -1308,8 +1303,8 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="តារាងអថេរភាពនៃអនុគមន៍",
-        summary_en="Variation table of the function",
+        summary_km=f"សិក្សាអថេរភាពនៃ {fn} លើដែនកំណត់",
+        summary_en=f"Study variation of {fn} on its domain",
         final_latex=r", \quad ".join(summary_parts),
         steps=steps,
         variation_table=vt,
@@ -1500,8 +1495,8 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="សមីការបន្ទាត់ប៉ះនៃក្រាប",
-        summary_en="Tangent line equation(s)",
+        summary_km=f"រកសមីការបន្ទាត់ប៉ះនៃក្រាប ({fn})",
+        summary_en=f"Find tangent line of ({fn})",
         final_latex=r", \quad ".join(final_eqs),
         steps=steps,
         data={"tangents": tangent_records},
@@ -1663,17 +1658,17 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
 
     steps = [
         StudyStep(
-            connector_km="គេមាន",
-            connector_en="Given",
+            connector_km="ដោយ",
+            connector_en="Since",
             text_km=(
-                f"អនុគមន៍ជាប់ និង{monotone_km}លើចន្លោះបិទ"
+                f"អនុគមន៍ {fn} ជាប់ និង{monotone_km}លើ"
                 if is_strictly_monotone
-                else "អនុគមន៍ជាប់លើចន្លោះបិទ"
+                else f"អនុគមន៍ {fn} ជាប់លើ"
             ),
             text_en=(
-                f"Function is continuous and {monotone_en} on"
+                f"Function {fn} is continuous and {monotone_en} on"
                 if is_strictly_monotone
-                else "Function is continuous on"
+                else f"Function {fn} is continuous on"
             ),
             latex=closed_int,
         ),
@@ -1683,17 +1678,17 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
             latex=rf"{fa_disp}, \quad {fb_disp}",
         ),
         StudyStep(
-            connector_km="ដោយ",
-            connector_en="Since",
+            connector_km="នោះ",
+            connector_en="Hence",
             latex=rf"{fn}({sp.latex(a)}) \cdot {fn}({sp.latex(b)}) < 0",
         ),
         StudyStep(
             connector_km="ដូចនេះ",
             connector_en="Therefore",
             text_km=(
-                "សមីការមានឫសតែមួយគត់ក្នុងចន្លោះបើក"
+                "សមីការមានឫសតែមួយគត់ក្នុង"
                 if require_unique
-                else "សមីការមានឫសយ៉ាងតិចមួយក្នុងចន្លោះបើក"
+                else "សមីការមានឫសយ៉ាងតិចមួយក្នុង"
             ),
             text_en=(
                 "The equation has a unique root in"
@@ -1719,8 +1714,8 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="ផ្ទៀងផ្ទាត់ឫសតាមទ្រឹស្តីបទតម្លៃកណ្តាល",
-        summary_en="Verified root via Intermediate Value Theorem",
+        summary_km=f"បង្ហាញអត្ថិភាពឫសនៃ {fn}(x) = 0",
+        summary_en=f"Verify root of {fn}(x) = 0 (IVT)",
         final_latex=final_tex,
         steps=steps,
         data={
@@ -1829,8 +1824,8 @@ def handle_evaluate_points(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         type=task.type,
         status="solved",
         verified=True,
-        summary_km="គណនាតម្លៃអនុគមន៍ត្រង់ចំណុចពិសេស",
-        summary_en="Evaluated function at requested points",
+        summary_km=f"គណនាតម្លៃនៃ {fn} ត្រង់ចំណុច",
+        summary_en=f"Evaluate {fn} at given points",
         final_latex=final_tex,
         steps=steps,
         data={"points": evaluated},

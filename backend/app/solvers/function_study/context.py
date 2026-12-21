@@ -881,10 +881,22 @@ def extract_domain(
             except Exception:
                 pass
 
-    # 4. Respect optional domain_override (e.g. `R \setminus {0}`, `(0, +\infty)`, `[-2, 2]`)
+    # 4. Respect optional domain_override (e.g. `R \setminus {0}`, `ℝ \ {0}`, `(0, +∞)`, `[-2, 2]`, `(-∞, 0) ∪ (0, +∞)`)
     if domain_override and domain_override.strip():
         ov = domain_override.strip()
-        m_excl = re.search(r"(?:\\mathbb\{R\}|R)\s*(?:\\setminus|-)\s*\\?\{([^}]+)\\?\}", ov)
+        # Normalize Unicode symbols from the Quick Domain strip cleanly
+        ov = (
+            ov.replace("ℝ", "R")
+            .replace("\u2212", "-")
+            .replace("−", "-")
+            .replace("-∞", "-oo")
+            .replace("+∞", "+oo")
+            .replace("∞", "+oo")
+            .replace("∪", r"\cup")
+        )
+        # Normalize standalone backslash `\` (not followed by letters) to `\setminus`
+        ov_norm = re.sub(r"\\(?![A-Za-z])", r"\\setminus ", ov)
+        m_excl = re.search(r"(?:\\mathbb\{R\}|R)\s*(?:\\setminus|-)\s*\\?\{([^}]+)\\?\}", ov_norm)
         if m_excl:
             for tok in m_excl.group(1).split(","):
                 tok = tok.strip()
@@ -894,29 +906,47 @@ def extract_domain(
                     except SafeParseError:
                         pass
         else:
-            m_int = re.match(r"^([(\[])\s*([^,]+)\s*,\s*([^)\]]+)\s*([)\]])$", ov)
-            if m_int:
+            # Handle union of intervals like `(-oo, 0) \cup (0, +oo)`
+            parts = [p.strip() for p in re.split(r"\\cup", ov_norm) if p.strip()]
+            parsed_intervals: list[tuple[sp.Expr, sp.Expr, bool, bool]] = []
+            for part in parts:
+                m_int = re.match(r"^([(\[])\s*([^,]+)\s*,\s*([^)\]]+)\s*([)\]])$", part)
+                if not m_int:
+                    parsed_intervals = []
+                    break
                 l_br, lo_s, hi_s, r_br = m_int.groups()
                 lo_s = lo_s.strip()
                 hi_s = hi_s.strip()
-                if lo_s in ("-oo", r"-\infty", "-inf"):
-                    lower = -sp.oo
-                    lower_open = True
-                else:
-                    try:
-                        lower = safe_parse_number(lo_s)
-                        lower_open = l_br == "("
-                    except SafeParseError:
-                        pass
-                if hi_s in ("+oo", "oo", r"+\infty", r"\infty", "+inf", "inf"):
-                    upper = sp.oo
-                    upper_open = True
-                else:
-                    try:
-                        upper = safe_parse_number(hi_s)
-                        upper_open = r_br == ")"
-                    except SafeParseError:
-                        pass
+                try:
+                    if lo_s in ("-oo", r"-\infty", "-inf"):
+                        lo_v: sp.Expr = -sp.oo
+                        lo_op = True
+                    else:
+                        lo_v = safe_parse_number(lo_s)
+                        lo_op = l_br == "("
+                    if hi_s in ("+oo", "oo", r"+\infty", r"\infty", "+inf", "inf"):
+                        hi_v: sp.Expr = sp.oo
+                        hi_op = True
+                    else:
+                        hi_v = safe_parse_number(hi_s)
+                        hi_op = r_br == ")"
+                    parsed_intervals.append((lo_v, hi_v, lo_op, hi_op))
+                except SafeParseError:
+                    parsed_intervals = []
+                    break
+
+            if len(parsed_intervals) == 1:
+                lower, upper, lower_open, upper_open = parsed_intervals[0]
+            elif len(parsed_intervals) >= 2:
+                lower = parsed_intervals[0][0]
+                lower_open = parsed_intervals[0][2]
+                upper = parsed_intervals[-1][1]
+                upper_open = parsed_intervals[-1][3]
+                for idx_p in range(len(parsed_intervals) - 1):
+                    left_end = parsed_intervals[idx_p][1]
+                    right_start = parsed_intervals[idx_p + 1][0]
+                    if sp.simplify(left_end - right_start) == 0:
+                        excluded.append(left_end)
 
     excluded = _dedup_sorted_reals(excluded)
     intervals, domain_latex = _build_domain_intervals(
