@@ -375,7 +375,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecCoeffPlaceholder: "មេគុណ",
     vecEmptyResultTitle: "ដំណោះស្រាយវ៉ិចទ័របង្ហាញនៅទីនេះ",
     vecNoOpsError: "សូមបន្ថែមយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
-    vecInvalidCoordError: "សូមបំពេញកូអរដោនេចំណុចទាំងអស់ឱ្យបានត្រឹមត្រូវ (ឧ. 2, -1/2, 0.5)។",
+    vecInvalidCoordError: "សូមបំពេញកូអរដោនេចំណុចទាំងអស់ឱ្យបានត្រឹមត្រូវ (ឧ. 2, -1/2, sqrt(3), -√3)។",
     vec3dOnlyHint: "គាំទ្រតែ 3D",
     vecOpLabels: {
       point_vector: "គណនាវ៉ិចទ័រ",
@@ -626,7 +626,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecCoeffPlaceholder: "Coeff",
     vecEmptyResultTitle: "Vector solution appears here",
     vecNoOpsError: "Add at least 1 question before solving.",
-    vecInvalidCoordError: "Please fill in valid coordinates for every point (e.g. 2, -1/2, 0.5).",
+    vecInvalidCoordError: "Please fill in valid coordinates for every point (e.g. 2, -1/2, sqrt(3), -√3).",
     vec3dOnlyHint: "3D only",
     vecOpLabels: {
       point_vector: "Vector Components",

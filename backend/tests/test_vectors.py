@@ -1034,3 +1034,122 @@ def test_quadrilateral_type_rectangle_square_rhombus_and_negative():
     assert q_neg["actual_type"] == "not_parallelogram"
     assert q_neg["matches_expected"] is False
     assert "មិនមែនជាចតុកោណកែងទេ" in res_neg.json()["final_answer_latex"]
+
+
+# ---------------------------------------------------------------------------
+# 11. BacII 2021–2025 Regression: Radical Coords & Auto Right-Angle Vertex
+# ---------------------------------------------------------------------------
+
+def test_bacii_radical_coordinates_equilateral_area_and_injection_guard():
+    """
+    A(2, 0, 0), B(-1, sqrt(3), 0), C(-1, -sqrt(3), 0) (also testing Unicode `-√3`):
+      AB = (-3, sqrt(3), 0), AC = (-3, -sqrt(3), 0), BC = (0, -2*sqrt(3), 0)
+      AB = AC = BC = 2*sqrt(3) -> Equilateral TRUE
+      S_ABC = 3*sqrt(3)
+    """
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [2, 0, 0],
+                "B": [-1, "sqrt(3)", 0],
+                "C": [-1, "-√3", 0],
+            },
+            "operations": [
+                {"kind": "point_vector", "pairs": [["A", "B"], ["A", "C"], ["B", "C"]]},
+                {"kind": "triangle_type", "points": ["A", "B", "C"], "expected": "equilateral"},
+                {"kind": "triangle_area", "points": ["A", "B", "C"]},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["verified"] is True
+    assert body["results"]["vectors"]["AB"] == ["-3", r"\sqrt{3}", "0"]
+    assert body["results"]["vectors"]["AC"] == ["-3", r"- \sqrt{3}", "0"]
+    assert body["results"]["vectors"]["BC"] == ["0", r"- 2 \sqrt{3}", "0"]
+
+    tt = body["results"]["triangle_type"]
+    assert tt["actual_type"] == "equilateral"
+    assert tt["matches_expected"] is True
+    assert tt["sides"] == {
+        "AB": r"2 \sqrt{3}",
+        "AC": r"2 \sqrt{3}",
+        "BC": r"2 \sqrt{3}",
+    }
+    assert body["results"]["triangle_area"]["area_latex"] == r"3 \sqrt{3}"
+
+    # Verify `2*sqrt(3)` and `sqrt(3)/2` work cleanly too
+    res_frac_rad = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"P": ["sqrt(3)/2", 0, 0], "Q": ["2*sqrt(3)", 0, 0]},
+            "operations": [{"kind": "magnitude", "from_pt": "P", "to_pt": "Q"}],
+        },
+    )
+    assert res_frac_rad.status_code == 200
+    assert res_frac_rad.json()["results"]["magnitudes"]["PQ"] == r"\frac{3 \sqrt{3}}{2}"
+
+    # Reject unsafe injection string with clean HTTP 400
+    bad_inj = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": ["__import__('os')", 0, 0], "B": [1, 0, 0]},
+            "operations": [{"kind": "magnitude", "from_pt": "A", "to_pt": "B"}],
+        },
+    )
+    assert bad_inj.status_code == 400
+    assert bad_inj.json()["status"] == "error"
+
+
+def test_bacii_auto_right_angle_vertex_non_collinear_and_area():
+    """
+    BacII exam problem: A(5,-5,2), B(-1,1,0), C(0,1,2), D(6,6,-1)
+      1) A, B, C non-collinear
+      2) Auto-detect right-angle vertex of BCD -> detects C (CB · CD = 0)
+      3) Area of BCD = 5*sqrt(14)/2
+    Also checks negative auto right-angle case on non-right triangle.
+    """
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [5, -5, 2],
+                "B": [-1, 1, 0],
+                "C": [0, 1, 2],
+                "D": [6, 6, -1],
+            },
+            "operations": [
+                {"kind": "collinear", "points": ["A", "B", "C"]},
+                {"kind": "right_triangle", "points": ["B", "C", "D"], "at_vertex": None},
+                {"kind": "triangle_area", "points": ["B", "C", "D"]},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["verified"] is True
+    assert body["results"]["collinear"]["is_collinear"] is False
+
+    rt = body["results"]["right_triangle"]
+    assert rt["is_right_triangle"] is True
+    assert rt["auto_detected"] is True
+    assert rt["at_vertex"] == "C"
+    assert rt["dot_latex"] == "0"
+    assert r"\text{ត្រីកោណ } BCD \text{ កែងត្រង់ } C" in body["final_answer_latex"]
+
+    assert body["results"]["triangle_area"]["area_latex"] == r"\frac{5 \sqrt{14}}{2}"
+
+    # Auto-detect negative case: equilateral triangle B(-2,0,-1), D(-2,1,-2), F(-1,0,-2) is NOT right
+    res_not_rt = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"B": [-2, 0, -1], "D": [-2, 1, -2], "F": [-1, 0, -2]},
+            "operations": [{"kind": "right_triangle", "points": ["B", "D", "F"]}],
+        },
+    )
+    assert res_not_rt.status_code == 200
+    rt_no = res_not_rt.json()["results"]["right_triangle"]
+    assert rt_no["is_right_triangle"] is False
+    assert rt_no["at_vertex"] is None
+    assert "មិនមែនជាត្រីកោណកែងទេ" in res_not_rt.json()["final_answer_latex"]

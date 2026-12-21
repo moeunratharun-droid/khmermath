@@ -153,7 +153,13 @@ function sanitizeOpForPoints(
     }
     case "right_triangle": {
       const verts = safeTriple(op.points);
-      const atV = op.at_vertex && verts.includes(op.at_vertex) ? op.at_vertex : verts[0];
+      const rawAt = op.at_vertex?.trim();
+      const atV =
+        !rawAt || rawAt.toLowerCase() === "auto"
+          ? null
+          : verts.includes(rawAt)
+            ? rawAt
+            : null;
       return { kind: "right_triangle", points: verts, at_vertex: atV };
     }
     case "collinear":
@@ -343,7 +349,10 @@ function formatExamListRowSummary(
       return `${base}: ${op.u ?? ""} × ${op.v ?? ""}`;
     case "right_triangle": {
       const tri = (op.points ?? []).join("");
-      const at = op.at_vertex || op.points?.[0] || "";
+      const at = op.at_vertex && op.at_vertex !== "auto" ? op.at_vertex : null;
+      if (!at) {
+        return language === "km" ? `△${tri} កែង` : `△${tri} right triangle`;
+      }
       return language === "km"
         ? `△${tri} កែងត្រង់ ${at}`
         : `△${tri} right-angled at ${at}`;
@@ -518,7 +527,12 @@ function formatOperationHeading(
 
   if (op.kind === "right_triangle" && op.points && op.points.length === 3) {
     const tri = op.points.join("");
-    const at = op.at_vertex || op.points[0];
+    const at = op.at_vertex && op.at_vertex !== "auto" ? op.at_vertex : null;
+    if (!at) {
+      return language === "km"
+        ? `បង្ហាញថាត្រីកោណ ${tri} ជាត្រីកោណកែង`
+        : `Prove right triangle ${tri}`;
+    }
     return language === "km"
       ? `បង្ហាញថាត្រីកោណ ${tri} កែងត្រង់ ${at}`
       : `Prove right triangle ${tri} at ${at}`;
@@ -718,13 +732,24 @@ function partitionVectorSolution(
       }
     } else if (op.kind === "right_triangle") {
       const verts = op.points ?? [];
-      const at = op.at_vertex || verts[0] || "";
-      const others = verts.filter((v) => v !== at);
-      if (others.length >= 2) {
-        expected += consumeImplicitPair(`${at}${others[0]}`);
-        expected += consumeImplicitPair(`${at}${others[1]}`);
+      const rtRes = response.results?.right_triangle as
+        | { at_vertex?: string | null; is_right_triangle?: boolean }
+        | undefined;
+      const resolvedAt =
+        (op.at_vertex && op.at_vertex !== "auto" ? op.at_vertex : null) ??
+        rtRes?.at_vertex ??
+        null;
+      if (resolvedAt && verts.includes(resolvedAt)) {
+        const others = verts.filter((v) => v !== resolvedAt);
+        if (others.length >= 2) {
+          expected += consumeImplicitPair(`${resolvedAt}${others[0]}`);
+          expected += consumeImplicitPair(`${resolvedAt}${others[1]}`);
+        }
+        expected += 2;
+      } else {
+        // Auto-detect found no right angle -> 3 dot-product verification steps
+        expected += 3;
       }
-      expected += 2;
     } else if (op.kind === "angle") {
       expected = consumeImplicitPair(op.u) + consumeImplicitPair(op.v) + 3;
     } else if (op.kind === "cross") {

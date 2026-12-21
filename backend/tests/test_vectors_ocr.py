@@ -573,3 +573,133 @@ def test_vector_ocr_rescues_coplanar_tetrahedron_volume_and_quadrilateral(
     assert sb["results"]["coplanar"]["is_coplanar"] is True
     assert sb["results"]["tetrahedron_volume"]["volume_latex"] == "1"
     assert sb["results"]["quadrilateral_type"]["actual_type"] == "rectangle"
+
+
+# ---------------------------------------------------------------------------
+# 7. BacII 2021–2025 OCR Regression: Radicals, Auto Right-Angle, Swapped Area & Bulk Magnitudes
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_bacii_non_collinear_unnamed_right_triangle_and_pronoun_area(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    BacII exam phrasing rescue:
+      - `មិននៅលើបន្ទាត់តែមួយ` -> collinear
+      - `បង្ហាញថា BCD ជាត្រីកោណកែង` (unnamed vertex) -> right_triangle(at_vertex=None)
+      - `រកក្រឡាផ្ទៃរបស់វា` (swapped word order + pronoun) -> triangle_area(BCD)
+    Verify `unsupported_questions == []` and end-to-end `/api/vectors/solve` HTTP 200.
+    """
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "5", "y": "-5", "z": "2"},
+                {"label": "B", "x": "-1", "y": "1", "z": "0"},
+                {"label": "C", "x": "0", "y": "1", "z": "2"},
+                {"label": "D", "x": "6", "y": "6", "z": "-1"},
+            ],
+            "tasks": [],
+            "unsupported_questions": [
+                "បង្ហាញថា A, B, C មិននៅលើបន្ទាត់តែមួយ",
+                "បង្ហាញថា BCD ជាត្រីកោណកែង",
+                "រកក្រឡាផ្ទៃរបស់វា",
+            ],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert [t["kind"] for t in ocr_body["tasks"]] == [
+        "collinear",
+        "right_triangle",
+        "triangle_area",
+    ]
+    assert ocr_body["tasks"][1]["points"] == ["B", "C", "D"]
+    assert ocr_body["tasks"][1]["at_vertex"] is None
+    assert ocr_body["tasks"][2]["points"] == ["B", "C", "D"]
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    sb = solve_res.json()
+    assert sb["verified"] is True
+    assert sb["results"]["collinear"]["is_collinear"] is False
+    assert sb["results"]["right_triangle"]["at_vertex"] == "C"
+    assert sb["results"]["triangle_area"]["area_latex"] == r"\frac{5 \sqrt{14}}{2}"
+
+
+def test_vector_ocr_radicals_and_bulk_magnitude_expansion(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Verify:
+      - Radical normalization (`√3` -> `sqrt(3)`, `-√3` -> `-sqrt(3)`)
+      - Bulk magnitude expansion (`ប្រវែងវ៉ិចទ័រទាំងបួននេះ` following `MN, NP, NQ, PQ`)
+    """
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "M", "x": "2", "y": "0", "z": "0"},
+                {"label": "N", "x": "-1", "y": "√3", "z": "0"},
+                {"label": "P", "x": "-1", "y": "-√3", "z": "0"},
+                {"label": "Q", "x": "0", "y": "0", "z": "3"},
+            ],
+            "tasks": [
+                {
+                    "kind": "point_vector",
+                    "pairs": [["M", "N"], ["N", "P"], ["N", "Q"], ["P", "Q"]],
+                }
+            ],
+            "unsupported_questions": ["គណនាប្រវែងវ៉ិចទ័រទាំងបួននេះ"],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert ocr_body["points"][1]["y"] == "sqrt(3)"
+    assert ocr_body["points"][2]["y"] == "-sqrt(3)"
+
+    assert [t["kind"] for t in ocr_body["tasks"]] == [
+        "point_vector",
+        "magnitude",
+        "magnitude",
+        "magnitude",
+        "magnitude",
+    ]
+    mag_pairs = [(t["from_pt"], t["to_pt"]) for t in ocr_body["tasks"][1:]]
+    assert mag_pairs == [("M", "N"), ("N", "P"), ("N", "Q"), ("P", "Q")]
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    sb = solve_res.json()
+    assert sb["verified"] is True
+    assert sb["results"]["magnitudes"]["MN"] == r"2 \sqrt{3}"
+    assert sb["results"]["magnitudes"]["NP"] == r"2 \sqrt{3}"

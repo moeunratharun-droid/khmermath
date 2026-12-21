@@ -239,10 +239,13 @@ function VectorSheetForm({
   });
 
   const [atVertex, setAtVertex] = useState<string>(() => {
-    if (initialOp?.kind === "right_triangle" && initialOp.at_vertex) {
+    if (initialOp?.kind === "right_triangle") {
+      if (!initialOp.at_vertex || initialOp.at_vertex === "auto") {
+        return "auto";
+      }
       return pickPoint(initialOp.at_vertex, pointLabels, 0);
     }
-    return p0;
+    return "auto";
   });
 
   // Space Geometry — Plane Equation
@@ -640,7 +643,12 @@ function VectorSheetForm({
         pickPoint(triplePts[1], pointLabels, 1),
         pickPoint(triplePts[2], pointLabels, 2),
       ];
-      const safeAt = verts.includes(atVertex) ? atVertex : verts[0];
+      const safeAt =
+        atVertex === "auto"
+          ? null
+          : verts.includes(atVertex)
+            ? atVertex
+            : null;
       onSave({ kind: "right_triangle", points: verts, at_vertex: safeAt });
       return;
     }
@@ -1075,12 +1083,26 @@ function VectorSheetForm({
                 <span className="khmer-safe text-xs font-medium text-[var(--fh-muted)]">
                   {t.vecAtVertexLabel}
                 </span>
-                {renderPointSelect(
-                  safeRtVerts.includes(atVertex) ? atVertex : safeRtVerts[0],
-                  setAtVertex,
-                  t.vecAtVertexLabel,
-                  Array.from(new Set(safeRtVerts))
-                )}
+                <select
+                  value={
+                    atVertex === "auto" || !safeRtVerts.includes(atVertex)
+                      ? "auto"
+                      : atVertex
+                  }
+                  onChange={(e) => {
+                    setFormError(null);
+                    setAtVertex(e.target.value);
+                  }}
+                  aria-label={t.vecAtVertexLabel}
+                  className="khmer-safe min-h-[40px] rounded-lg border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2.5 text-xs font-bold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                >
+                  <option value="auto">{t.vecShapeAuto}</option>
+                  {Array.from(new Set(safeRtVerts)).map((lbl) => (
+                    <option key={lbl} value={lbl}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           )}

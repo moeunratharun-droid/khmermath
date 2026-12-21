@@ -773,6 +773,7 @@ export type VectorExpectedShape =
   | "equilateral"
   | "isosceles"
   | "right_isosceles"
+  | "right"
   | "parallelogram"
   | "rectangle"
   | "rhombus"

@@ -53,6 +53,7 @@ VectorExpectedShape = Literal[
     "equilateral",
     "isosceles",
     "right_isosceles",
+    "right",
     "parallelogram",
     "rectangle",
     "rhombus",

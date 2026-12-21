@@ -93,6 +93,8 @@ def _paren_if_neg(expr: sp.Expr) -> str:
     s = _tex(val)
     if val.is_real and val < 0:
         return f"({s})"
+    if r"\sqrt" in s or r"\frac" in s:
+        return f"({s})"
     if "+" in s or (len(s) > 1 and "-" in s[1:]):
         return f"({s})"
     return s
@@ -167,6 +169,16 @@ def _format_signed_terms(vals: list[sp.Expr]) -> str:
 # Safe Exact Scalar & Vector Coordinate Parsing
 # ---------------------------------------------------------------------------
 
+def _normalize_radical_scalar_text(raw: str) -> str:
+    """Normalize Unicode `√` and minus signs into safe whitelisted scalar syntax."""
+    s = raw.strip().replace("−", "-").replace("–", "-")
+    # Convert Unicode `√(expr)`, `√{expr}`, and `√123` -> `sqrt(...)`
+    s = re.sub(r"√\s*\(([^()]+)\)", r"sqrt(\1)", s)
+    s = re.sub(r"√\s*\{([^{}]+)\}", r"sqrt(\1)", s)
+    s = re.sub(r"√\s*(\d+(?:\.\d+)?)", r"sqrt(\1)", s)
+    return s
+
+
 def parse_exact_scalar_input(raw: ScalarInput) -> sp.Expr:
     """Parse an int, finite float, or LaTeX/text scalar string into exact SymPy `Expr`."""
     if isinstance(raw, bool):
@@ -189,7 +201,8 @@ def parse_exact_scalar_input(raw: ScalarInput) -> sp.Expr:
             )
         return sp.Rational(str(raw))
     if isinstance(raw, str):
-        parsed = _safe_parse_exact_scalar(raw.replace("−", "-"))
+        normalized = _normalize_radical_scalar_text(raw)
+        parsed = _safe_parse_exact_scalar(normalized)
         if parsed is None:
             raise VectorInputError(
                 f"មិនអាចបកប្រែតម្លៃកូអរដោនេ '{raw}' បានទេ។",
@@ -209,7 +222,7 @@ def parse_exact_scalar_input(raw: ScalarInput) -> sp.Expr:
 
 
 def _parse_tuple_nd_str(text: str) -> Optional[VecN]:
-    """Safely parse `(a, b)` or `(a, b, c)` into a 2D or 3D SymPy tuple."""
+    """Safely parse `(a, b)` or `(a, b, c)` (comma or semicolon separated) into a 2D/3D SymPy tuple."""
     s = text.strip()
     if not (s.startswith("(") and s.endswith(")")):
         return None
@@ -219,7 +232,7 @@ def _parse_tuple_nd_str(text: str) -> Optional[VecN]:
         return None
     vals: list[sp.Expr] = []
     for comp in comps:
-        val = _safe_parse_exact_scalar(comp.replace("−", "-"))
+        val = _safe_parse_exact_scalar(_normalize_radical_scalar_text(comp))
         if val is None:
             return None
         vals.append(val)
@@ -740,10 +753,106 @@ def _exec_right_triangle(ctx: _VectorContext, op: VectorOperationInput) -> None:
             "Right-triangle check requires 3 vertex point names.",
         )
     verts = [p.strip() for p in op.points]
-    at_v = (op.at_vertex or verts[0]).strip()
+    if len(set(verts)) < 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_KM,
+            kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_EN,
+        )
+    tri_name = "".join(verts)
+    raw_at = (op.at_vertex or "").strip()
+    is_auto = (not raw_at) or (raw_at.lower() == "auto")
+    exp_km, exp_en = kp.vec3d_right_triangle_explanation()
+
+    if is_auto:
+        # Auto-detect perpendicular vertex across all 3 vertices
+        candidates: list[tuple[str, str, str, VecN, VecN, sp.Expr]] = []
+        detected = None
+        for v_at in verts:
+            others = [v for v in verts if v != v_at]
+            k1, k2 = f"{v_at}{others[0]}", f"{v_at}{others[1]}"
+            p_at = ctx.get_point(v_at)
+            p_o1 = ctx.get_point(others[0])
+            p_o2 = ctx.get_point(others[1])
+            v1 = _vec_sub(p_o1, p_at)
+            v2 = _vec_sub(p_o2, p_at)
+            if _is_zero_vec(v1) or _is_zero_vec(v2):
+                raise VectorInputError(
+                    kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_KM,
+                    kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_EN,
+                )
+            dval = _vec_dot(v1, v2)
+            truth = sp.simplify(_mat(v1).dot(_mat(v2)))
+            if sp.simplify(dval - truth) != 0:
+                raise VectorInputError(
+                    kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                    kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+                )
+            entry = (v_at, k1, k2, v1, v2, dval)
+            candidates.append(entry)
+            if dval == 0 and detected is None:
+                detected = entry
+
+        if detected is not None:
+            v_at, leg1_key, leg2_key, _, _, dot_val = detected
+            _, v1 = ctx.resolve_vector(leg1_key, emit_if_point_pair=True)
+            _, v2 = ctx.resolve_vector(leg2_key, emit_if_point_pair=True)
+            s1, s2 = _vec_sym(leg1_key), _vec_sym(leg2_key)
+            prods = [sp.simplify(a * b) for a, b in zip(v1, v2)]
+            mult_tex = " + ".join(
+                f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(v1, v2)
+            )
+            sum_tex = _format_signed_terms(prods)
+            ctx.add_step(
+                f"{s1} \\cdot {s2} = {mult_tex} = {sum_tex} = {_tex(dot_val)}",
+                connector_km="គេបាន",
+                explanation_km=exp_km,
+                explanation_en=exp_en,
+            )
+            ctx.add_step(
+                rf"\Rightarrow {s1} \perp {s2}",
+                is_continuation=True,
+                explanation_km=exp_km,
+                explanation_en=exp_en,
+            )
+            final_tex = rf"\text{{ត្រីកោណ }} {tri_name} \text{{ កែងត្រង់ }} {v_at}"
+            ctx.results["right_triangle"] = {
+                "triangle": tri_name,
+                "at_vertex": v_at,
+                "auto_detected": True,
+                "dot_latex": _tex(dot_val),
+                "is_right_triangle": True,
+            }
+            ctx.conclusions.append(final_tex)
+            return
+
+        # None of the 3 vertices has dot == 0 -> honestly conclude NOT a right triangle
+        for idx_c, (_, leg1_key, leg2_key, v1, v2, dot_val) in enumerate(candidates):
+            s1, s2 = _vec_sym(leg1_key), _vec_sym(leg2_key)
+            mult_tex = " + ".join(
+                f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(v1, v2)
+            )
+            ctx.add_step(
+                rf"{s1} \cdot {s2} = {mult_tex} = {_tex(dot_val)} \neq 0",
+                connector_km="គេបាន" if idx_c == 0 else "",
+                is_continuation=(idx_c > 0),
+                explanation_km=exp_km,
+                explanation_en=exp_en,
+            )
+        final_tex = rf"\text{{ត្រីកោណ }} {tri_name} \text{{ មិនមែនជាត្រីកោណកែងទេ}}"
+        ctx.results["right_triangle"] = {
+            "triangle": tri_name,
+            "at_vertex": None,
+            "auto_detected": True,
+            "dot_latex": None,
+            "is_right_triangle": False,
+        }
+        ctx.conclusions.append(final_tex)
+        return
+
+    at_v = raw_at
     if at_v not in verts:
         raise VectorInputError(
-            f"កំពូល '{at_v}' មិនស្ថិតក្នុងត្រីកោណ {''.join(verts)} ទេ។",
+            f"កំពូល '{at_v}' មិនស្ថិតក្នុងត្រីកោណ {tri_name} ទេ។",
             f"Vertex '{at_v}' is not one of the triangle vertices {verts}.",
         )
     others = [v for v in verts if v != at_v]
@@ -753,7 +862,6 @@ def _exec_right_triangle(ctx: _VectorContext, op: VectorOperationInput) -> None:
     _, v1 = ctx.resolve_vector(leg1_key, emit_if_point_pair=True)
     _, v2 = ctx.resolve_vector(leg2_key, emit_if_point_pair=True)
     s1, s2 = _vec_sym(leg1_key), _vec_sym(leg2_key)
-    tri_name = "".join(verts)
 
     if _is_zero_vec(v1) or _is_zero_vec(v2):
         raise VectorInputError(
@@ -772,7 +880,6 @@ def _exec_right_triangle(ctx: _VectorContext, op: VectorOperationInput) -> None:
     prods = [sp.simplify(a * b) for a, b in zip(v1, v2)]
     mult_tex = " + ".join(f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(v1, v2))
     sum_tex = _format_signed_terms(prods)
-    exp_km, exp_en = kp.vec3d_right_triangle_explanation()
 
     ctx.add_step(
         f"{s1} \\cdot {s2} = {mult_tex} = {sum_tex} = {_tex(dot_val)}",
@@ -802,6 +909,7 @@ def _exec_right_triangle(ctx: _VectorContext, op: VectorOperationInput) -> None:
     ctx.results["right_triangle"] = {
         "triangle": tri_name,
         "at_vertex": at_v,
+        "auto_detected": False,
         "dot_latex": _tex(dot_val),
         "is_right_triangle": is_right,
     }
@@ -1947,7 +2055,7 @@ def _exec_triangle_type(ctx: _VectorContext, op: VectorOperationInput) -> None:
         actual_type = "scalene"
         actual_desc_km = "ជាត្រីកោណសាមញ្ញ"
 
-    expected_mode = op.expected if op.expected in ("equilateral", "isosceles", "right_isosceles", "auto") else "auto"
+    expected_mode = op.expected if op.expected in ("equilateral", "isosceles", "right_isosceles", "right", "auto") else "auto"
 
     # Emit exact side comparison / orthogonality step
     if is_equilateral:
@@ -1974,7 +2082,7 @@ def _exec_triangle_type(ctx: _VectorContext, op: VectorOperationInput) -> None:
         )
 
     if right_entry is not None and (
-        expected_mode in ("right_isosceles", "auto") or is_right_isosceles
+        expected_mode in ("right_isosceles", "right", "auto") or is_right_isosceles
     ):
         _, k1, k2, v1, v2, dval = right_entry
         dot_terms = " + ".join(
@@ -2000,6 +2108,12 @@ def _exec_triangle_type(ctx: _VectorContext, op: VectorOperationInput) -> None:
             final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ {actual_desc_km}}}"
         else:
             final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ មិនមែនជាត្រីកោណសមបាតទេ ({actual_desc_km})}}"
+    elif expected_mode == "right":
+        matches = right_vertex is not None
+        if matches:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ {actual_desc_km}}}"
+        else:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ មិនមែនជាត្រីកោណកែងទេ ({actual_desc_km})}}"
     elif expected_mode == "right_isosceles":
         matches = is_right_isosceles
         if matches:

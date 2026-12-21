@@ -121,7 +121,7 @@ _3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
 )
 
 _TRIANGLE_EXPECTED_VALUES: frozenset[str] = frozenset(
-    {"equilateral", "isosceles", "right_isosceles", "auto"}
+    {"equilateral", "isosceles", "right_isosceles", "right", "auto"}
 )
 _QUAD_EXPECTED_VALUES: frozenset[str] = frozenset(
     {"parallelogram", "rectangle", "rhombus", "square", "auto"}
@@ -154,34 +154,36 @@ CRITICAL RULES:
   "notes": null
 }
 4. Points (`points`) & Multi-Part Exam Guard:
-   - Extract every given point `A(x, y, z)` (3D) or `A(x, y)` (2D) in order (`ចំណុច A(...), B(...), ...`), including origin `O(0, 0, 0)` if a sub-question asks about `O`.
+   - Extract every given point `A(x, y, z)` / `A(x; y; z)` (3D) or `A(x, y)` / `A(x; y)` (2D) in order (`ចំណុច A(...), B(...), ...`), including origin `O(0, 0, 0)` if a sub-question asks about `O`. Note: Cambodian/French BacII exams often use semicolons `A(5; -5; 2)` — parse them cleanly as `x="5", y="-5", z="2"`.
    - MULTI-PART EXAM GUARD: If the photo shows a separate non-vector section (such as `B. ប៉ារ៉ាបូល` / `អេលីប` / `អ៊ីពែបូល` / `កោនិច` / `ចំនួនកុំផ្លិច`), extract ONLY the points and sub-questions from the Vector / Space Geometry section! NEVER let a Part B 2D point like `A(2, 4)` overwrite or pollute Part A's 3D points `A..F`.
    - Set `"dimension"` to `3` if 3-tuples appear (default `3`), or `2` if only 2-tuples appear.
-   - Store exact clean coordinate strings: integers (`"-2"`, `"0"`), simple fractions (`"-1/2"`), decimals (`"0.5"`), or radicals (`"sqrt(2)"`). Do NOT convert exact fractions/radicals to decimals. Omit `"z"` (or set `null`) when `dimension` is `2`.
+   - Store exact clean coordinate strings: integers (`"-2"`, `"0"`), simple fractions (`"-1/2"`), decimals (`"0.5"`), or radicals (`"sqrt(3)"`, `"-sqrt(3)"`, `"2*sqrt(3)"`, `"sqrt(3)/2"`). Do NOT convert exact fractions/radicals to decimals. Omit `"z"` (or set `null`) when `dimension` is `2`.
 5. Supported Tasks (`tasks`) — map each requested sub-question strictly to one of these 21 kinds referencing ONLY extracted point labels:
    - `"point_vector"`: e.g. "គណនាវ៉ិចទ័រ \overrightarrow{AC}, \overrightarrow{AE}, \overrightarrow{BD}, \overrightarrow{BF}, \overrightarrow{DF}" ->
      {"kind": "point_vector", "pairs": [["A","C"], ["A","E"], ["B","D"], ["B","F"], ["D","F"]]}
    - `"magnitude"`: e.g. "គណនាប្រវែង AC" or "\|\overrightarrow{AC}\|" ->
      {"kind": "magnitude", "from_pt": "A", "to_pt": "C"}
+     * BULK MAGNITUDE RULE: If a photo asks "រកវ៉ិចទ័រ MN, NP, NQ, PQ និងប្រវែងវ៉ិចទ័រទាំងបួននេះ" (find multiple vectors AND the lengths of all of them), emit BOTH the `"point_vector"` task with all pairs AND one individual `"magnitude"` task for EVERY listed vector (`MN`, `NP`, `NQ`, `PQ`)!
    - `"dot"`: e.g. "ផលគុណស្កាលែ \overrightarrow{AC} \cdot \overrightarrow{AE}" ->
      {"kind": "dot", "u": "AC", "v": "AE"}
    - `"orthogonal"`: e.g. "បង្ហាញថា \overrightarrow{AC} កែងនឹង \overrightarrow{AE}" ->
      {"kind": "orthogonal", "u": "AC", "v": "AE"}
-   - `"right_triangle"`: e.g. "បង្ហាញថាត្រីកោណ ACE កែងត្រង់ A" ->
-     {"kind": "right_triangle", "points": ["A", "C", "E"], "at_vertex": "A"}
+   - `"right_triangle"`:
+     * Named vertex ("បង្ហាញថាត្រីកោណ ACE កែងត្រង់ A"): {"kind": "right_triangle", "points": ["A", "C", "E"], "at_vertex": "A"}
+     * Unnamed vertex ("បង្ហាញថាត្រីកោណ BCD ជាត្រីកោណកែង" / "BCD ជាត្រីកោណកែង"): set `"at_vertex": null` so the solver auto-detects the 90° vertex — NEVER guess a vertex! -> {"kind": "right_triangle", "points": ["B", "C", "D"], "at_vertex": null}
    - `"angle"`: e.g. "រកមុំរវាង \overrightarrow{AB} និង \overrightarrow{AC}" ->
      {"kind": "angle", "u": "AB", "v": "AC"}
    - `"cross"`: (3D ONLY) e.g. "ផលគុណវ៉ិចទ័រ \overrightarrow{AB} \times \overrightarrow{AC}" ->
      {"kind": "cross", "u": "AB", "v": "AC"}
    - `"collinear"`: MUST be used for BOTH affirmative AND negative collinearity phrasing — NEVER put these in `unsupported_questions`:
-     * "បង្ហាញថាចំណុច A, B, C រត់ត្រង់ជួរ"
-     * "ទាញថាបីចំណុច A, B, C រត់មិនត្រង់ជួរទេ" / "មិនរត់ត្រង់ជួរ"
+     * "បង្ហាញថាចំណុច A, B, C រត់ត្រង់ជួរ" / "នៅលើបន្ទាត់តែមួយ"
+     * "ទាញថាបីចំណុច A, B, C រត់មិនត្រង់ជួរទេ" / "មិនរត់ត្រង់ជួរ" / "មិននៅលើបន្ទាត់តែមួយ"
      * "បង្ហាញថា A, B, C បង្កើតបានជាត្រីកោណ"
      * "បង្ហាញថា A, B, C កំណត់បានប្លង់តែមួយ"
      -> {"kind": "collinear", "points": ["A", "B", "C"]}
-   - `"triangle_area"`: e.g. "គណនាផ្ទៃក្រឡាត្រីកោណ ABC" ->
+   - `"triangle_area"`: e.g. "គណនាផ្ទៃក្រឡាត្រីកោណ ABC" / "គណនាក្រឡាផ្ទៃត្រីកោណ BCD" / pronoun reference "រកក្រឡាផ្ទៃរបស់វា" or "រកផ្ទៃក្រឡារបស់ត្រីកោណនេះ" (resolve to the 3 points of the referenced triangle!) ->
      {"kind": "triangle_area", "points": ["A", "B", "C"]}
-   - `"parallelogram_area"`: e.g. "គណនាផ្ទៃក្រឡាប្រលេឡូក្រាម ABCD" ->
+   - `"parallelogram_area"`: e.g. "គណនាផ្ទៃក្រឡាប្រលេឡូក្រាម ABCD" / "ក្រឡាផ្ទៃប្រលេឡូក្រាម ABCD" ->
      {"kind": "parallelogram_area", "points": ["A", "B", "C", "D"]}
    - `"linear_combination"`: e.g. "គណនា 2\overrightarrow{AB} - 3\overrightarrow{AC}" ->
      {"kind": "linear_combination", "terms": [{"coeff": "2", "vec": "AB"}, {"coeff": "-3", "vec": "AC"}]}
@@ -240,13 +242,23 @@ def _clean_coord_str(raw: Any) -> Optional[str]:
     else:
         return None
 
-    # Strip accidental wrapping $ or whitespace and normalize Unicode minus
+    # Strip accidental wrapping $ or whitespace and normalize Unicode minus & radicals
     s = s.strip("$").replace("−", "-").replace("–", "-").replace(" ", "")
     if not s or len(s) > 64:
         return None
 
-    # Convert simple LaTeX \frac{a}{b} -> a/b for clean editable text boxes
-    m_frac = re.fullmatch(r"([+-]?)\\d?frac\{([+-]?[0-9]+)\}\{([0-9]+)\}", s)
+    # Normalize Unicode `√` and LaTeX `\sqrt{...}` into clean editable `sqrt(...)`
+    s = re.sub(r"\\sqrt\s*\{([^{}]+)\}", r"sqrt(\1)", s)
+    s = re.sub(r"√\s*\(([^()]+)\)", r"sqrt(\1)", s)
+    s = re.sub(r"√\s*\{([^{}]+)\}", r"sqrt(\1)", s)
+    s = re.sub(r"√\s*(\d+(?:\.\d+)?)", r"sqrt(\1)", s)
+    s = re.sub(r"(\d)sqrt\(", r"\1*sqrt(", s)
+
+    # Convert simple LaTeX \frac{a}{b} -> a/b (supporting integers & sqrt(...) numerators)
+    m_frac = re.fullmatch(
+        r"([+-]?)\\d?frac\{([+-]?(?:[0-9]+|(?:\d+\*)?sqrt\([0-9]+\)))\}\{([0-9]+)\}",
+        s,
+    )
     if m_frac:
         sign_prefix, num, den = m_frac.groups()
         s = f"{sign_prefix}{num}/{den}"
@@ -367,24 +379,41 @@ def _sanitize_vector_tasks(
                     )
 
             elif kind == "magnitude":
-                pair_ref = _clean_pair_ref(item.get("vec"), valid_labels)
-                if pair_ref:
-                    m = _PAIR_REF_RE.fullmatch(pair_ref)
-                    if m:
-                        validated.append(
-                            VectorOperationInput(
-                                kind="magnitude",
-                                from_pt=m.group(1),
-                                to_pt=m.group(2),
-                            )
-                        )
+                raw_pairs = item.get("pairs")
+                if isinstance(raw_pairs, list) and raw_pairs:
+                    for pair in raw_pairs:
+                        if len(validated) >= MAX_VECTOR_OPS:
+                            break
+                        if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                            p1 = _clean_point_label(pair[0])
+                            p2 = _clean_point_label(pair[1])
+                            if p1 in valid_labels and p2 in valid_labels:
+                                validated.append(
+                                    VectorOperationInput(
+                                        kind="magnitude",
+                                        from_pt=p1,
+                                        to_pt=p2,
+                                    )
+                                )
                 else:
-                    p1 = _clean_point_label(item.get("from_pt"))
-                    p2 = _clean_point_label(item.get("to_pt"))
-                    if p1 in valid_labels and p2 in valid_labels:
-                        validated.append(
-                            VectorOperationInput(kind="magnitude", from_pt=p1, to_pt=p2)
-                        )
+                    pair_ref = _clean_pair_ref(item.get("vec"), valid_labels)
+                    if pair_ref:
+                        m = _PAIR_REF_RE.fullmatch(pair_ref)
+                        if m:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="magnitude",
+                                    from_pt=m.group(1),
+                                    to_pt=m.group(2),
+                                )
+                            )
+                    else:
+                        p1 = _clean_point_label(item.get("from_pt"))
+                        p2 = _clean_point_label(item.get("to_pt"))
+                        if p1 in valid_labels and p2 in valid_labels:
+                            validated.append(
+                                VectorOperationInput(kind="magnitude", from_pt=p1, to_pt=p2)
+                            )
 
             elif kind in ("dot", "orthogonal", "angle", "cross"):
                 u_ref = _clean_pair_ref(item.get("u"), valid_labels)
@@ -400,9 +429,12 @@ def _sanitize_vector_tasks(
                     pts = [_clean_point_label(p) for p in raw_pts]
                     if all(p is not None and p in valid_labels for p in pts):
                         clean_pts = [p for p in pts if p is not None]
-                        at_v = _clean_point_label(item.get("at_vertex"))
-                        if at_v not in clean_pts:
-                            at_v = clean_pts[0]
+                        raw_at = item.get("at_vertex")
+                        at_v: Optional[str] = None
+                        if isinstance(raw_at, str) and raw_at.strip().lower() not in ("", "auto"):
+                            cleaned_at = _clean_point_label(raw_at)
+                            if cleaned_at in clean_pts:
+                                at_v = cleaned_at
                         validated.append(
                             VectorOperationInput(
                                 kind="right_triangle",
@@ -761,6 +793,9 @@ _COLLINEAR_RESCUE_KW = (
     "មិនរត់ត្រង់ជួរ",
     "រត់ត្រង់គ្នា",
     "រត់មិនត្រង់គ្នា",
+    "មិននៅលើបន្ទាត់តែមួយ",
+    "នៅលើបន្ទាត់តែមួយ",
+    "លើបន្ទាត់តែមួយ",
     "បង្កើតបានជាត្រីកោណ",
     "កំណត់បានប្លង់តែមួយ",
     "collinear",
@@ -829,10 +864,10 @@ def _rescue_misclassified_unsupported(
         for t in tasks:
             if t.kind != kind:
                 continue
-            if kind in ("collinear", "plane_equation", "triangle_type", "coplanar", "tetrahedron_volume", "quadrilateral_type") and t.points:
+            if kind in ("collinear", "plane_equation", "triangle_type", "coplanar", "tetrahedron_volume", "quadrilateral_type", "right_triangle", "triangle_area", "parallelogram_area") and t.points:
                 if tuple(t.points) == pts_key:
                     return True
-            if kind == "line_equation" and t.from_pt and t.to_pt:
+            if kind in ("line_equation", "magnitude") and t.from_pt and t.to_pt:
                 if (t.from_pt, t.to_pt) == pts_key:
                     return True
             if kind == "point_to_plane_distance" and t.point and t.points:
@@ -1012,6 +1047,117 @@ def _rescue_misclassified_unsupported(
                             expected=q_exp,  # type: ignore[arg-type]
                         )
                     )
+                rescued = True
+
+        # 10. Unnamed or named Right Triangle (`បង្ហាញថា BCD ជាត្រីកោណកែង` / `កែងត្រង់ A`)
+        elif (
+            "ត្រីកោណកែង" in lowered
+            or "កែងត្រង់" in lowered
+            or "right triangle" in lowered
+        ):
+            pts3 = pts[:3] if len(pts) >= 3 else (point_order[:3] if len(point_order) == 3 else [])
+            if len(pts3) == 3 and len(tasks) < MAX_VECTOR_OPS:
+                m_at = re.search(r"កែងត្រង់\s*([A-Z](?:_[0-9]+)?)", text)
+                at_v = m_at.group(1) if (m_at and m_at.group(1) in pts3) else None
+                if not _has_task("right_triangle", tuple(pts3)):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="right_triangle",
+                            points=pts3,
+                            at_vertex=at_v,
+                        )
+                    )
+                if (
+                    any(kw in lowered for kw in ("ក្រឡាផ្ទៃ", "ផ្ទៃក្រឡា", "area"))
+                    and len(tasks) < MAX_VECTOR_OPS
+                    and not _has_task("triangle_area", tuple(pts3))
+                ):
+                    tasks.append(
+                        VectorOperationInput(kind="triangle_area", points=pts3)
+                    )
+                rescued = True
+
+        # 11. Area with swapped Khmer word order (`ក្រឡាផ្ទៃ` / `ផ្ទៃក្រឡា` + pronoun resolution)
+        elif any(kw in lowered for kw in ("ក្រឡាផ្ទៃ", "ផ្ទៃក្រឡា", "area")):
+            is_para_area = "ប្រលេឡូក្រាម" in lowered or "parallelogram" in lowered
+            if is_para_area:
+                pts_para = pts[:4] if len(pts) >= 3 else []
+                if not pts_para:
+                    for prev_t in reversed(tasks):
+                        if prev_t.kind in ("parallelogram_vertex", "quadrilateral_type", "parallelogram_area") and prev_t.points and len(prev_t.points) >= 3:
+                            pts_para = list(prev_t.points)
+                            break
+                if len(pts_para) >= 3 and len(tasks) < MAX_VECTOR_OPS:
+                    if not _has_task("parallelogram_area", tuple(pts_para)):
+                        tasks.append(
+                            VectorOperationInput(
+                                kind="parallelogram_area",
+                                points=pts_para,
+                            )
+                        )
+                    rescued = True
+            else:
+                pts3 = pts[:3] if len(pts) >= 3 else []
+                if not pts3:
+                    # Pronoun resolution (`ក្រឡាផ្ទៃរបស់វា` / `ផ្ទៃក្រឡារបស់ត្រីកោណនេះ`)
+                    for prev_t in reversed(tasks):
+                        if prev_t.kind in ("right_triangle", "triangle_type", "collinear", "plane_equation", "triangle_area") and prev_t.points and len(prev_t.points) == 3:
+                            pts3 = list(prev_t.points)
+                            break
+                if not pts3 and len(point_order) == 3:
+                    pts3 = point_order[:3]
+                if len(pts3) == 3 and len(tasks) < MAX_VECTOR_OPS:
+                    if not _has_task("triangle_area", tuple(pts3)):
+                        tasks.append(
+                            VectorOperationInput(
+                                kind="triangle_area",
+                                points=pts3,
+                            )
+                        )
+                    rescued = True
+
+        # 12. Bulk Magnitude Expansion (`រកប្រវែងវ៉ិចទ័រ MN, NP, NQ, PQ` / `ប្រវែងវ៉ិចទ័រទាំងបួននេះ`)
+        elif any(kw in lowered for kw in ("ប្រវែង", "ណម", "length", "magnitude")):
+            explicit_pairs: list[tuple[str, str]] = []
+            for pair_tok in re.findall(r"(?<![A-Za-z])([A-Z]{2})(?![A-Za-z])", text):
+                p1, p2 = pair_tok[0], pair_tok[1]
+                if p1 in valid_labels and p2 in valid_labels and p1 != p2:
+                    tup = (p1, p2)
+                    if tup not in explicit_pairs:
+                        explicit_pairs.append(tup)
+
+            target_pairs: list[tuple[str, str]] = explicit_pairs
+            if not target_pairs:
+                # Resolve pronoun reference (`ប្រវែងវ៉ិចទ័រទាំងបួននេះ` -> pairs from last point_vector task)
+                for prev_t in reversed(tasks):
+                    if prev_t.kind == "point_vector" and prev_t.pairs:
+                        target_pairs = [(a, b) for a, b in prev_t.pairs]
+                        break
+                    if prev_t.kind == "point_vector" and prev_t.from_pt and prev_t.to_pt:
+                        target_pairs = [(prev_t.from_pt, prev_t.to_pt)]
+                        break
+
+            if target_pairs:
+                if (
+                    explicit_pairs
+                    and ("វ៉ិចទ័រ" in lowered or "vector" in lowered)
+                    and not any(t.kind == "point_vector" for t in tasks)
+                    and len(tasks) < MAX_VECTOR_OPS
+                ):
+                    tasks.append(
+                        VectorOperationInput(kind="point_vector", pairs=explicit_pairs[:16])
+                    )
+                for p1, p2 in target_pairs:
+                    if len(tasks) >= MAX_VECTOR_OPS:
+                        break
+                    if not _has_task("magnitude", (p1, p2)):
+                        tasks.append(
+                            VectorOperationInput(
+                                kind="magnitude",
+                                from_pt=p1,
+                                to_pt=p2,
+                            )
+                        )
                 rescued = True
 
         if not rescued:
