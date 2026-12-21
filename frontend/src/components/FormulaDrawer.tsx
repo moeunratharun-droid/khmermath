@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -21,7 +21,9 @@ import {
   countFormulasForGrade,
   getChaptersForGrade,
   toKhmerNumber,
+  type FormulaChapter,
   type FormulaItem,
+  type FormulaSection,
   type GradeFilter,
   type GradeLevel,
   type UnitCircleAngle,
@@ -304,7 +306,7 @@ function ConicMiniSvg({
   );
 }
 
-function InteractiveUnitCircleCard({
+const InteractiveUnitCircleCard = memo(function InteractiveUnitCircleCard({
   language,
   cardIndex,
 }: {
@@ -603,7 +605,316 @@ function InteractiveUnitCircleCard({
       </div>
     </div>
   );
+});
+
+interface IndexedSection extends FormulaSection {
+  cardIndex: number;
 }
+
+interface IndexedChapter extends Omit<FormulaChapter, "sections"> {
+  displayNumEn: string;
+  displayNumKm: string;
+  showUnitCircle: boolean;
+  unitCircleCardIndex: number;
+  sections: IndexedSection[];
+}
+
+interface FormulaRowCardProps {
+  formula: FormulaItem;
+  language: Language;
+  isPinned: boolean;
+  isCopied: boolean;
+  isPinPopping: boolean;
+  onTogglePin: (id: string) => void;
+  onCopy: (item: FormulaItem) => void;
+  onInsert: (item: FormulaItem) => void;
+}
+
+const FormulaRowCard = memo(function FormulaRowCard({
+  formula,
+  language,
+  isPinned,
+  isCopied,
+  isPinPopping,
+  onTogglePin,
+  onCopy,
+  onInsert,
+}: FormulaRowCardProps) {
+  const t = UI_STRINGS[language];
+  const formulaLabel =
+    language === "km" ? formula.label_km : formula.label_en;
+  const microNote = language === "km" ? formula.noteKm : formula.noteEn;
+
+  return (
+    <div
+      aria-label={formulaLabel}
+      className="flex items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
+    >
+      {/* Left: Optional Quiet Micro-Label + Horizontally Scrollable KaTeX */}
+      <div className="min-w-0 flex-1">
+        {microNote && (
+          <p className="khmer-safe mb-1 text-[11px] font-normal leading-snug text-[var(--fh-muted)]">
+            {microNote}
+          </p>
+        )}
+        <div className="overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
+          <MathDisplay
+            latex={formula.display_latex}
+            className="text-sm text-[var(--fh-text)]"
+          />
+        </div>
+      </div>
+
+      {/* Right: Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onTogglePin(formula.id)}
+          aria-label={`${
+            isPinned ? t.formulaUnpinLabel : t.formulaPinLabel
+          }: ${formulaLabel}`}
+          title={isPinned ? t.formulaUnpinLabel : t.formulaPinLabel}
+          aria-pressed={isPinned}
+          className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-all hover:bg-[var(--fh-elevated)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
+            isPinned
+              ? "text-[var(--fh-cta-bg)]"
+              : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+          }`}
+        >
+          <span
+            className={
+              isPinPopping ? "fh-pin-pop inline-block" : "inline-block"
+            }
+          >
+            {isPinned ? "★" : "☆"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onCopy(formula)}
+          aria-label={`${
+            isCopied ? t.copiedLabel : t.copyLatexLabel
+          }: ${formulaLabel}`}
+          title={isCopied ? t.copiedLabel : t.copyLatexLabel}
+          className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+        >
+          {isCopied ? (
+            <svg
+              key="check"
+              className="fh-icon-pop h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          ) : (
+            <svg
+              key="copy"
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+            </svg>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onInsert(formula)}
+          aria-label={`${t.formulaInsert}: ${formulaLabel}`}
+          className="khmer-safe inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-all hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-95"
+        >
+          {t.formulaInsert}
+        </button>
+      </div>
+    </div>
+  );
+});
+
+interface FormulaListBodyProps {
+  chaptersWithIndices: IndexedChapter[];
+  recentFormulas: FormulaItem[];
+  activeFilter: string;
+  searchQuery: string;
+  selectedGrade: GradeFilter;
+  language: Language;
+  pinnedSet: Set<string>;
+  copiedId: string | null;
+  poppingPinId: string | null;
+  onTogglePin: (id: string) => void;
+  onCopy: (item: FormulaItem) => void;
+  onInsert: (item: FormulaItem) => void;
+  onTryExample: (exampleLatex: string) => void;
+  onResetFilters: () => void;
+}
+
+const FormulaListBody = memo(function FormulaListBody({
+  chaptersWithIndices,
+  recentFormulas,
+  activeFilter,
+  searchQuery,
+  selectedGrade,
+  language,
+  pinnedSet,
+  copiedId,
+  poppingPinId,
+  onTogglePin,
+  onCopy,
+  onInsert,
+  onTryExample,
+  onResetFilters,
+}: FormulaListBodyProps) {
+  const t = UI_STRINGS[language];
+
+  return (
+    <div className="relative flex-1 overflow-y-auto overscroll-contain [contain:layout_paint] px-4 py-4 fh-scrollbar">
+      {/* Recent Quick-Insert Row (shown on All tab with empty search) */}
+      {activeFilter === "all" &&
+        !searchQuery.trim() &&
+        recentFormulas.length > 0 && (
+          <div className="mb-4">
+            <p className="khmer-safe mb-1.5 text-xs font-semibold text-[var(--fh-muted)]">
+              {t.formulaRecentLabel}
+            </p>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              {recentFormulas.map((item) => {
+                const recentLabel =
+                  language === "km" ? item.label_km : item.label_en;
+                return (
+                  <button
+                    key={`recent-${item.id}`}
+                    type="button"
+                    onClick={() => onInsert(item)}
+                    aria-label={`${t.formulaInsert}: ${recentLabel}`}
+                    title={recentLabel}
+                    className="shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs text-[var(--fh-text)] transition-all hover:bg-[var(--fh-elevated)] active:scale-95"
+                  >
+                    <MathDisplay
+                      latex={item.display_latex}
+                      className="text-xs text-[var(--fh-text)]"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+      {/* Empty State */}
+      {chaptersWithIndices.length === 0 ? (
+        <div className="fh-card-reveal flex flex-col items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-5 py-10 text-center">
+          <p className="khmer-safe text-sm font-semibold text-[var(--fh-text)]">
+            {t.formulaEmptyTitle}
+          </p>
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="khmer-safe mt-3 inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--fh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
+          >
+            {t.formulaEmptyReset}
+          </button>
+        </div>
+      ) : (
+        <div key={`${selectedGrade}-${activeFilter}`} className="space-y-5">
+          {chaptersWithIndices.map((chapter) => (
+            <section key={chapter.id} className="space-y-2.5">
+              {/* Chapter Heading (Clean Textbook Style) */}
+              <h3 className="khmer-safe text-xs font-bold text-[var(--fh-muted)]">
+                {language === "km"
+                  ? `ជំពូកទី ${chapter.displayNumKm} — ${chapter.title_km}`
+                  : `Chapter ${chapter.displayNumEn} — ${chapter.title_en}`}
+              </h3>
+
+              {/* Chapter 11 Interactive 16-Angle Unit Circle & Table */}
+              {chapter.showUnitCircle && (
+                <InteractiveUnitCircleCard
+                  language={language}
+                  cardIndex={chapter.unitCircleCardIndex}
+                />
+              )}
+
+              {/* Flattened Single-Border Section Cards with 1px Horizontal Dividers */}
+              {chapter.sections.map((section) => {
+                const shouldStagger = section.cardIndex < 6;
+                return (
+                  <div
+                    key={section.id}
+                    style={
+                      shouldStagger
+                        ? { animationDelay: `${section.cardIndex * 30}ms` }
+                        : undefined
+                    }
+                    className={`overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] ${
+                      shouldStagger ? "fh-card-reveal" : ""
+                    }`}
+                  >
+                    {/* Section Header Bar */}
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-3.5 py-2.5">
+                      <h4 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
+                        {language === "km"
+                          ? section.title_km
+                          : section.title_en}
+                      </h4>
+
+                      {chapter.solver_supported && section.try_example && (
+                        <button
+                          type="button"
+                          onClick={() => onTryExample(section.try_example!)}
+                          className="khmer-safe inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-[var(--fh-cta-bg)] px-2.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
+                        >
+                          <span aria-hidden="true" className="text-[10px]">
+                            ▶
+                          </span>
+                          <span>{t.formulaTryExample}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Optional Theme-Aware Conics Mini SVG */}
+                    {section.svg_diagram && (
+                      <ConicMiniSvg type={section.svg_diagram} />
+                    )}
+
+                    {/* Formulas Separated by 1px Dividers (Single Compact Horizontal Rows) */}
+                    <div className="divide-y divide-[var(--fh-border)]">
+                      {section.formulas.map((formula) => (
+                        <FormulaRowCard
+                          key={formula.id}
+                          formula={formula}
+                          language={language}
+                          isPinned={pinnedSet.has(formula.id)}
+                          isCopied={copiedId === formula.id}
+                          isPinPopping={poppingPinId === formula.id}
+                          onTogglePin={onTogglePin}
+                          onCopy={onCopy}
+                          onInsert={onInsert}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+});
 
 export function FormulaDrawer({
   isOpen,
@@ -620,10 +931,11 @@ export function FormulaDrawer({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [poppingPinId, setPoppingPinId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [shouldKeepMounted, setShouldKeepMounted] = useState(false);
+  const [hasMountedOnce, setHasMountedOnce] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const [dragDeltaY, setDragDeltaY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLButtonElement | null>(null);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartTimeRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
@@ -632,7 +944,9 @@ export function FormulaDrawer({
   const gradeMenuRef = useRef<HTMLDivElement | null>(null);
   const pillBarRef = useRef<HTMLDivElement | null>(null);
 
-  const isMounted = isOpen || shouldKeepMounted;
+  // Lazy-mount on first open so initial page load stays fast, then keep mounted in DOM
+  // so reopening never remounts or re-parses the formula DOM tree.
+  const isMounted = isOpen || hasMountedOnce;
 
   // Hydration-safe localStorage persistence for selected grade (defaults to Grade 12).
   const gradeRaw = useSyncExternalStore(
@@ -647,45 +961,45 @@ export function FormulaDrawer({
 
   const triggerClose = useCallback(() => {
     setIsGradeMenuOpen(false);
-    setIsDragging(false);
-    setDragDeltaY(0);
+    setIsAnimating(true);
     setIsVisible(false);
     onClose();
   }, [onClose]);
 
-  // Mount/unmount lifecycle so both enter (double rAF) and exit (320ms > 260ms) animate cleanly.
+  // Visibility & compositor will-change lifecycle (keeps DOM mounted after first open).
   useEffect(() => {
     let raf1: number | null = null;
     let raf2: number | null = null;
-    let closeTimer: number | null = null;
+    let settleTimer: number | null = null;
 
     if (isOpen) {
       raf1 = window.requestAnimationFrame(() => {
-        setShouldKeepMounted(true);
+        setHasMountedOnce(true);
+        setIsAnimating(true);
         raf2 = window.requestAnimationFrame(() => {
           setIsVisible(true);
-          setDragDeltaY(0);
-          setIsDragging(false);
         });
       });
-    } else {
+      settleTimer = window.setTimeout(() => {
+        setIsAnimating(false);
+      }, 320);
+    } else if (hasMountedOnce) {
       raf1 = window.requestAnimationFrame(() => {
+        setIsAnimating(true);
         setIsVisible(false);
         setIsGradeMenuOpen(false);
-        setDragDeltaY(0);
-        setIsDragging(false);
       });
-      closeTimer = window.setTimeout(() => {
-        setShouldKeepMounted(false);
-      }, 320);
+      settleTimer = window.setTimeout(() => {
+        setIsAnimating(false);
+      }, 300);
     }
 
     return () => {
       if (raf1 !== null) window.cancelAnimationFrame(raf1);
       if (raf2 !== null) window.cancelAnimationFrame(raf2);
-      if (closeTimer !== null) window.clearTimeout(closeTimer);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
     };
-  }, [isOpen]);
+  }, [isOpen, hasMountedOnce]);
 
   // Hydration-safe localStorage persistence via useSyncExternalStore.
   const pinnedRaw = useSyncExternalStore(
@@ -910,111 +1224,125 @@ export function FormulaDrawer({
       : `${t.formulaGradePrefix}${grade}`;
   }
 
-  function togglePin(id: string) {
-    const next = pinnedIds.includes(id)
-      ? pinnedIds.filter((item) => item !== id)
-      : [id, ...pinnedIds];
-    try {
-      window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
-    } catch {
-      // Ignore storage errors
-    }
-    setPoppingPinId(id);
-    if (pinPopTimerRef.current !== null) {
-      window.clearTimeout(pinPopTimerRef.current);
-    }
-    pinPopTimerRef.current = window.setTimeout(() => {
-      setPoppingPinId((curr) => (curr === id ? null : curr));
-      pinPopTimerRef.current = null;
-    }, 340);
-  }
-
-  function recordRecent(id: string) {
-    const next = [id, ...recentIds.filter((item) => item !== id)].slice(
-      0,
-      MAX_RECENT
-    );
-    try {
-      window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  function handleInsertFormula(item: FormulaItem) {
-    onInsertSymbol(item.insert_latex);
-    recordRecent(item.id);
-    const isDesktop =
-      typeof window !== "undefined" &&
-      window.matchMedia("(min-width: 1024px)").matches;
-    if (isDesktop) {
-      showToast(t.formulaInsertedToast);
-    } else {
-      triggerClose();
-    }
-  }
-
-  function handleTrySectionExample(exampleLatex: string) {
-    if (onTryExample) {
-      onTryExample(exampleLatex);
-    } else {
-      onInsertSymbol(exampleLatex);
-    }
-    triggerClose();
-  }
-
-  async function handleCopyFormula(item: FormulaItem) {
-    let ok = false;
-    try {
-      if (
-        typeof navigator !== "undefined" &&
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === "function"
-      ) {
-        await navigator.clipboard.writeText(item.display_latex);
-        ok = true;
-      }
-    } catch {
-      ok = false;
-    }
-
-    if (!ok && typeof document !== "undefined") {
+  const togglePin = useCallback(
+    (id: string) => {
+      const next = pinnedIds.includes(id)
+        ? pinnedIds.filter((item) => item !== id)
+        : [id, ...pinnedIds];
       try {
-        const el = document.createElement("textarea");
-        el.value = item.display_latex;
-        el.setAttribute("readonly", "");
-        el.style.position = "fixed";
-        el.style.opacity = "0";
-        document.body.appendChild(el);
-        el.select();
-        ok = document.execCommand("copy");
-        document.body.removeChild(el);
+        window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
+      } catch {
+        // Ignore storage errors
+      }
+      setPoppingPinId(id);
+      if (pinPopTimerRef.current !== null) {
+        window.clearTimeout(pinPopTimerRef.current);
+      }
+      pinPopTimerRef.current = window.setTimeout(() => {
+        setPoppingPinId((curr) => (curr === id ? null : curr));
+        pinPopTimerRef.current = null;
+      }, 340);
+    },
+    [pinnedIds]
+  );
+
+  const recordRecent = useCallback(
+    (id: string) => {
+      const next = [id, ...recentIds.filter((item) => item !== id)].slice(
+        0,
+        MAX_RECENT
+      );
+      try {
+        window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event(FORMULA_STORAGE_EVENT));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [recentIds]
+  );
+
+  const handleInsertFormula = useCallback(
+    (item: FormulaItem) => {
+      onInsertSymbol(item.insert_latex);
+      recordRecent(item.id);
+      const isDesktop =
+        typeof window !== "undefined" &&
+        window.matchMedia("(min-width: 1024px)").matches;
+      if (isDesktop) {
+        showToast(t.formulaInsertedToast);
+      } else {
+        triggerClose();
+      }
+    },
+    [onInsertSymbol, recordRecent, showToast, t.formulaInsertedToast, triggerClose]
+  );
+
+  const handleTrySectionExample = useCallback(
+    (exampleLatex: string) => {
+      if (onTryExample) {
+        onTryExample(exampleLatex);
+      } else {
+        onInsertSymbol(exampleLatex);
+      }
+      triggerClose();
+    },
+    [onInsertSymbol, onTryExample, triggerClose]
+  );
+
+  const handleCopyFormula = useCallback((item: FormulaItem) => {
+    void (async () => {
+      let ok = false;
+      try {
+        if (
+          typeof navigator !== "undefined" &&
+          navigator.clipboard &&
+          typeof navigator.clipboard.writeText === "function"
+        ) {
+          await navigator.clipboard.writeText(item.display_latex);
+          ok = true;
+        }
       } catch {
         ok = false;
       }
-    }
 
-    if (ok) {
-      setCopiedId(item.id);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
+      if (!ok && typeof document !== "undefined") {
+        try {
+          const el = document.createElement("textarea");
+          el.value = item.display_latex;
+          el.setAttribute("readonly", "");
+          el.style.position = "fixed";
+          el.style.opacity = "0";
+          document.body.appendChild(el);
+          el.select();
+          ok = document.execCommand("copy");
+          document.body.removeChild(el);
+        } catch {
+          ok = false;
+        }
       }
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopiedId(null);
-        copyTimerRef.current = null;
-      }, 1400);
-    }
-  }
 
-  function handleResetFilters() {
+      if (ok) {
+        setCopiedId(item.id);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedId(null);
+          copyTimerRef.current = null;
+        }, 1400);
+      }
+    })();
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
     setSearchQuery("");
     setActiveFilter("all");
-  }
+  }, []);
 
-  // Touch & pointer drag on the bottom-sheet handle / header (< lg).
-  // Drop-down-only at fixed 64dvh: pulling upward is strictly clamped to 0.
+  // Zero-re-render pointer drag on the bottom-sheet handle / header (< lg).
+  // Drop-down-only at fixed 64dvh: mutates DOM transform/opacity directly via refs.
   function handleSheetPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (isGradeMenuOpen) return;
     if (typeof window !== "undefined" && window.innerWidth >= 1024) return;
@@ -1024,8 +1352,10 @@ export function FormulaDrawer({
 
     dragStartYRef.current = event.clientY;
     dragStartTimeRef.current = performance.now();
-    setDragDeltaY(0);
-    setIsDragging(true);
+
+    sheetRef.current?.classList.add("fh-sheet-dragging");
+    backdropRef.current?.classList.add("fh-backdrop-dragging");
+
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -1035,8 +1365,16 @@ export function FormulaDrawer({
 
   function handleSheetPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (dragStartYRef.current === null) return;
-    const delta = Math.max(0, event.clientY - dragStartYRef.current);
-    setDragDeltaY(delta);
+    const deltaY = Math.max(0, event.clientY - dragStartYRef.current);
+
+    if (sheetRef.current) {
+      sheetRef.current.style.transform =
+        deltaY > 0 ? `translate3d(0, ${deltaY}px, 0)` : "";
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity =
+        deltaY > 0 ? String(Math.max(0.12, 1 - deltaY / 320)) : "";
+    }
   }
 
   function handleSheetPointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
@@ -1055,18 +1393,32 @@ export function FormulaDrawer({
       // Ignore release errors
     }
 
-    // Dragging DOWN -> dismiss past ~95px or on fast downward flick; otherwise spring back to 0
-    if (finalDelta > 95 || (velocityY > 0.55 && finalDelta > 35)) {
+    const shouldDismiss =
+      finalDelta > 95 || (velocityY > 0.55 && finalDelta > 35);
+
+    const sheetEl = sheetRef.current;
+    const backdropEl = backdropRef.current;
+
+    if (shouldDismiss) {
+      // Remove open classes synchronously before clearing inline drag transform
+      // so the browser transitions directly from finalDelta -> 100% with zero snap-back.
+      sheetEl?.classList.remove("fh-sheet-dragging", "fh-sheet-open");
+      backdropEl?.classList.remove("fh-backdrop-dragging", "fh-backdrop-open");
+      if (sheetEl) sheetEl.style.transform = "";
+      if (backdropEl) backdropEl.style.opacity = "";
       triggerClose();
       return;
     }
 
-    setIsDragging(false);
-    setDragDeltaY(0);
+    // Spring smoothly back to translate3d(0, 0, 0) without triggering a React re-render
+    sheetEl?.classList.remove("fh-sheet-dragging");
+    backdropEl?.classList.remove("fh-backdrop-dragging");
+    if (sheetEl) sheetEl.style.transform = "";
+    if (backdropEl) backdropEl.style.opacity = "";
   }
 
   // Precompute visible card indices for capped staggered reveal (first 6 cards only).
-  const chaptersWithIndices = useMemo(() => {
+  const chaptersWithIndices: IndexedChapter[] = useMemo(() => {
     let idx = 0;
     return filteredChapters.map((ch) => {
       const unitCircleCardIndex = ch.showUnitCircle ? idx++ : -1;
@@ -1084,46 +1436,37 @@ export function FormulaDrawer({
 
   if (!isMounted) return null;
 
-  const dragDownPx = isDragging && dragDeltaY > 0 ? dragDeltaY : 0;
-
-  const dragBackdropOpacity =
-    dragDownPx > 0 ? Math.max(0.12, 1 - dragDownPx / 320) : undefined;
-
-  const sheetDragStyle: CSSProperties | undefined =
-    isDragging && dragDownPx > 0
-      ? { transform: `translate3d(0, ${dragDownPx}px, 0)` }
-      : undefined;
+  const isClosedIdle = !isVisible && !isAnimating;
+  const shouldUseWillChange = isVisible || isAnimating;
 
   return (
     <div
+      aria-hidden={!isVisible}
       className={`fixed inset-0 z-50 flex items-end justify-center lg:items-stretch lg:justify-end ${
         isVisible ? "pointer-events-auto" : "pointer-events-none"
-      }`}
+      } ${isClosedIdle ? "invisible" : "visible"}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={isVisible}
       aria-label={t.formulasTitle}
     >
-      {/* Subtle Backdrop (lighter on < lg so math input stays clearly visible above 64dvh sheet) */}
+      {/* Flat Translucent Scrim Backdrop (zero backdrop-blur for locked 60fps GPU motion) */}
       <button
+        ref={backdropRef}
         type="button"
+        tabIndex={isVisible ? 0 : -1}
         aria-label={t.formulaCloseLabel}
         onClick={triggerClose}
-        style={
-          dragBackdropOpacity !== undefined
-            ? { opacity: dragBackdropOpacity }
-            : undefined
-        }
-        className={`fh-backdrop fixed inset-0 bg-black/25 lg:bg-black/50 ${
+        className={`fh-backdrop fixed inset-0 bg-black/45 lg:bg-black/50 ${
           isVisible ? "fh-backdrop-open" : ""
         }`}
       />
 
       {/* Responsive Sheet: Fixed 64dvh drop-down-only bottom sheet (< lg) / Desktop right slide-over (460px) */}
       <div
-        style={sheetDragStyle}
+        ref={sheetRef}
         className={`fh-sheet relative z-10 flex h-[64dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] lg:h-full lg:w-[460px] lg:rounded-none lg:border-t-0 lg:border-l ${
           isVisible ? "fh-sheet-open" : ""
-        } ${isDragging ? "fh-sheet-dragging" : ""}`}
+        } ${shouldUseWillChange ? "will-change-transform" : ""}`}
       >
         {/* Drag Handle + Header Bar (touch-none on handle only so formula list scrolls smoothly) */}
         <div
@@ -1328,264 +1671,23 @@ export function FormulaDrawer({
           </div>
         </div>
 
-        {/* Scrollable Formula Body (overscroll-contain prevents iOS background bounce) */}
-        <div className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-4 fh-scrollbar">
-          {/* Recent Quick-Insert Row (shown on All tab with empty search) */}
-          {activeFilter === "all" &&
-            !searchQuery.trim() &&
-            recentFormulas.length > 0 && (
-              <div className="mb-4">
-                <p className="khmer-safe mb-1.5 text-xs font-semibold text-[var(--fh-muted)]">
-                  {t.formulaRecentLabel}
-                </p>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                  {recentFormulas.map((item) => {
-                    const recentLabel =
-                      language === "km" ? item.label_km : item.label_en;
-                    return (
-                      <button
-                        key={`recent-${item.id}`}
-                        type="button"
-                        onClick={() => handleInsertFormula(item)}
-                        aria-label={`${t.formulaInsert}: ${recentLabel}`}
-                        title={recentLabel}
-                        className="shrink-0 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1.5 text-xs text-[var(--fh-text)] transition-all hover:bg-[var(--fh-elevated)] active:scale-95"
-                      >
-                        <MathDisplay
-                          latex={item.display_latex}
-                          className="text-xs text-[var(--fh-text)]"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-          {/* Empty State */}
-          {chaptersWithIndices.length === 0 ? (
-            <div className="fh-card-reveal flex flex-col items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-5 py-10 text-center">
-              <p className="khmer-safe text-sm font-semibold text-[var(--fh-text)]">
-                {t.formulaEmptyTitle}
-              </p>
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="khmer-safe mt-3 inline-flex min-h-[36px] items-center justify-center rounded-lg bg-[var(--fh-cta-bg)] px-3.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
-              >
-                {t.formulaEmptyReset}
-              </button>
-            </div>
-          ) : (
-            <div key={`${selectedGrade}-${activeFilter}`} className="space-y-5">
-              {chaptersWithIndices.map((chapter) => (
-                <section key={chapter.id} className="space-y-2.5">
-                  {/* Chapter Heading (Clean Textbook Style) */}
-                  <h3 className="khmer-safe text-xs font-bold text-[var(--fh-muted)]">
-                    {language === "km"
-                      ? `ជំពូកទី ${chapter.displayNumKm} — ${chapter.title_km}`
-                      : `Chapter ${chapter.displayNumEn} — ${chapter.title_en}`}
-                  </h3>
-
-                  {/* Chapter 11 Interactive 16-Angle Unit Circle & Table */}
-                  {chapter.showUnitCircle && (
-                    <InteractiveUnitCircleCard
-                      language={language}
-                      cardIndex={chapter.unitCircleCardIndex}
-                    />
-                  )}
-
-                  {/* Flattened Single-Border Section Cards with 1px Horizontal Dividers */}
-                  {chapter.sections.map((section) => {
-                    const shouldStagger = section.cardIndex < 6;
-                    return (
-                      <div
-                        key={section.id}
-                        style={
-                          shouldStagger
-                            ? { animationDelay: `${section.cardIndex * 30}ms` }
-                            : undefined
-                        }
-                        className={`overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] ${
-                          shouldStagger ? "fh-card-reveal" : ""
-                        }`}
-                      >
-                        {/* Section Header Bar */}
-                        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-3.5 py-2.5">
-                          <h4 className="khmer-safe min-w-0 text-sm font-bold text-[var(--fh-text)]">
-                            {language === "km"
-                              ? section.title_km
-                              : section.title_en}
-                          </h4>
-
-                          {chapter.solver_supported && section.try_example && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleTrySectionExample(section.try_example!)
-                              }
-                              className="khmer-safe inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-[var(--fh-cta-bg)] px-2.5 text-xs font-semibold text-[var(--fh-cta-fg)] transition-all hover:opacity-90 active:scale-95"
-                            >
-                              <span aria-hidden="true" className="text-[10px]">
-                                ▶
-                              </span>
-                              <span>{t.formulaTryExample}</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Optional Theme-Aware Conics Mini SVG */}
-                        {section.svg_diagram && (
-                          <ConicMiniSvg type={section.svg_diagram} />
-                        )}
-
-                        {/* Formulas Separated by 1px Dividers (Single Compact Horizontal Rows) */}
-                        <div className="divide-y divide-[var(--fh-border)]">
-                          {section.formulas.map((formula) => {
-                            const isPinned = pinnedSet.has(formula.id);
-                            const isCopied = copiedId === formula.id;
-                            const isPinPopping = poppingPinId === formula.id;
-                            const formulaLabel =
-                              language === "km"
-                                ? formula.label_km
-                                : formula.label_en;
-                            const microNote =
-                              language === "km"
-                                ? formula.noteKm
-                                : formula.noteEn;
-
-                            return (
-                              <div
-                                key={formula.id}
-                                aria-label={formulaLabel}
-                                className="flex items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-[var(--fh-canvas)]/60"
-                              >
-                                {/* Left: Optional Quiet Micro-Label + Horizontally Scrollable KaTeX */}
-                                <div className="min-w-0 flex-1">
-                                  {microNote && (
-                                    <p className="khmer-safe mb-1 text-[11px] font-normal leading-snug text-[var(--fh-muted)]">
-                                      {microNote}
-                                    </p>
-                                  )}
-                                  <div className="overflow-x-auto overflow-y-hidden py-1 no-scrollbar">
-                                    <MathDisplay
-                                      latex={formula.display_latex}
-                                      className="text-sm text-[var(--fh-text)]"
-                                    />
-                                  </div>
-                                </div>
-
-                                {/* Right: Quiet Ghost Pin & Copy + Subtly Bordered Insert */}
-                                <div className="flex shrink-0 items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => togglePin(formula.id)}
-                                    aria-label={`${
-                                      isPinned
-                                        ? t.formulaUnpinLabel
-                                        : t.formulaPinLabel
-                                    }: ${formulaLabel}`}
-                                    title={
-                                      isPinned
-                                        ? t.formulaUnpinLabel
-                                        : t.formulaPinLabel
-                                    }
-                                    aria-pressed={isPinned}
-                                    className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-sm transition-all hover:bg-[var(--fh-elevated)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] ${
-                                      isPinned
-                                        ? "text-[var(--fh-cta-bg)]"
-                                        : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                                    }`}
-                                  >
-                                    <span
-                                      className={
-                                        isPinPopping
-                                          ? "fh-pin-pop inline-block"
-                                          : "inline-block"
-                                      }
-                                    >
-                                      {isPinned ? "★" : "☆"}
-                                    </span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleCopyFormula(formula)
-                                    }
-                                    aria-label={`${
-                                      isCopied
-                                        ? t.copiedLabel
-                                        : t.copyLatexLabel
-                                    }: ${formulaLabel}`}
-                                    title={
-                                      isCopied
-                                        ? t.copiedLabel
-                                        : t.copyLatexLabel
-                                    }
-                                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
-                                  >
-                                    {isCopied ? (
-                                      <svg
-                                        key="check"
-                                        className="fh-icon-pop h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2.4"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
-                                      >
-                                        <path d="M20 6 9 17l-5-5" />
-                                      </svg>
-                                    ) : (
-                                      <svg
-                                        key="copy"
-                                        className="h-3.5 w-3.5"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
-                                      >
-                                        <rect
-                                          width="14"
-                                          height="14"
-                                          x="8"
-                                          y="8"
-                                          rx="2"
-                                          ry="2"
-                                        />
-                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                                      </svg>
-                                    )}
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={() => handleInsertFormula(formula)}
-                                    aria-label={`${t.formulaInsert}: ${formulaLabel}`}
-                                    className="khmer-safe inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-all hover:border-[var(--fh-cta-bg)] hover:bg-[var(--fh-cta-bg)] hover:text-[var(--fh-cta-fg)] active:scale-95"
-                                  >
-                                    {t.formulaInsert}
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </section>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Memoized Scrollable Formula Body (isolated layout/paint containment) */}
+        <FormulaListBody
+          chaptersWithIndices={chaptersWithIndices}
+          recentFormulas={recentFormulas}
+          activeFilter={activeFilter}
+          searchQuery={searchQuery}
+          selectedGrade={selectedGrade}
+          language={language}
+          pinnedSet={pinnedSet}
+          copiedId={copiedId}
+          poppingPinId={poppingPinId}
+          onTogglePin={togglePin}
+          onCopy={handleCopyFormula}
+          onInsert={handleInsertFormula}
+          onTryExample={handleTrySectionExample}
+          onResetFilters={handleResetFilters}
+        />
 
         {/* Brief Non-Intrusive Toast Notification */}
         {toastMessage && (
