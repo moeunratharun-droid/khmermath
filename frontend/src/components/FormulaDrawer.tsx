@@ -617,13 +617,11 @@ export function FormulaDrawer({
   const [isGradeMenuOpen, setIsGradeMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<string>("all");
-  const [keepOpen, setKeepOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [poppingPinId, setPoppingPinId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [shouldKeepMounted, setShouldKeepMounted] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const [sheetSnap, setSheetSnap] = useState<"half" | "full">("half");
   const [dragDeltaY, setDragDeltaY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
@@ -647,7 +645,15 @@ export function FormulaDrawer({
     [gradeRaw, sessionGrade]
   );
 
-  // Mount/unmount lifecycle so both enter (double rAF) and exit (240ms) animate cleanly.
+  const triggerClose = useCallback(() => {
+    setIsGradeMenuOpen(false);
+    setIsDragging(false);
+    setDragDeltaY(0);
+    setIsVisible(false);
+    onClose();
+  }, [onClose]);
+
+  // Mount/unmount lifecycle so both enter (double rAF) and exit (320ms > 260ms) animate cleanly.
   useEffect(() => {
     let raf1: number | null = null;
     let raf2: number | null = null;
@@ -655,10 +661,9 @@ export function FormulaDrawer({
 
     if (isOpen) {
       raf1 = window.requestAnimationFrame(() => {
+        setShouldKeepMounted(true);
         raf2 = window.requestAnimationFrame(() => {
-          setShouldKeepMounted(true);
           setIsVisible(true);
-          setSheetSnap("half");
           setDragDeltaY(0);
           setIsDragging(false);
         });
@@ -672,7 +677,7 @@ export function FormulaDrawer({
       });
       closeTimer = window.setTimeout(() => {
         setShouldKeepMounted(false);
-      }, 240);
+      }, 320);
     }
 
     return () => {
@@ -726,7 +731,7 @@ export function FormulaDrawer({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isGradeMenuOpen]);
 
-  // Escape closes the grade dropdown first; otherwise closes the drawer
+  // Escape closes the grade dropdown first; otherwise smoothly slides the drawer closed
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -735,13 +740,13 @@ export function FormulaDrawer({
           e.stopPropagation();
           setIsGradeMenuOpen(false);
         } else {
-          onClose();
+          triggerClose();
         }
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isOpen, isGradeMenuOpen, onClose]);
+  }, [isOpen, isGradeMenuOpen, triggerClose]);
 
   // Convert vertical mouse-wheel scrolling to horizontal scroll on the chapter pill row
   useEffect(() => {
@@ -941,10 +946,13 @@ export function FormulaDrawer({
   function handleInsertFormula(item: FormulaItem) {
     onInsertSymbol(item.insert_latex);
     recordRecent(item.id);
-    if (keepOpen) {
+    const isDesktop =
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1024px)").matches;
+    if (isDesktop) {
       showToast(t.formulaInsertedToast);
     } else {
-      onClose();
+      triggerClose();
     }
   }
 
@@ -954,7 +962,7 @@ export function FormulaDrawer({
     } else {
       onInsertSymbol(exampleLatex);
     }
-    onClose();
+    triggerClose();
   }
 
   async function handleCopyFormula(item: FormulaItem) {
@@ -1006,7 +1014,7 @@ export function FormulaDrawer({
   }
 
   // Touch & pointer drag on the bottom-sheet handle / header (< lg).
-  // Supports expanding 55dvh -> 85dvh, stepping 85dvh -> 55dvh, and pull/flick dismissal.
+  // Drop-down-only at fixed 64dvh: pulling upward is strictly clamped to 0.
   function handleSheetPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (isGradeMenuOpen) return;
     if (typeof window !== "undefined" && window.innerWidth >= 1024) return;
@@ -1027,19 +1035,17 @@ export function FormulaDrawer({
 
   function handleSheetPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (dragStartYRef.current === null) return;
-    const delta = event.clientY - dragStartYRef.current;
+    const delta = Math.max(0, event.clientY - dragStartYRef.current);
     setDragDeltaY(delta);
   }
 
   function handleSheetPointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
     if (dragStartYRef.current === null) return;
-    const finalDelta = event.clientY - dragStartYRef.current;
+    const finalDelta = Math.max(0, event.clientY - dragStartYRef.current);
     const elapsedMs = Math.max(1, performance.now() - dragStartTimeRef.current);
-    const velocityY = finalDelta / elapsedMs; // px/ms (+ down, - up)
+    const velocityY = finalDelta / elapsedMs; // px/ms (+ down)
 
     dragStartYRef.current = null;
-    setIsDragging(false);
-    setDragDeltaY(0);
 
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -1049,26 +1055,14 @@ export function FormulaDrawer({
       // Ignore release errors
     }
 
-    // Dragging UP -> expand to 85dvh
-    if (finalDelta < -55 || (velocityY < -0.5 && finalDelta < -24)) {
-      setSheetSnap("full");
-      return;
-    }
-
-    // Dragging DOWN from 85dvh -> dismiss on strong flick/long drag, else step back to 55dvh
-    if (sheetSnap === "full") {
-      if (finalDelta > 220 || (velocityY > 0.9 && finalDelta > 95)) {
-        onClose();
-      } else if (finalDelta > 65 || (velocityY > 0.45 && finalDelta > 30)) {
-        setSheetSnap("half");
-      }
-      return;
-    }
-
-    // Dragging DOWN from 55dvh -> dismiss past ~95px or fast downward flick
+    // Dragging DOWN -> dismiss past ~95px or on fast downward flick; otherwise spring back to 0
     if (finalDelta > 95 || (velocityY > 0.55 && finalDelta > 35)) {
-      onClose();
+      triggerClose();
+      return;
     }
+
+    setIsDragging(false);
+    setDragDeltaY(0);
   }
 
   // Precompute visible card indices for capped staggered reveal (first 6 cards only).
@@ -1091,33 +1085,29 @@ export function FormulaDrawer({
   if (!isMounted) return null;
 
   const dragDownPx = isDragging && dragDeltaY > 0 ? dragDeltaY : 0;
-  const dragUpPx = isDragging && dragDeltaY < 0 ? -dragDeltaY : 0;
 
   const dragBackdropOpacity =
     dragDownPx > 0 ? Math.max(0.12, 1 - dragDownPx / 320) : undefined;
 
-  const sheetDragStyle: CSSProperties | undefined = isDragging
-    ? dragDownPx > 0
+  const sheetDragStyle: CSSProperties | undefined =
+    isDragging && dragDownPx > 0
       ? { transform: `translate3d(0, ${dragDownPx}px, 0)` }
-      : sheetSnap === "half" && dragUpPx > 0
-        ? { height: `min(88dvh, calc(55dvh + ${dragUpPx}px))` }
-        : dragUpPx > 0
-          ? { transform: `translate3d(0, ${-Math.min(dragUpPx * 0.15, 16)}px, 0)` }
-          : undefined
-    : undefined;
+      : undefined;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center lg:items-stretch lg:justify-end"
+      className={`fixed inset-0 z-50 flex items-end justify-center lg:items-stretch lg:justify-end ${
+        isVisible ? "pointer-events-auto" : "pointer-events-none"
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={t.formulasTitle}
     >
-      {/* Subtle Backdrop (lighter on < lg so math input stays clearly visible above 55dvh sheet) */}
+      {/* Subtle Backdrop (lighter on < lg so math input stays clearly visible above 64dvh sheet) */}
       <button
         type="button"
         aria-label={t.formulaCloseLabel}
-        onClick={onClose}
+        onClick={triggerClose}
         style={
           dragBackdropOpacity !== undefined
             ? { opacity: dragBackdropOpacity }
@@ -1128,14 +1118,12 @@ export function FormulaDrawer({
         }`}
       />
 
-      {/* Responsive Sheet: Mobile/Tablet bottom sheet (55dvh -> 85dvh) / Desktop right slide-over (460px) */}
+      {/* Responsive Sheet: Fixed 64dvh drop-down-only bottom sheet (< lg) / Desktop right slide-over (460px) */}
       <div
         style={sheetDragStyle}
-        className={`fh-sheet relative z-10 flex w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] lg:h-full lg:w-[460px] lg:rounded-none lg:border-t-0 lg:border-l ${
-          sheetSnap === "full" ? "h-[85dvh]" : "h-[55dvh]"
-        } ${isVisible ? "fh-sheet-open" : ""} ${
-          isDragging ? "fh-sheet-dragging" : ""
-        }`}
+        className={`fh-sheet relative z-10 flex h-[64dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] lg:h-full lg:w-[460px] lg:rounded-none lg:border-t-0 lg:border-l ${
+          isVisible ? "fh-sheet-open" : ""
+        } ${isDragging ? "fh-sheet-dragging" : ""}`}
       >
         {/* Drag Handle + Header Bar (touch-none on handle only so formula list scrolls smoothly) */}
         <div
@@ -1153,8 +1141,8 @@ export function FormulaDrawer({
             />
           </div>
 
-          {/* Drawer Header: Title + Option 1 Grade Dropdown + Keep Open & Close */}
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-4 py-2.5">
+          {/* Drawer Header: Title + Option 1 Grade Dropdown + Close */}
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] px-4 py-2">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="khmer-safe shrink-0 text-base font-bold text-[var(--fh-text)]">
                 {t.formulasButton}
@@ -1168,7 +1156,7 @@ export function FormulaDrawer({
                   aria-haspopup="listbox"
                   aria-expanded={isGradeMenuOpen}
                   aria-label={t.formulaGradeSelectLabel}
-                  className="khmer-safe inline-flex min-h-[36px] max-w-full items-center gap-1 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] active:scale-95"
+                  className="khmer-safe inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs font-semibold text-[var(--fh-text)] transition-colors hover:border-[var(--fh-cta-bg)] active:scale-95 sm:min-h-[36px]"
                 >
                   <span className="truncate">
                     {formatGradeLabel(selectedGrade, true)}
@@ -1185,7 +1173,7 @@ export function FormulaDrawer({
                   <div
                     role="listbox"
                     aria-label={t.formulaGradeSelectLabel}
-                    className="fh-scrollbar absolute left-0 top-full z-30 mt-1.5 max-h-[min(320px,calc(50dvh-2rem))] w-56 overflow-y-auto rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 shadow-lg"
+                    className="fh-scrollbar absolute left-0 top-full z-30 mt-1.5 max-h-[min(320px,calc(54dvh-2rem))] w-56 overflow-y-auto rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 shadow-lg"
                   >
                     {GRADE_OPTIONS.map((gradeOpt) => {
                       const isActive = selectedGrade === gradeOpt;
@@ -1223,34 +1211,13 @@ export function FormulaDrawer({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              {/* Compact Keep Open Toggle */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={keepOpen}
-                onClick={() => setKeepOpen((prev) => !prev)}
-                className={`khmer-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all active:scale-95 ${
-                  keepOpen
-                    ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
-                    : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)]"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                    keepOpen ? "bg-current" : "bg-[var(--fh-muted)]"
-                  }`}
-                />
-                <span>{t.formulaKeepOpen}</span>
-              </button>
-
+            <div className="flex shrink-0 items-center">
               {/* Quiet Close Button */}
               <button
                 type="button"
-                onClick={onClose}
+                onClick={triggerClose}
                 aria-label={t.formulaCloseLabel}
-                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)]"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--fh-muted)] transition-all hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-cta-bg)] sm:min-h-[36px] sm:min-w-[36px]"
               >
                 <svg
                   className="h-4 w-4"
