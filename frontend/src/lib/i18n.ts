@@ -52,9 +52,12 @@ export interface UiStrings {
     functions: string;
     calculus: string;
   };
-  // Header mode toggle
+  // Header mode toggle & utility menu
   modeSolve: string;
   modeFunctionStudy: string;
+  menuButtonLabel: string;
+  menuLanguageLabel: string;
+  menuThemeLabel: string;
   // Function Study (Batch 6B)
   fsManualTab: string;
   fsScanTab: string;
@@ -213,6 +216,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     },
     modeSolve: "គណនា",
     modeFunctionStudy: "សិក្សាអនុគមន៍",
+    menuButtonLabel: "ម៉ឺនុយ",
+    menuLanguageLabel: "ភាសា",
+    menuThemeLabel: "រូបរាង",
     fsManualTab: "វាយបញ្ចូលផ្ទាល់",
     fsScanTab: "ស្កេនលំហាត់អនុគមន៍",
     fsScanHeading: "ស្កេនលំហាត់អនុគមន៍",
@@ -370,6 +376,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     },
     modeSolve: "Solve",
     modeFunctionStudy: "Function Study",
+    menuButtonLabel: "Menu",
+    menuLanguageLabel: "Language",
+    menuThemeLabel: "Theme",
     fsManualTab: "Manual",
     fsScanTab: "Scan Function Exercise",
     fsScanHeading: "Scan Function Exercise",

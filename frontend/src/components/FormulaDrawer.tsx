@@ -7,8 +7,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
-  type TouchEvent as ReactTouchEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
@@ -622,9 +623,11 @@ export function FormulaDrawer({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [shouldKeepMounted, setShouldKeepMounted] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [sheetSnap, setSheetSnap] = useState<"half" | "full">("half");
+  const [dragDeltaY, setDragDeltaY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
+  const dragStartTimeRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const pinPopTimerRef = useRef<number | null>(null);
@@ -655,7 +658,8 @@ export function FormulaDrawer({
         raf2 = window.requestAnimationFrame(() => {
           setShouldKeepMounted(true);
           setIsVisible(true);
-          setDragOffsetY(0);
+          setSheetSnap("half");
+          setDragDeltaY(0);
           setIsDragging(false);
         });
       });
@@ -663,7 +667,7 @@ export function FormulaDrawer({
       raf1 = window.requestAnimationFrame(() => {
         setIsVisible(false);
         setIsGradeMenuOpen(false);
-        setDragOffsetY(0);
+        setDragDeltaY(0);
         setIsDragging(false);
       });
       closeTimer = window.setTimeout(() => {
@@ -1001,35 +1005,69 @@ export function FormulaDrawer({
     setActiveFilter("all");
   }
 
-  // Lightweight swipe-down gesture on grab handle / header for iOS mobile dismissal (>80px).
-  function handleTouchStart(event: ReactTouchEvent<HTMLDivElement>) {
+  // Touch & pointer drag on the bottom-sheet handle / header (< lg).
+  // Supports expanding 55dvh -> 85dvh, stepping 85dvh -> 55dvh, and pull/flick dismissal.
+  function handleSheetPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (isGradeMenuOpen) return;
-    if (typeof window !== "undefined" && window.innerWidth >= 768) return;
-    if (event.touches.length !== 1) return;
-    dragStartYRef.current = event.touches[0].clientY;
-    setIsDragging(true);
-  }
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, input, select, a")) return;
 
-  function handleTouchMove(event: ReactTouchEvent<HTMLDivElement>) {
-    if (dragStartYRef.current === null || event.touches.length !== 1) return;
-    const delta = event.touches[0].clientY - dragStartYRef.current;
-    if (delta > 0) {
-      setDragOffsetY(delta);
-    } else {
-      setDragOffsetY(0);
+    dragStartYRef.current = event.clientY;
+    dragStartTimeRef.current = performance.now();
+    setDragDeltaY(0);
+    setIsDragging(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
     }
   }
 
-  function handleTouchEnd() {
+  function handleSheetPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (dragStartYRef.current === null) return;
-    const finalOffset = dragOffsetY;
+    const delta = event.clientY - dragStartYRef.current;
+    setDragDeltaY(delta);
+  }
+
+  function handleSheetPointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    if (dragStartYRef.current === null) return;
+    const finalDelta = event.clientY - dragStartYRef.current;
+    const elapsedMs = Math.max(1, performance.now() - dragStartTimeRef.current);
+    const velocityY = finalDelta / elapsedMs; // px/ms (+ down, - up)
+
     dragStartYRef.current = null;
     setIsDragging(false);
-    if (finalOffset > 80) {
-      setDragOffsetY(0);
+    setDragDeltaY(0);
+
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    // Dragging UP -> expand to 85dvh
+    if (finalDelta < -55 || (velocityY < -0.5 && finalDelta < -24)) {
+      setSheetSnap("full");
+      return;
+    }
+
+    // Dragging DOWN from 85dvh -> dismiss on strong flick/long drag, else step back to 55dvh
+    if (sheetSnap === "full") {
+      if (finalDelta > 220 || (velocityY > 0.9 && finalDelta > 95)) {
+        onClose();
+      } else if (finalDelta > 65 || (velocityY > 0.45 && finalDelta > 30)) {
+        setSheetSnap("half");
+      }
+      return;
+    }
+
+    // Dragging DOWN from 55dvh -> dismiss past ~95px or fast downward flick
+    if (finalDelta > 95 || (velocityY > 0.55 && finalDelta > 35)) {
       onClose();
-    } else {
-      setDragOffsetY(0);
     }
   }
 
@@ -1052,19 +1090,30 @@ export function FormulaDrawer({
 
   if (!isMounted) return null;
 
+  const dragDownPx = isDragging && dragDeltaY > 0 ? dragDeltaY : 0;
+  const dragUpPx = isDragging && dragDeltaY < 0 ? -dragDeltaY : 0;
+
   const dragBackdropOpacity =
-    isDragging && dragOffsetY > 0
-      ? Math.max(0.15, 1 - dragOffsetY / 360)
-      : undefined;
+    dragDownPx > 0 ? Math.max(0.12, 1 - dragDownPx / 320) : undefined;
+
+  const sheetDragStyle: CSSProperties | undefined = isDragging
+    ? dragDownPx > 0
+      ? { transform: `translate3d(0, ${dragDownPx}px, 0)` }
+      : sheetSnap === "half" && dragUpPx > 0
+        ? { height: `min(88dvh, calc(55dvh + ${dragUpPx}px))` }
+        : dragUpPx > 0
+          ? { transform: `translate3d(0, ${-Math.min(dragUpPx * 0.15, 16)}px, 0)` }
+          : undefined
+    : undefined;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-stretch md:justify-end"
+      className="fixed inset-0 z-50 flex items-end justify-center lg:items-stretch lg:justify-end"
       role="dialog"
       aria-modal="true"
       aria-label={t.formulasTitle}
     >
-      {/* Flat Dark Backdrop */}
+      {/* Subtle Backdrop (lighter on < lg so math input stays clearly visible above 55dvh sheet) */}
       <button
         type="button"
         aria-label={t.formulaCloseLabel}
@@ -1074,32 +1123,30 @@ export function FormulaDrawer({
             ? { opacity: dragBackdropOpacity }
             : undefined
         }
-        className={`fh-backdrop fixed inset-0 bg-black/55 ${
+        className={`fh-backdrop fixed inset-0 bg-black/25 lg:bg-black/50 ${
           isVisible ? "fh-backdrop-open" : ""
         }`}
       />
 
-      {/* Responsive Drawer Shell: Mobile spring bottom sheet (84dvh) / Desktop right slide-over (460px) */}
+      {/* Responsive Sheet: Mobile/Tablet bottom sheet (55dvh -> 85dvh) / Desktop right slide-over (460px) */}
       <div
-        style={
-          isDragging && dragOffsetY > 0
-            ? { transform: `translate3d(0, ${dragOffsetY}px, 0)` }
-            : undefined
-        }
-        className={`fh-sheet relative z-10 flex h-[84dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] md:h-full md:w-[460px] md:rounded-none md:border-t-0 md:border-l ${
-          isVisible ? "fh-sheet-open" : ""
-        } ${isDragging ? "fh-sheet-dragging" : ""}`}
+        style={sheetDragStyle}
+        className={`fh-sheet relative z-10 flex w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-t border-[var(--fh-border)] bg-[var(--fh-canvas)] text-[var(--fh-text)] lg:h-full lg:w-[460px] lg:rounded-none lg:border-t-0 lg:border-l ${
+          sheetSnap === "full" ? "h-[85dvh]" : "h-[55dvh]"
+        } ${isVisible ? "fh-sheet-open" : ""} ${
+          isDragging ? "fh-sheet-dragging" : ""
+        }`}
       >
-        {/* Mobile Grab Handle + Swipeable Header Area */}
+        {/* Drag Handle + Header Bar (touch-none on handle only so formula list scrolls smoothly) */}
         <div
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          onTouchCancel={handleTouchEnd}
-          className="shrink-0 touch-none bg-[var(--fh-surface)]"
+          onPointerDown={handleSheetPointerDown}
+          onPointerMove={handleSheetPointerMove}
+          onPointerUp={handleSheetPointerEnd}
+          onPointerCancel={handleSheetPointerEnd}
+          className="shrink-0 bg-[var(--fh-surface)]"
         >
-          {/* Mobile Grab Handle */}
-          <div className="flex justify-center pt-2 pb-1 md:hidden">
+          {/* Centered Drag Handle Pill (< lg only, touch-action: none) */}
+          <div className="flex cursor-grab justify-center pt-2.5 pb-1.5 touch-none active:cursor-grabbing lg:hidden">
             <span
               aria-hidden="true"
               className="h-1 w-10 rounded-full bg-[var(--fh-border)]"
@@ -1138,7 +1185,7 @@ export function FormulaDrawer({
                   <div
                     role="listbox"
                     aria-label={t.formulaGradeSelectLabel}
-                    className="absolute left-0 top-full z-30 mt-1.5 w-56 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 shadow-lg"
+                    className="fh-scrollbar absolute left-0 top-full z-30 mt-1.5 max-h-[min(320px,calc(50dvh-2rem))] w-56 overflow-y-auto rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 shadow-lg"
                   >
                     {GRADE_OPTIONS.map((gradeOpt) => {
                       const isActive = selectedGrade === gradeOpt;

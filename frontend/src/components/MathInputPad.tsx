@@ -814,12 +814,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
               <span>{t.solvingButton}</span>
             </>
           ) : (
-            <>
-              <span>{t.solveButton}</span>
-              <span aria-hidden="true" className="text-base leading-none">
-                →
-              </span>
-            </>
+            <span>{t.solveButton}</span>
           )}
         </button>
 
@@ -860,14 +855,14 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
               })}
             </div>
 
-            {/* Right: Utility Buttons (←, →, ⌫) styled as Operator/Function keys */}
-            <div className="flex items-center gap-1.5">
+            {/* Right: Borderless Bare Utility Icons (←, →, ⌫) */}
+            <div className="flex items-center gap-0.5">
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleCommand("moveToPreviousChar")}
                 aria-label="Move cursor left"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-base font-semibold text-[#0075ff] transition-opacity hover:opacity-75 active:scale-90 dark:text-[#FFFFFF]"
               >
                 ←
               </button>
@@ -876,7 +871,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleCommand("moveToNextChar")}
                 aria-label="Move cursor right"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-base font-semibold text-[#0075ff] transition-opacity hover:opacity-75 active:scale-90 dark:text-[#FFFFFF]"
               >
                 →
               </button>
@@ -885,7 +880,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleCommand("deleteBackward")}
                 aria-label="Backspace"
-                className="flex h-8 items-center justify-center rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 text-sm font-bold text-[#0A84FF] transition active:scale-95 hover:bg-[#DBEAFE] dark:border-[#323238] dark:bg-[#25252A] dark:text-[#FFFFFF] dark:hover:bg-[#323238]"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-base font-semibold text-[#0075ff] transition-opacity hover:opacity-75 active:scale-90 dark:text-[#FFFFFF]"
               >
                 ⌫
               </button>
