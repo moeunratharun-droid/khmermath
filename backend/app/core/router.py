@@ -13,7 +13,13 @@ Priority order (zero routing collisions):
   -> Conics -> Single Equations -> Number Theory -> Polynomials -> Arithmetic
 """
 
+from typing import Optional
+
 from app.core.models import SolveResponse
+from app.core.smart_actions import (
+    enrich_response_with_actions,
+    try_handle_smart_action,
+)
 from app.solvers.arithmetic.evaluator import ArithmeticSolver
 from app.solvers.base import BaseSolver
 from app.solvers.combinatorics.classifier import CombinatoricsClassifier
@@ -73,8 +79,31 @@ class MathRouter:
         """Register an additional domain solver plugin."""
         self._solvers.append(solver)
 
-    def solve(self, latex: str) -> SolveResponse:
-        """Route `latex` to the first matching solver, or return `unsupported`."""
+    def _solve_standard(self, cleaned: str) -> SolveResponse:
+        for solver in self._solvers:
+            try:
+                if solver.can_solve(cleaned):
+                    return solver.solve(cleaned)
+            except Exception:
+                # Never crash on malformed or unexpected input
+                return SolveResponse(
+                    status="unsupported",
+                    domain=solver.domain,
+                    problem_latex=cleaned,
+                    unsupported_reason_km=kp.UNSUPPORTED_PARSE_ERROR_KM,
+                    unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
+                )
+
+        return SolveResponse(
+            status="unsupported",
+            domain="unknown",
+            problem_latex=cleaned,
+            unsupported_reason_km=kp.UNSUPPORTED_NON_LIMIT_KM,
+            unsupported_reason_en=kp.UNSUPPORTED_NON_LIMIT_EN,
+        )
+
+    def solve(self, latex: str, action: Optional[str] = None) -> SolveResponse:
+        """Route `latex` to the first matching solver (with optional smart `action`)."""
         cleaned = latex.strip()
         if not cleaned:
             return SolveResponse(
@@ -98,33 +127,27 @@ class MathRouter:
                     unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
                 )
 
-        for solver in self._solvers:
-            try:
-                if solver.can_solve(cleaned):
-                    return solver.solve(cleaned)
-            except Exception:
-                # Never crash on malformed or unexpected input
-                return SolveResponse(
-                    status="unsupported",
-                    domain=solver.domain,
-                    problem_latex=cleaned,
-                    unsupported_reason_km=kp.UNSUPPORTED_PARSE_ERROR_KM,
-                    unsupported_reason_en=kp.UNSUPPORTED_PARSE_ERROR_EN,
-                )
+        try:
+            smart_res = try_handle_smart_action(
+                cleaned, action, self._solve_standard
+            )
+            if smart_res is not None:
+                return smart_res
+        except Exception:
+            # Never crash on malformed or unexpected input; fall back cleanly
+            pass
 
-        return SolveResponse(
-            status="unsupported",
-            domain="unknown",
-            problem_latex=cleaned,
-            unsupported_reason_km=kp.UNSUPPORTED_NON_LIMIT_KM,
-            unsupported_reason_en=kp.UNSUPPORTED_NON_LIMIT_EN,
-        )
+        response = self._solve_standard(cleaned)
+        try:
+            return enrich_response_with_actions(cleaned, response)
+        except Exception:
+            return response
 
 
 # Default singleton router used by the FastAPI endpoint
 default_router = MathRouter()
 
 
-def route_and_solve(latex: str) -> SolveResponse:
+def route_and_solve(latex: str, action: Optional[str] = None) -> SolveResponse:
     """Convenience entry point for solving a LaTeX expression."""
-    return default_router.solve(latex)
+    return default_router.solve(latex, action=action)

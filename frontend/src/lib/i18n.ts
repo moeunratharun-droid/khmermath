@@ -41,6 +41,7 @@ export interface UiStrings {
   whyThisStep: string;
   finalAnswerHeading: string;
   editProblemButton: string;
+  moreActionsLabel: string;
   unsupportedTitle: string;
   currentlySupportedHeading: string;
   trySupportedExample: string;
@@ -293,6 +294,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     whyThisStep: "ហេតុអ្វីជំហាននេះត្រឹមត្រូវ?",
     finalAnswerHeading: "ចម្លើយចុងក្រោយ",
     editProblemButton: "កែលំហាត់ឡើងវិញ",
+    moreActionsLabel: "ផ្សេងទៀត",
     unsupportedTitle: "មិនទាន់គាំទ្រប្រភេទលំហាត់នេះទេ",
     currentlySupportedHeading: "ប្រភេទលំហាត់ដែលគាំទ្របច្ចុប្បន្ន",
     trySupportedExample: "សាកល្បងលំហាត់លីមីត",
@@ -544,6 +546,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     whyThisStep: "Why this step?",
     finalAnswerHeading: "ចម្លើយចុងក្រោយ",
     editProblemButton: "Edit problem",
+    moreActionsLabel: "More",
     unsupportedTitle: "Problem Type Not Supported Yet",
     currentlySupportedHeading: "Currently supported topics",
     trySupportedExample: "Try a supported limit",

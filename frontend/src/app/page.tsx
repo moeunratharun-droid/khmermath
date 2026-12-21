@@ -59,6 +59,7 @@ export default function Home() {
   const [latexInput, setLatexInput] = useState<string>("");
   const [result, setResult] = useState<SolveResponse | null>(null);
   const [isSolving, setIsSolving] = useState<boolean>(false);
+  const [isSwitchingAction, setIsSwitchingAction] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFormulasOpen, setIsFormulasOpen] = useState<boolean>(false);
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
@@ -130,6 +131,27 @@ export default function Home() {
       }
     },
     [language]
+  );
+
+  const handleSelectAction = useCallback(
+    async (actionId: string) => {
+      if (!result || result.status !== "solved") return;
+      const targetLatex = (result.problemLatex || latexInput).trim();
+      if (!targetLatex) return;
+
+      setErrorMessage(null);
+      setIsSwitchingAction(true);
+
+      try {
+        const apiResponse = await solveProblemApi(targetLatex, actionId);
+        setResult(apiResponse);
+      } catch {
+        setErrorMessage(UI_STRINGS[language].networkError);
+      } finally {
+        setIsSwitchingAction(false);
+      }
+    },
+    [result, latexInput, language]
   );
 
   const handleInputChange = useCallback((nextLatex: string) => {
@@ -311,7 +333,14 @@ export default function Home() {
                       answerLatex={result.finalAnswerLatex}
                       topicLabel={result.topic[language]}
                     />
-                    <FormalSolution solution={result} language={language} />
+                    <FormalSolution
+                      solution={result}
+                      language={language}
+                      onSelectAction={(actionId) =>
+                        void handleSelectAction(actionId)
+                      }
+                      isSwitchingAction={isSwitchingAction}
+                    />
                   </div>
                 ) : (
                   <UnsupportedCard

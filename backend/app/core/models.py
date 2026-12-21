@@ -11,10 +11,24 @@ from pydantic import BaseModel, Field, model_validator
 from app.templates.khmer_phrases import resolve_moeys_connector_en
 
 
+class SolveAction(BaseModel):
+    """One smart follow-up or alternative action available for an expression."""
+
+    id: str = Field(..., min_length=1, max_length=64)
+    label_km: str = Field(..., min_length=1, max_length=120)
+    label_en: str = Field(..., min_length=1, max_length=120)
+    is_active: bool = False
+
+
 class SolveRequest(BaseModel):
     """Incoming math problem in LaTeX format (typically from MathLive)."""
 
     latex: str = Field(..., min_length=1, description="Math expression in LaTeX")
+    action: Optional[str] = Field(
+        default=None,
+        max_length=64,
+        description="Optional smart action id (e.g. 'trig_form', 'conjugate', 'roots', 'decimal')",
+    )
 
 
 class SolutionStep(BaseModel):
@@ -81,5 +95,6 @@ class SolveResponse(BaseModel):
     problem_latex: str
     steps: list[SolutionStep] = Field(default_factory=list)
     final_answer_latex: Optional[str] = None
+    available_actions: list[SolveAction] = Field(default_factory=list)
     unsupported_reason_km: Optional[str] = None
     unsupported_reason_en: Optional[str] = None

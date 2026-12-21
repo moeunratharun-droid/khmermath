@@ -38,6 +38,13 @@ export interface SolutionStep {
   };
 }
 
+export interface SolveAction {
+  id: string;
+  labelKm: string;
+  labelEn: string;
+  isActive: boolean;
+}
+
 export interface SolvedResponse {
   status: "solved";
   topic: BilingualText;
@@ -47,6 +54,7 @@ export interface SolvedResponse {
   steps: SolutionStep[];
   finalAnswerLatex: string;
   finalAnswerKhmerPrefix: string;
+  availableActions?: SolveAction[];
 }
 
 export interface UnsupportedResponse {

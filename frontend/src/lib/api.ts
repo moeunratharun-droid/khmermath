@@ -1,5 +1,6 @@
 import type {
   BilingualText,
+  SolveAction,
   SolveResponse,
   SolutionStep,
 } from "@/types/solver";
@@ -31,12 +32,20 @@ interface ApiSolutionStep {
   explanation_en: string;
 }
 
+interface ApiSolveAction {
+  id: string;
+  label_km: string;
+  label_en: string;
+  is_active: boolean;
+}
+
 interface ApiSolveResponse {
   status: "solved" | "unsupported";
   domain: string;
   problem_latex: string;
   steps: ApiSolutionStep[];
   final_answer_latex: string | null;
+  available_actions?: ApiSolveAction[];
   unsupported_reason_km: string | null;
   unsupported_reason_en: string | null;
 }
@@ -331,13 +340,21 @@ function getFormalIntroKhmer(domain: string): string {
  * Call the live FastAPI `POST /api/solve` endpoint and map the verified
  * backend response into the frontend UI model.
  */
-export async function solveProblemApi(latex: string): Promise<SolveResponse> {
+export async function solveProblemApi(
+  latex: string,
+  action?: string
+): Promise<SolveResponse> {
+  const payload: { latex: string; action?: string } = { latex };
+  if (action && action.trim()) {
+    payload.action = action.trim();
+  }
+
   const response = await fetch(`${API_BASE_URL}/api/solve`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ latex }),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
@@ -368,6 +385,15 @@ export async function solveProblemApi(latex: string): Promise<SolveResponse> {
       },
     }));
 
+    const availableActions: SolveAction[] = Array.isArray(data.available_actions)
+      ? data.available_actions.map((act) => ({
+          id: act.id,
+          labelKm: act.label_km,
+          labelEn: act.label_en,
+          isActive: Boolean(act.is_active),
+        }))
+      : [];
+
     return {
       status: "solved",
       topic: getDomainLabel(data.domain),
@@ -376,6 +402,7 @@ export async function solveProblemApi(latex: string): Promise<SolveResponse> {
       steps,
       finalAnswerKhmerPrefix: "ដូចនេះ",
       finalAnswerLatex: data.final_answer_latex,
+      availableActions,
     };
   }
 

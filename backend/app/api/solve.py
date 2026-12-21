@@ -16,4 +16,4 @@ router = APIRouter(prefix="/api", tags=["solver"])
 @router.post("/solve", response_model=SolveResponse)
 def solve_problem(payload: SolveRequest) -> SolveResponse:
     """Solve a math problem in LaTeX format and return verified Khmer steps."""
-    return route_and_solve(payload.latex)
+    return route_and_solve(payload.latex, action=payload.action)
