@@ -7,10 +7,10 @@ exercise into a validated `VectorOCRResponse` ready for Scan-to-Fill review.
 
 CRITICAL PARSER-ONLY RULE:
 The Vision API NEVER solves math or computes vector operations. It ONLY extracts
-exact point coordinates and maps requested sub-questions onto the 13 supported
-`/api/vectors/solve` task types (listing unsupported BacII sub-questions cleanly
-in `unsupported_questions`). Every extracted coordinate is validated via our safe
-SymPy scalar parser (NEVER raw `eval()` or unsafe `sympify()`).
+exact point coordinates and maps requested sub-questions onto the 17 supported
+`/api/vectors/solve` task types (listing genuinely unsupported BacII sub-questions
+cleanly in `unsupported_questions`). Every extracted coordinate is validated via our
+safe SymPy scalar parser (NEVER raw `eval()` or unsafe `sympify()`).
 """
 
 from __future__ import annotations
@@ -93,23 +93,41 @@ _SUPPORTED_TASK_KINDS: frozenset[str] = frozenset(
         "collinear",
         "triangle_area",
         "parallelogram_area",
+        "plane_equation",
+        "line_equation",
+        "point_to_plane_distance",
+        "sphere_equation",
+    }
+)
+
+_TASK_KIND_ALIASES: dict[str, str] = {
+    "collinearity": "collinear",
+}
+
+_3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
+    {
+        "cross",
+        "plane_equation",
+        "point_to_plane_distance",
+        "sphere_equation",
     }
 )
 
 _POINT_LABEL_RE = re.compile(r"^[A-Z](?:_[0-9]+)?$")
 _PAIR_REF_RE = re.compile(r"^([A-Z](?:_[0-9]+)?)([A-Z](?:_[0-9]+)?)$")
+_GEOM_LABEL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_']{0,9}$")
 
 # ---------------------------------------------------------------------------
 # Strict Cambodian MoEYS / MOF Vector OCR System Prompt
 # ---------------------------------------------------------------------------
-VECTOR_OCR_SYSTEM_PROMPT = r"""You are a strict JSON OCR parser for Cambodian MoEYS / MOF Grade 12 Vector (វ៉ិចទ័រក្នុងលំហ) exam photos.
+VECTOR_OCR_SYSTEM_PROMPT = r"""You are a strict JSON OCR parser for Cambodian MoEYS / MOF Grade 12 Vector & Space Geometry (វ៉ិចទ័រក្នុងលំហ) exam photos.
 
 YOUR ONLY JOB:
-Transcribe the photographed vector exercise's points and sub-questions into valid JSON matching the exact schema below.
+Transcribe the photographed vector/space-geometry exercise's points and sub-questions into valid JSON matching the exact schema below.
 
 CRITICAL RULES:
-1. NEVER solve any math. NEVER compute vector components, dot products, cross products, magnitudes, or proofs. Transcribe ONLY what is written in the photo.
-2. DOUBLE-CHECK EVERY MINUS SIGN (`-`) vs PLUS SIGN (`+`) on every point coordinate! Cambodian exam photos often have thin hyphens (`-1`, `-2`, `0`). Read each sign carefully.
+1. NEVER solve any math. NEVER compute vector components, dot products, cross products, magnitudes, plane/line/sphere equations, distances, or proofs. Transcribe ONLY what is written in the photo.
+2. DOUBLE-CHECK EVERY MINUS SIGN (`-`) vs PLUS SIGN (`+`) on every point coordinate and equation coefficient! Cambodian exam photos often have thin hyphens (`-1`, `-2`, `0`). Read each sign carefully.
 3. Output ONLY valid JSON (no markdown fences, no commentary) with this exact top-level shape:
 {
   "status": "ok" | "no_vector_problem" | "unreadable",
@@ -122,10 +140,10 @@ CRITICAL RULES:
   "notes": null
 }
 4. Points (`points`):
-   - Extract every given point `A(x, y, z)` (3D) or `A(x, y)` (2D) in order (`ចំណុច A(...), B(...), ...`).
+   - Extract every given point `A(x, y, z)` (3D) or `A(x, y)` (2D) in order (`ចំណុច A(...), B(...), ...`), including origin `O(0, 0, 0)` if a sub-question asks about `O`.
    - Set `"dimension"` to `3` if 3-tuples appear (default `3`), or `2` if only 2-tuples appear.
    - Store exact clean coordinate strings: integers (`"-2"`, `"0"`), simple fractions (`"-1/2"`), decimals (`"0.5"`), or radicals (`"sqrt(2)"`). Do NOT convert exact fractions/radicals to decimals. Omit `"z"` (or set `null`) when `dimension` is `2`.
-5. Supported Tasks (`tasks`) — map each requested sub-question strictly to one of these 13 kinds referencing ONLY extracted point labels:
+5. Supported Tasks (`tasks`) — map each requested sub-question strictly to one of these 17 kinds referencing ONLY extracted point labels:
    - `"point_vector"`: e.g. "គណនាវ៉ិចទ័រ \overrightarrow{AC}, \overrightarrow{AE}, \overrightarrow{BD}, \overrightarrow{BF}, \overrightarrow{DF}" ->
      {"kind": "point_vector", "pairs": [["A","C"], ["A","E"], ["B","D"], ["B","F"], ["D","F"]]}
    - `"magnitude"`: e.g. "គណនាប្រវែង AC" or "\|\overrightarrow{AC}\|" ->
@@ -140,8 +158,12 @@ CRITICAL RULES:
      {"kind": "angle", "u": "AB", "v": "AC"}
    - `"cross"`: (3D ONLY) e.g. "ផលគុណវ៉ិចទ័រ \overrightarrow{AB} \times \overrightarrow{AC}" ->
      {"kind": "cross", "u": "AB", "v": "AC"}
-   - `"collinear"`: e.g. "បង្ហាញថាចំណុច A, B, C រត់ត្រង់ជួរ" ->
-     {"kind": "collinear", "points": ["A", "B", "C"]}
+   - `"collinear"`: MUST be used for BOTH affirmative AND negative collinearity phrasing — NEVER put these in `unsupported_questions`:
+     * "បង្ហាញថាចំណុច A, B, C រត់ត្រង់ជួរ"
+     * "ទាញថាបីចំណុច A, B, C រត់មិនត្រង់ជួរទេ" / "មិនរត់ត្រង់ជួរ"
+     * "បង្ហាញថា A, B, C បង្កើតបានជាត្រីកោណ"
+     * "បង្ហាញថា A, B, C កំណត់បានប្លង់តែមួយ"
+     -> {"kind": "collinear", "points": ["A", "B", "C"]}
    - `"triangle_area"`: e.g. "គណនាផ្ទៃក្រឡាត្រីកោណ ABC" ->
      {"kind": "triangle_area", "points": ["A", "B", "C"]}
    - `"parallelogram_area"`: e.g. "គណនាផ្ទៃក្រឡាប្រលេឡូក្រាម ABCD" ->
@@ -152,9 +174,24 @@ CRITICAL RULES:
      {"kind": "midpoint", "from_pt": "A", "to_pt": "B", "label": "I"}
    - `"parallelogram_vertex"`: e.g. "រកចំណុច D ដើម្បីឱ្យ ABCD ជាប្រលេឡូក្រាម" ->
      {"kind": "parallelogram_vertex", "points": ["A", "B", "C"], "label": "D"}
+   - `"plane_equation"`: (3D ONLY) e.g. "សរសេរសមីការប្លង់មួយដែលកាត់តាម A, B, C" / "រកសមីការប្លង់ (ABC)" / plane through M with normal vector ->
+     * 3 points: {"kind": "plane_equation", "points": ["A", "B", "C"], "label": "P"}
+     * Point + explicit normal `(a,b,c)`: {"kind": "plane_equation", "point": "M", "normal": ["a", "b", "c"], "label": "P"}
+     * Point + perpendicular vector `AB` (plane through M perpendicular to line AB): {"kind": "plane_equation", "point": "M", "vec": "AB", "label": "P"}
+   - `"line_equation"`: e.g. "សរសេរសមីការបន្ទាត់ (AB)" / "សមីការប៉ារ៉ាម៉ែត្រ" / "សមីការឆ្លុះ" ->
+     * 2 points: {"kind": "line_equation", "from_pt": "A", "to_pt": "B", "label": "d"}
+     * Point + explicit direction `(a,b,c)`: {"kind": "line_equation", "point": "M", "direction": ["a", "b", "c"], "label": "d"}
+     * Point + parallel vector `AB`: {"kind": "line_equation", "point": "M", "vec": "AB", "label": "d"}
+   - `"point_to_plane_distance"`: (3D ONLY) e.g. "គណនាចម្ងាយពីចំណុច M ទៅប្លង់ (P): ax+by+cz+d=0" or "ចម្ងាយពី D ទៅប្លង់ (ABC)" ->
+     * Explicit plane `ax + by + cz + d = 0` (move all terms to LHS so RHS=0): {"kind": "point_to_plane_distance", "point": "M", "plane_coeffs": ["a", "b", "c", "d"], "label": "P"}
+     * Plane defined by 3 points A, B, C: {"kind": "point_to_plane_distance", "point": "M", "points": ["A", "B", "C"], "label": "ABC"}
+   - `"sphere_equation"`: (3D ONLY) e.g. "សរសេរសមីការស្វ៊ែរ" ->
+     * Center `I` + radius `R`: {"kind": "sphere_equation", "center": "I", "radius": "3", "label": "S"}
+     * Center `I` + point `A` on sphere: {"kind": "sphere_equation", "center": "I", "surface_point": "A", "label": "S"}
+     * Diameter `AB` (`អង្កត់ផ្ចិត AB`): {"kind": "sphere_equation", "diameter": ["A", "B"], "label": "S"}
 6. Unsupported Extra Sub-Questions (`unsupported_questions`):
-   - If the photo includes extra BacII space-geometry questions not among the 13 types above (such as plane equation `សមីការប្លង់`, parametric line equation `សមីការប៉ារ៉ាម៉ែត្រនៃបន្ទាត់`, sphere equation `សមីការស្វ៊ែរ`, point-to-plane distance `ចម្ងាយពីចំណុចទៅប្លង់`, tetrahedron volume `មាឌតេត្រាអែត`), DO NOT fail the scan!
-   - Instead, list each skipped sub-question concisely in Khmer inside `"unsupported_questions"` (e.g. `["រកសមីការប្លង់ (ABC)", "គណនាចម្ងាយពី D ទៅប្លង់ (ABC)"]`).
+   - Use ONLY for genuinely unsupported space-geometry sub-questions NOT in the 17 types above (such as intersection line/point of two planes `ប្រសព្វរវាងប្លង់ពីរ`, angle between line and plane `មុំរវាងបន្ទាត់ និងប្លង់`, parametric locus `សំណុំចំណុច`, or tetrahedron volume `មាឌតេត្រាអែត`).
+   - NEVER put collinearity / non-collinearity (`រត់មិនត្រង់ជួរទេ`), plane equations (`សមីការប្លង់`), line equations (`សមីការបន្ទាត់`), point-to-plane distance (`ចម្ងាយពីចំណុចទៅប្លង់`), or sphere equations (`សមីការស្វ៊ែរ`) into `unsupported_questions` — map them to `tasks`!
 7. Notes (`notes`):
    - Keep `null` if the photo is clear. Otherwise add a short note if a coordinate sign or digit was slightly blurry.
 8. Non-vector / unreadable images:
@@ -218,6 +255,27 @@ def _clean_pair_ref(raw: Any, valid_labels: set[str]) -> Optional[str]:
     return f"{p1}{p2}"
 
 
+def _clean_geom_label(raw: Any, default: str) -> str:
+    if not isinstance(raw, str):
+        return default
+    lbl = raw.strip().strip("()")
+    if not lbl or not _GEOM_LABEL_RE.fullmatch(lbl):
+        return default
+    return lbl
+
+
+def _clean_scalar_tuple(raw: Any, expected_len: int) -> Optional[list[str]]:
+    if not isinstance(raw, (list, tuple)) or len(raw) != expected_len:
+        return None
+    cleaned: list[str] = []
+    for item in raw:
+        val = _clean_coord_str(item)
+        if val is None:
+            return None
+        cleaned.append(val)
+    return cleaned
+
+
 def _sanitize_vector_tasks(
     raw_tasks: Any,
     valid_labels: set[str],
@@ -236,15 +294,22 @@ def _sanitize_vector_tasks(
         if not isinstance(item, dict):
             continue
 
-        kind = str(item.get("kind", "")).strip()
+        raw_kind = str(item.get("kind", "")).strip()
+        kind = _TASK_KIND_ALIASES.get(raw_kind, raw_kind)
         if kind not in _SUPPORTED_TASK_KINDS:
-            desc = str(item.get("label") or item.get("description") or kind or "").strip()
+            desc = str(item.get("label") or item.get("description") or raw_kind or "").strip()
             if desc:
                 unsupported.append(desc[:140])
             continue
 
-        if dimension == 2 and kind == "cross":
-            unsupported.append("ផលគុណវ៉ិចទ័រ (គាំទ្រតែ 3D)")
+        if dimension == 2 and kind in _3D_ONLY_TASK_KINDS:
+            labels_3d = {
+                "cross": "ផលគុណវ៉ិចទ័រ (គាំទ្រតែ 3D)",
+                "plane_equation": "សមីការប្លង់ (គាំទ្រតែ 3D)",
+                "point_to_plane_distance": "ចម្ងាយពីចំណុចទៅប្លង់ (គាំទ្រតែ 3D)",
+                "sphere_equation": "សមីការស្វ៊ែរ (គាំទ្រតែ 3D)",
+            }
+            unsupported.append(labels_3d[kind])
             continue
 
         try:
@@ -383,10 +448,398 @@ def _sanitize_vector_tasks(
                             terms=clean_terms,
                         )
                     )
+
+            elif kind == "plane_equation":
+                pl_lbl = _clean_geom_label(item.get("label"), "P")
+                raw_pts = item.get("points")
+                raw_normal = _clean_scalar_tuple(item.get("normal"), 3)
+                vec_ref = _clean_pair_ref(item.get("vec") or item.get("u"), valid_labels)
+                pt_m = _clean_point_label(item.get("point"))
+                f_pt = _clean_point_label(item.get("from_pt"))
+                t_pt = _clean_point_label(item.get("to_pt"))
+
+                if (
+                    isinstance(raw_pts, list)
+                    and len(raw_pts) == 3
+                    and raw_normal is None
+                    and vec_ref is None
+                ):
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        clean_pts = [p for p in pts if p is not None]
+                        if len(set(clean_pts)) == 3:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="plane_equation",
+                                    points=clean_pts,
+                                    label=pl_lbl,
+                                )
+                            )
+                else:
+                    if pt_m is None and isinstance(raw_pts, list) and len(raw_pts) == 1:
+                        pt_m = _clean_point_label(raw_pts[0])
+                    if pt_m and pt_m in valid_labels:
+                        if raw_normal is not None:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="plane_equation",
+                                    point=pt_m,
+                                    normal=raw_normal,
+                                    label=pl_lbl,
+                                )
+                            )
+                        elif vec_ref is not None:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="plane_equation",
+                                    point=pt_m,
+                                    vec=vec_ref,
+                                    label=pl_lbl,
+                                )
+                            )
+                        elif f_pt in valid_labels and t_pt in valid_labels:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="plane_equation",
+                                    point=pt_m,
+                                    from_pt=f_pt,
+                                    to_pt=t_pt,
+                                    label=pl_lbl,
+                                )
+                            )
+
+            elif kind == "line_equation":
+                ln_lbl = _clean_geom_label(item.get("label"), "d")
+                raw_pts = item.get("points")
+                raw_dir = _clean_scalar_tuple(item.get("direction"), dimension)
+                vec_ref = _clean_pair_ref(item.get("vec") or item.get("u"), valid_labels)
+                f_pt = _clean_point_label(item.get("from_pt"))
+                t_pt = _clean_point_label(item.get("to_pt"))
+                pt_m = _clean_point_label(item.get("point"))
+
+                if f_pt in valid_labels and t_pt in valid_labels and f_pt != t_pt:
+                    validated.append(
+                        VectorOperationInput(
+                            kind="line_equation",
+                            from_pt=f_pt,
+                            to_pt=t_pt,
+                            label=ln_lbl,
+                        )
+                    )
+                elif (
+                    isinstance(raw_pts, list)
+                    and len(raw_pts) == 2
+                    and raw_dir is None
+                    and vec_ref is None
+                ):
+                    p1 = _clean_point_label(raw_pts[0])
+                    p2 = _clean_point_label(raw_pts[1])
+                    if p1 in valid_labels and p2 in valid_labels and p1 != p2:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="line_equation",
+                                from_pt=p1,
+                                to_pt=p2,
+                                label=ln_lbl,
+                            )
+                        )
+                else:
+                    if pt_m is None and isinstance(raw_pts, list) and len(raw_pts) == 1:
+                        pt_m = _clean_point_label(raw_pts[0])
+                    if pt_m and pt_m in valid_labels:
+                        if raw_dir is not None:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="line_equation",
+                                    point=pt_m,
+                                    direction=raw_dir,
+                                    label=ln_lbl,
+                                )
+                            )
+                        elif vec_ref is not None:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="line_equation",
+                                    point=pt_m,
+                                    vec=vec_ref,
+                                    label=ln_lbl,
+                                )
+                            )
+
+            elif kind == "point_to_plane_distance":
+                pt_m = _clean_point_label(item.get("point") or item.get("from_pt"))
+                if pt_m and pt_m in valid_labels:
+                    coeffs = _clean_scalar_tuple(item.get("plane_coeffs"), 4)
+                    raw_pts = item.get("points")
+                    if coeffs is not None:
+                        pl_lbl = _clean_geom_label(item.get("label"), "P")
+                        validated.append(
+                            VectorOperationInput(
+                                kind="point_to_plane_distance",
+                                point=pt_m,
+                                plane_coeffs=coeffs,
+                                label=pl_lbl,
+                            )
+                        )
+                    elif isinstance(raw_pts, list) and len(raw_pts) == 3:
+                        pts = [_clean_point_label(p) for p in raw_pts]
+                        if all(p is not None and p in valid_labels for p in pts):
+                            clean_pts = [p for p in pts if p is not None]
+                            if len(set(clean_pts)) == 3:
+                                pl_lbl = _clean_geom_label(
+                                    item.get("label"), "".join(clean_pts)
+                                )
+                                validated.append(
+                                    VectorOperationInput(
+                                        kind="point_to_plane_distance",
+                                        point=pt_m,
+                                        points=clean_pts,
+                                        label=pl_lbl,
+                                    )
+                                )
+
+            elif kind == "sphere_equation":
+                sp_lbl = _clean_geom_label(item.get("label"), "S")
+                c_pt = _clean_point_label(item.get("center") or item.get("point"))
+                rad_str = _clean_coord_str(item.get("radius"))
+                surf_pt = _clean_point_label(item.get("surface_point"))
+                raw_diam = item.get("diameter")
+                raw_pts = item.get("points")
+                f_pt = _clean_point_label(item.get("from_pt"))
+                t_pt = _clean_point_label(item.get("to_pt"))
+
+                if rad_str is not None:
+                    if c_pt is None and isinstance(raw_pts, list) and len(raw_pts) == 1:
+                        c_pt = _clean_point_label(raw_pts[0])
+                    if c_pt and c_pt in valid_labels:
+                        rad_expr = parse_exact_scalar_input(rad_str)
+                        if rad_expr.is_real and rad_expr > 0:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="sphere_equation",
+                                    center=c_pt,
+                                    radius=rad_str,
+                                    label=sp_lbl,
+                                )
+                            )
+                elif surf_pt and surf_pt in valid_labels and c_pt and c_pt in valid_labels and c_pt != surf_pt:
+                    validated.append(
+                        VectorOperationInput(
+                            kind="sphere_equation",
+                            center=c_pt,
+                            surface_point=surf_pt,
+                            label=sp_lbl,
+                        )
+                    )
+                elif isinstance(raw_diam, (list, tuple)) and len(raw_diam) == 2:
+                    p1 = _clean_point_label(raw_diam[0])
+                    p2 = _clean_point_label(raw_diam[1])
+                    if p1 in valid_labels and p2 in valid_labels and p1 != p2:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="sphere_equation",
+                                diameter=(p1, p2),
+                                label=sp_lbl,
+                            )
+                        )
+                elif isinstance(raw_pts, list) and len(raw_pts) == 2:
+                    p1 = _clean_point_label(raw_pts[0])
+                    p2 = _clean_point_label(raw_pts[1])
+                    if p1 in valid_labels and p2 in valid_labels and p1 != p2:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="sphere_equation",
+                                diameter=(p1, p2),
+                                label=sp_lbl,
+                            )
+                        )
+                elif f_pt in valid_labels and t_pt in valid_labels and f_pt != t_pt:
+                    validated.append(
+                        VectorOperationInput(
+                            kind="sphere_equation",
+                            diameter=(f_pt, t_pt),
+                            label=sp_lbl,
+                        )
+                    )
         except ValidationError:
             continue
 
     return validated
+
+
+_GENUINELY_UNSUPPORTED_KW = (
+    "ប្រសព្វ",
+    "មុំរវាងបន្ទាត់",
+    "មុំរវាងប្លង់",
+    "មាឌ",
+    "សំណុំចំណុច",
+    "intersection",
+    "volume",
+    "locus",
+)
+
+_COLLINEAR_RESCUE_KW = (
+    "រត់ត្រង់ជួរ",
+    "រត់មិនត្រង់ជួរ",
+    "មិនរត់ត្រង់ជួរ",
+    "រត់ត្រង់គ្នា",
+    "រត់មិនត្រង់គ្នា",
+    "បង្កើតបានជាត្រីកោណ",
+    "កំណត់បានប្លង់តែមួយ",
+    "collinear",
+)
+
+
+def _extract_ordered_valid_points(
+    text: str,
+    valid_labels: set[str],
+    point_order: list[str],
+) -> list[str]:
+    """Extract distinct valid point labels referenced in Khmer/English sub-question text."""
+    found: list[str] = []
+    # Match standalone point tokens (e.g. A, B, C, A_1) or compact uppercase groups like (ABC) / AB
+    for tok in re.findall(r"(?<![A-Za-z])([A-Z]_[0-9]+|[A-Z]{2,4}|[A-Z])(?![A-Za-z])", text):
+        if tok in valid_labels:
+            if tok not in found:
+                found.append(tok)
+        elif tok.isalpha() and 2 <= len(tok) <= 4 and all(ch in valid_labels for ch in tok):
+            for ch in tok:
+                if ch not in found:
+                    found.append(ch)
+    if not found:
+        return []
+    return found
+
+
+def _rescue_misclassified_unsupported(
+    unsupported: list[str],
+    tasks: list[VectorOperationInput],
+    valid_labels: set[str],
+    point_order: list[str],
+    dimension: Literal[2, 3],
+) -> list[str]:
+    """
+    Deterministic post-processing safeguard: if Vision accidentally places a
+    now-supported question (e.g. negated collinearity 'រត់មិនត្រង់ជួរទេ' or
+    3-point 'សមីការប្លង់') into `unsupported_questions`, rescue it into `tasks`.
+    """
+    remaining: list[str] = []
+
+    def _has_task(kind: str, pts_key: tuple[str, ...]) -> bool:
+        for t in tasks:
+            if t.kind != kind:
+                continue
+            if kind in ("collinear", "plane_equation") and t.points:
+                if tuple(t.points) == pts_key:
+                    return True
+            if kind == "line_equation" and t.from_pt and t.to_pt:
+                if (t.from_pt, t.to_pt) == pts_key:
+                    return True
+            if kind == "point_to_plane_distance" and t.point and t.points:
+                if (t.point, *t.points) == pts_key:
+                    return True
+            if kind == "sphere_equation" and t.diameter:
+                if tuple(t.diameter) == pts_key:
+                    return True
+        return False
+
+    for text in unsupported:
+        lowered = text.lower()
+        if any(kw in lowered for kw in _GENUINELY_UNSUPPORTED_KW):
+            remaining.append(text)
+            continue
+
+        pts = _extract_ordered_valid_points(text, valid_labels, point_order)
+        rescued = False
+
+        # 1. Collinearity (affirmative OR negated phrasing)
+        if any(kw in lowered for kw in _COLLINEAR_RESCUE_KW):
+            pts3 = pts[:3] if len(pts) >= 3 else (point_order[:3] if len(point_order) == 3 else [])
+            if len(pts3) == 3 and len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("collinear", tuple(pts3)):
+                    tasks.append(VectorOperationInput(kind="collinear", points=pts3))
+                rescued = True
+
+        # 2. Point-to-plane distance with 3-point plane (3D only)
+        elif (
+            dimension == 3
+            and ("ចម្ងាយ" in lowered or "distance" in lowered)
+            and ("ប្លង់" in lowered or "plane" in lowered)
+            and len(pts) >= 4
+        ):
+            target_pt, plane_pts = pts[0], pts[1:4]
+            if len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("point_to_plane_distance", (target_pt, *plane_pts)):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="point_to_plane_distance",
+                            point=target_pt,
+                            points=plane_pts,
+                            label="".join(plane_pts),
+                        )
+                    )
+                rescued = True
+
+        # 3. 3-point Plane equation (3D only)
+        elif (
+            dimension == 3
+            and ("សមីការប្លង់" in lowered or "plane equation" in lowered)
+            and "ចម្ងាយ" not in lowered
+            and "distance" not in lowered
+        ):
+            pts3 = pts[:3] if len(pts) >= 3 else (point_order[:3] if len(point_order) == 3 else [])
+            if len(pts3) == 3 and len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("plane_equation", tuple(pts3)):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="plane_equation",
+                            points=pts3,
+                            label="P",
+                        )
+                    )
+                rescued = True
+
+        # 4. 2-point Line equation
+        elif any(
+            kw in lowered
+            for kw in ("សមីការបន្ទាត់", "សមីការប៉ារ៉ាម៉ែត្រ", "សមីការឆ្លុះ", "line equation")
+        ):
+            pts2 = pts[:2] if len(pts) >= 2 else (point_order[:2] if len(point_order) == 2 else [])
+            if len(pts2) == 2 and len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("line_equation", (pts2[0], pts2[1])):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="line_equation",
+                            from_pt=pts2[0],
+                            to_pt=pts2[1],
+                            label="d",
+                        )
+                    )
+                rescued = True
+
+        # 5. Diameter Sphere equation (3D only)
+        elif (
+            dimension == 3
+            and ("សមីការស្វ៊ែរ" in lowered or "sphere equation" in lowered)
+            and ("អង្កត់ផ្ចិត" in lowered or "diameter" in lowered)
+            and len(pts) >= 2
+        ):
+            pts2 = pts[:2]
+            if len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("sphere_equation", (pts2[0], pts2[1])):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="sphere_equation",
+                            diameter=(pts2[0], pts2[1]),
+                            label="S",
+                        )
+                    )
+                rescued = True
+
+        if not rescued:
+            remaining.append(text)
+
+    return remaining
 
 
 def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
@@ -473,6 +926,14 @@ def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
         valid_labels=seen_labels,
         dimension=dimension,
         unsupported=unsupported,
+    )
+
+    unsupported = _rescue_misclassified_unsupported(
+        unsupported=unsupported,
+        tasks=tasks,
+        valid_labels=seen_labels,
+        point_order=[p.label for p in clean_points],
+        dimension=dimension,
     )
 
     # If valid points were extracted without explicit tasks, default to computing the first vector

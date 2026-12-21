@@ -33,7 +33,10 @@ from app.solvers.vectors_3d.schemas import (
 )
 from app.solvers.vectors_3d.vec3d_solver import (
     _SPECIAL_COS_ANGLES,
+    _plane_eq_tex,
     _safe_parse_exact_scalar,
+    _shifted_term_plane,
+    _simplify_plane_coeffs,
     _split_top_level,
 )
 from app.templates import khmer_phrases as kp
@@ -998,9 +1001,9 @@ def _exec_collinear(ctx: _VectorContext, op: VectorOperationInput) -> None:
 
     pts_str = f"{a_n}, {b_n}, {c_n}"
     final_tex = (
-        rf"\text{{ចំណុច }} {pts_str} \text{{ រត់ត្រង់ជួរ}}"
+        rf"\text{{បីចំណុច }} {pts_str} \text{{ រត់ត្រង់ជួរ}}"
         if is_col
-        else rf"\text{{ចំណុច }} {pts_str} \text{{ មិនរត់ត្រង់ជួរទេ}}"
+        else rf"\text{{បីចំណុច }} {pts_str} \text{{ រត់មិនត្រង់ជួរទេ}}"
     )
     ctx.results["collinear"] = {
         "points": [a_n, b_n, c_n],
@@ -1141,6 +1144,685 @@ def _exec_parallelogram_area(ctx: _VectorContext, op: VectorOperationInput) -> N
     ctx.conclusions.append(final_tex)
 
 
+# ---------------------------------------------------------------------------
+# Grade 12 Space Geometry Operations (Plane, Line, Distance, Sphere)
+# ---------------------------------------------------------------------------
+
+def _format_parametric_coord(var_name: str, p0: sp.Expr, d: sp.Expr) -> str:
+    p0_s = sp.simplify(p0)
+    d_s = sp.simplify(d)
+    if d_s == 0:
+        return f"{var_name} = {_tex(p0_s)}"
+    if p0_s == 0:
+        if d_s == 1:
+            return f"{var_name} = t"
+        if d_s == -1:
+            return f"{var_name} = -t"
+        return f"{var_name} = {_tex(d_s)}t"
+    if d_s == 1:
+        return f"{var_name} = {_tex(p0_s)} + t"
+    if d_s == -1:
+        return f"{var_name} = {_tex(p0_s)} - t"
+    if d_s.is_real and d_s < 0:
+        return f"{var_name} = {_tex(p0_s)} - {_tex(-d_s)}t"
+    return f"{var_name} = {_tex(p0_s)} + {_tex(d_s)}t"
+
+
+def _format_symmetric_ratio(var_name: str, p0: sp.Expr, d: sp.Expr) -> str:
+    p0_s = sp.simplify(p0)
+    d_s = sp.simplify(d)
+    if p0_s == 0:
+        num = var_name
+    elif p0_s.is_real and p0_s < 0:
+        num = f"{var_name} + {_tex(-p0_s)}"
+    else:
+        num = f"{var_name} - {_tex(p0_s)}"
+    return rf"\frac{{{num}}}{{{_tex(d_s)}}}"
+
+
+def _format_sphere_sq_term(var_name: str, center_coord: sp.Expr) -> str:
+    c_s = sp.simplify(center_coord)
+    if c_s == 0:
+        return f"{var_name}^2"
+    if c_s.is_real and c_s < 0:
+        return f"({var_name} + {_tex(-c_s)})^2"
+    return f"({var_name} - {_tex(c_s)})^2"
+
+
+def _sphere_general_eq_tex(
+    d_coeff: sp.Expr, e_coeff: sp.Expr, f_coeff: sp.Expr, g_coeff: sp.Expr
+) -> str:
+    parts: list[str] = ["x^2 + y^2 + z^2"]
+    for coeff, vname in ((d_coeff, "x"), (e_coeff, "y"), (f_coeff, "z")):
+        co = sp.simplify(coeff)
+        if co == 0:
+            continue
+        is_neg = bool(co.is_real and co < 0)
+        mag = sp.simplify(-co) if is_neg else co
+        mag_str = "" if mag == 1 else _tex(mag)
+        parts.append(f"- {mag_str}{vname}" if is_neg else f"+ {mag_str}{vname}")
+
+    g_s = sp.simplify(g_coeff)
+    if g_s != 0:
+        is_neg = bool(g_s.is_real and g_s < 0)
+        mag = sp.simplify(-g_s) if is_neg else g_s
+        parts.append(f"- {_tex(mag)}" if is_neg else f"+ {_tex(mag)}")
+    return " ".join(parts) + " = 0"
+
+
+def _compute_plane_from_three_points(
+    ctx: _VectorContext,
+    a_n: str,
+    b_n: str,
+    c_n: str,
+    plane_label: str,
+) -> tuple[sp.Expr, sp.Expr, sp.Expr, sp.Expr, str]:
+    """Shared SymPy-verified 3-point plane builder used by `plane_equation` and `point_to_plane_distance`."""
+    a_pt = ctx.get_point(a_n)
+    b_pt = ctx.get_point(b_n)
+    c_pt = ctx.get_point(c_n)
+
+    ab_key, ac_key = f"{a_n}{b_n}", f"{a_n}{c_n}"
+    _, ab_vec = ctx.resolve_vector(ab_key, emit_if_point_pair=True)
+    _, ac_vec = ctx.resolve_vector(ac_key, emit_if_point_pair=True)
+    v_ab, v_ac = _vec_sym(ab_key), _vec_sym(ac_key)
+
+    raw_n = _vec_cross3(ab_vec, ac_vec)
+    truth_n = _mat(ab_vec).cross(_mat(ac_vec))
+    if not _vectors_equal_sympy(raw_n, tuple(truth_n)):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    if _is_zero_vec(raw_n):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_COLLINEAR_PLANE_KM,
+            kp.UNSUPPORTED_VEC3D_COLLINEAR_PLANE_EN,
+        )
+
+    a_n_s, b_n_s, c_n_s, _ = _simplify_plane_coeffs(
+        raw_n[0], raw_n[1], raw_n[2], sp.Integer(0)
+    )
+    n_canon: VecN = (a_n_s, b_n_s, c_n_s)
+    d0 = sp.simplify(-(a_n_s * a_pt[0] + b_n_s * a_pt[1] + c_n_s * a_pt[2]))
+    a, b, c, d = _simplify_plane_coeffs(a_n_s, b_n_s, c_n_s, d0)
+
+    # Independent SymPy verification: all 3 points satisfy ax + by + cz + d == 0
+    for pt in (a_pt, b_pt, c_pt):
+        if sp.simplify(a * pt[0] + b * pt[1] + c * pt[2] + d) != 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+            )
+
+    cr_km, cr_en = kp.vec3d_cross_formula_explanation()
+    pn_km, pn_en = kp.vec3d_plane_point_normal_explanation()
+    gcd_km, gcd_en = kp.vec3d_plane_gcd_simplify_explanation()
+    pl_lbl = f"({plane_label})"
+
+    ctx.add_step(
+        rf"\vec{{n}} = {v_ab} \times {v_ac} = {_cross_dets_tex(ab_vec, ac_vec)} = {_plain_tuple_tex(raw_n)}",
+        connector_km="គេបាន",
+        explanation_km=cr_km,
+        explanation_en=cr_en,
+    )
+    if not _vectors_equal_sympy(n_canon, raw_n):
+        ctx.add_step(
+            rf"\vec{{n}}_1 = {_plain_tuple_tex(n_canon)}",
+            connector_km="នោះ",
+            inline_note_km="សម្រួលវ៉ិចទ័រណរម៉ាល់",
+            inline_note_en="normalize normal vector",
+            explanation_km=gcd_km,
+            explanation_en=gcd_en,
+        )
+
+    sub_parts: list[str] = []
+    for coeff, vname, coord in ((a, "x", a_pt[0]), (b, "y", a_pt[1]), (c, "z", a_pt[2])):
+        piece = _shifted_term_plane(coeff, vname, coord, is_first=(len(sub_parts) == 0))
+        if piece:
+            sub_parts.append(piece)
+    sub_lhs = " ".join(sub_parts) + " = 0"
+    eq_tex = _plane_eq_tex(a, b, c, d)
+
+    ctx.add_step(
+        rf"{pl_lbl}:\; {sub_lhs}",
+        connector_km="គេបាន",
+        inline_note_km=f"កាត់តាម {a_n}",
+        inline_note_en=f"passing through {a_n}",
+        explanation_km=pn_km,
+        explanation_en=pn_en,
+    )
+    ctx.add_step(
+        rf"\Rightarrow {pl_lbl}:\; {eq_tex}",
+        is_continuation=True,
+        explanation_km=pn_km,
+        explanation_en=pn_en,
+    )
+    return a, b, c, d, eq_tex
+
+
+def _exec_plane_equation(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if ctx.dimension != 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
+        )
+
+    plane_label = (op.label or "P").strip().strip("()") or "P"
+    pl_lbl = f"({plane_label})"
+
+    # Mode 1: 3 non-collinear points (A, B, C)
+    if op.points and len(op.points) == 3 and op.normal is None and not op.vec and not op.u:
+        a_n, b_n, c_n = (p.strip() for p in op.points)
+        a, b, c, d, eq_tex = _compute_plane_from_three_points(
+            ctx, a_n, b_n, c_n, plane_label
+        )
+        final_tex = rf"{pl_lbl}:\; {eq_tex}"
+        ctx.results["plane_equation"] = {
+            "label": plane_label,
+            "coeffs": [_tex(a), _tex(b), _tex(c), _tex(d)],
+            "equation_latex": eq_tex,
+        }
+        ctx.conclusions.append(final_tex)
+        return
+
+    # Mode 2: Point M + Normal vector (explicit `(a, b, c)` or defined vector / point-pair `AB`)
+    pt_name = (op.point or (op.points[0] if op.points else None) or "").strip()
+    if not pt_name:
+        raise VectorInputError(
+            "ខ្វះចំណុចដែលប្លង់កាត់តាមសម្រាប់សរសេរសមីការប្លង់។",
+            "Missing anchor point for plane_equation.",
+        )
+    m_pt = ctx.get_point(pt_name)
+
+    if op.normal is not None:
+        if len(op.normal) != 3:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_DIM_MISMATCH_KM,
+                kp.UNSUPPORTED_VEC3D_DIM_MISMATCH_EN,
+            )
+        n_vec: VecN = tuple(parse_exact_scalar_input(v) for v in op.normal)
+        n_sym = r"\vec{n}"
+    elif op.vec or op.u:
+        vname, n_vec = ctx.resolve_vector(op.vec or op.u or "", emit_if_point_pair=True)
+        n_sym = _vec_sym(vname)
+    elif op.from_pt and op.to_pt:
+        vname, n_vec = ctx.resolve_vector(
+            f"{op.from_pt.strip()}{op.to_pt.strip()}", emit_if_point_pair=True
+        )
+        n_sym = _vec_sym(vname)
+    else:
+        raise VectorInputError(
+            "ខ្វះវ៉ិចទ័រណរម៉ាល់ ឬចំណុច ៣ សម្រាប់សរសេរសមីការប្លង់។",
+            "Missing normal vector or 3 points for plane_equation.",
+        )
+
+    if _is_zero_vec(n_vec):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_KM,
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_EN,
+        )
+
+    a0, b0, c0 = n_vec
+    d0 = sp.simplify(-(a0 * m_pt[0] + b0 * m_pt[1] + c0 * m_pt[2]))
+    a, b, c, d = _simplify_plane_coeffs(a0, b0, c0, d0)
+
+    # Independent SymPy verification
+    if sp.simplify(a * m_pt[0] + b * m_pt[1] + c * m_pt[2] + d) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    if any(sp.simplify(x) != 0 for x in sp.Matrix([a, b, c]).cross(_mat(n_vec))):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+
+    pn_km, pn_en = kp.vec3d_plane_point_normal_explanation()
+    gcd_km, gcd_en = kp.vec3d_plane_gcd_simplify_explanation()
+
+    ctx.add_step(
+        rf"{pt_name}{_plain_tuple_tex(m_pt)},\; {n_sym} = {_plain_tuple_tex(n_vec)}",
+        connector_km="ដោយ",
+        inline_note_km=f"ប្លង់ {pl_lbl} កាត់តាម {pt_name} និងមានវ៉ិចទ័រណរម៉ាល់",
+        inline_note_en=f"plane {pl_lbl} passes through {pt_name} with normal",
+        explanation_km=pn_km,
+        explanation_en=pn_en,
+    )
+
+    sub_parts = []
+    for coeff, vname, coord in ((a0, "x", m_pt[0]), (b0, "y", m_pt[1]), (c0, "z", m_pt[2])):
+        piece = _shifted_term_plane(coeff, vname, coord, is_first=(len(sub_parts) == 0))
+        if piece:
+            sub_parts.append(piece)
+    sub_lhs = " ".join(sub_parts) + " = 0"
+    raw_eq = _plane_eq_tex(a0, b0, c0, d0)
+    simp_eq = _plane_eq_tex(a, b, c, d)
+
+    ctx.add_step(
+        rf"{pl_lbl}:\; {sub_lhs}",
+        connector_km="គេបាន",
+        explanation_km=pn_km,
+        explanation_en=pn_en,
+    )
+    ctx.add_step(
+        rf"\Rightarrow {raw_eq}",
+        is_continuation=True,
+        explanation_km=pn_km,
+        explanation_en=pn_en,
+    )
+    if raw_eq != simp_eq:
+        ctx.add_step(
+            rf"\Rightarrow {simp_eq}",
+            is_continuation=True,
+            inline_note_km="សម្រួលសមីការប្លង់",
+            inline_note_en="simplify plane equation",
+            explanation_km=gcd_km,
+            explanation_en=gcd_en,
+        )
+
+    final_tex = rf"{pl_lbl}:\; {simp_eq}"
+    ctx.results["plane_equation"] = {
+        "label": plane_label,
+        "coeffs": [_tex(a), _tex(b), _tex(c), _tex(d)],
+        "equation_latex": simp_eq,
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_line_equation(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    line_label = (op.label or "d").strip().strip("()") or "d"
+    ln_lbl = f"({line_label})"
+    second_pt: Optional[VecN] = None
+
+    # Mode 1: 2 distinct points (from_pt + to_pt, or points: [A, B])
+    if (op.from_pt and op.to_pt) or (op.points and len(op.points) == 2 and op.direction is None and not op.vec and not op.u):
+        a_n = (op.from_pt or (op.points[0] if op.points else "")).strip()
+        b_n = (op.to_pt or (op.points[1] if op.points else "")).strip()
+        anchor_pt = ctx.get_point(a_n)
+        second_pt = ctx.get_point(b_n)
+        anchor_name = a_n
+        vname, dir_vec = ctx.resolve_vector(f"{a_n}{b_n}", emit_if_point_pair=True)
+        dir_sym = _vec_sym(vname)
+    else:
+        # Mode 2: Point M + Direction vector
+        anchor_name = (op.point or (op.points[0] if op.points else "")).strip()
+        if not anchor_name:
+            raise VectorInputError(
+                "ខ្វះចំណុចដែលបន្ទាត់កាត់តាមសម្រាប់សរសេរសមីការបន្ទាត់។",
+                "Missing anchor point for line_equation.",
+            )
+        anchor_pt = ctx.get_point(anchor_name)
+        if op.direction is not None:
+            if len(op.direction) != ctx.dimension:
+                raise VectorInputError(
+                    kp.UNSUPPORTED_VEC3D_DIM_MISMATCH_KM,
+                    kp.UNSUPPORTED_VEC3D_DIM_MISMATCH_EN,
+                )
+            dir_vec = tuple(parse_exact_scalar_input(v) for v in op.direction)
+            dir_sym = r"\vec{u}"
+        elif op.vec or op.u:
+            vname, dir_vec = ctx.resolve_vector(op.vec or op.u or "", emit_if_point_pair=True)
+            dir_sym = _vec_sym(vname)
+        else:
+            raise VectorInputError(
+                "ខ្វះវ៉ិចទ័រប្រាប់ទិស ឬចំណុចទី ២ សម្រាប់សរសេរសមីការបន្ទាត់។",
+                "Missing direction vector or second point for line_equation.",
+            )
+
+    if _is_zero_vec(dir_vec):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_KM,
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_EN,
+        )
+
+    # Independent SymPy verification
+    t_sym = sp.Symbol("t", real=True)
+    param_exprs = [sp.simplify(p0 + d * t_sym) for p0, d in zip(anchor_pt, dir_vec)]
+    if not _vectors_equal_sympy(tuple(e.subs(t_sym, 0) for e in param_exprs), anchor_pt):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    if second_pt is not None:
+        if not _vectors_equal_sympy(tuple(e.subs(t_sym, 1) for e in param_exprs), second_pt):
+            raise VectorInputError(
+                kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+            )
+
+    axis_names = ("x", "y", "z")[: ctx.dimension]
+    param_rows = [
+        _format_parametric_coord(var_n, p0, dv)
+        for var_n, p0, dv in zip(axis_names, anchor_pt, dir_vec)
+    ]
+    param_cases = (
+        rf"{ln_lbl}:\; \begin{{cases}} "
+        + r" \\ ".join(param_rows)
+        + r" \end{cases} \;\; (t \in \mathbb{R})"
+    )
+
+    ln_km, ln_en = kp.vec3d_line_equation_explanation()
+    ctx.add_step(
+        rf"{anchor_name}{_plain_tuple_tex(anchor_pt)},\; {dir_sym} = {_plain_tuple_tex(dir_vec)}",
+        connector_km="ដោយ",
+        inline_note_km=f"បន្ទាត់ {ln_lbl} កាត់តាម {anchor_name} និងមានវ៉ិចទ័រប្រាប់ទិស",
+        inline_note_en=f"line {ln_lbl} passes through {anchor_name} with direction vector",
+        explanation_km=ln_km,
+        explanation_en=ln_en,
+    )
+    ctx.add_step(
+        param_cases,
+        connector_km="គេបាន",
+        inline_note_km="សមីការប៉ារ៉ាម៉ែត្រ",
+        inline_note_en="parametric equation",
+        explanation_km=ln_km,
+        explanation_en=ln_en,
+    )
+
+    all_nonzero = all(sp.simplify(dv) != 0 for dv in dir_vec)
+    sym_tex: Optional[str] = None
+    if all_nonzero:
+        ratios = [
+            _format_symmetric_ratio(var_n, p0, dv)
+            for var_n, p0, dv in zip(axis_names, anchor_pt, dir_vec)
+        ]
+        # Verify symmetric ratios equal `t` identically
+        for expr_t, p0, dv in zip(param_exprs, anchor_pt, dir_vec):
+            if sp.simplify((expr_t - p0) / dv - t_sym) != 0:
+                raise VectorInputError(
+                    kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                    kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+                )
+        sym_tex = " = ".join(ratios)
+        ctx.add_step(
+            rf"{ln_lbl}:\; {sym_tex}",
+            connector_km="នោះ",
+            inline_note_km="សមីការឆ្លុះ",
+            inline_note_en="symmetric equation",
+            explanation_km=ln_km,
+            explanation_en=ln_en,
+        )
+        final_tex = rf"{param_cases},\;\; {sym_tex}"
+    else:
+        final_tex = param_cases
+
+    ctx.results["line_equation"] = {
+        "label": line_label,
+        "direction": [_tex(c) for c in dir_vec],
+        "parametric_latex": param_cases,
+        "symmetric_latex": sym_tex,
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_point_to_plane_distance(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if ctx.dimension != 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
+        )
+
+    pt_name = (op.point or op.from_pt or "").strip()
+    if not pt_name:
+        raise VectorInputError(
+            "ខ្វះចំណុចសម្រាប់គណនាចម្ងាយទៅប្លង់។",
+            "Missing point name for point_to_plane_distance.",
+        )
+    m_pt = ctx.get_point(pt_name)
+    plane_label = (op.label or "P").strip().strip("()") or "P"
+
+    if op.plane_coeffs is not None:
+        if len(op.plane_coeffs) != 4:
+            raise VectorInputError(
+                "សមីការប្លង់ត្រូវមានមេគុណ ៤ គឺ (a, b, c, d) សម្រាប់ ax + by + cz + d = 0។",
+                "plane_coeffs must contain 4 scalars [a, b, c, d] for ax + by + cz + d = 0.",
+            )
+        a, b, c, d = (parse_exact_scalar_input(v) for v in op.plane_coeffs)
+        if _is_zero_vec((a, b, c)):
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_KM,
+                kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_EN,
+            )
+        eq_tex = _plane_eq_tex(a, b, c, d)
+    elif op.points and len(op.points) == 3:
+        a_n, b_n, c_n = (p.strip() for p in op.points)
+        if not op.label:
+            plane_label = f"{a_n}{b_n}{c_n}"
+        a, b, c, d, eq_tex = _compute_plane_from_three_points(
+            ctx, a_n, b_n, c_n, plane_label
+        )
+    else:
+        raise VectorInputError(
+            "ខ្វះមេគុណប្លង់ (a, b, c, d) ឬចំណុច ៣ កំណត់ប្លង់សម្រាប់គណនាចម្ងាយ។",
+            "Missing plane_coeffs [a, b, c, d] or 3 points defining the plane.",
+        )
+
+    num_val = sp.simplify(a * m_pt[0] + b * m_pt[1] + c * m_pt[2] + d)
+    abs_num = sp.simplify(sp.Abs(num_val))
+    den_sq = sp.simplify(a**2 + b**2 + c**2)
+    dist = sp.radsimp(sp.simplify(abs_num / sp.sqrt(den_sq)))
+
+    # Independent SymPy Matrix verification
+    truth = sp.simplify(
+        sp.Abs(a * m_pt[0] + b * m_pt[1] + c * m_pt[2] + d) / sp.Matrix([a, b, c]).norm()
+    )
+    if sp.simplify(dist - truth) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+
+    pl_lbl = f"({plane_label})"
+    exp_km, exp_en = kp.vec3d_distance_formula_explanation()
+    sub_num = (
+        f"{_wrap_factor(a)}{_wrap_factor(m_pt[0])} + "
+        f"{_wrap_factor(b)}{_wrap_factor(m_pt[1])} + "
+        f"{_wrap_factor(c)}{_wrap_factor(m_pt[2])} + {_wrap_factor(d)}"
+    )
+    sub_den = rf"\sqrt{{{_paren_if_neg(a)}^2 + {_paren_if_neg(b)}^2 + {_paren_if_neg(c)}^2}}"
+
+    if op.plane_coeffs is not None:
+        ctx.add_step(
+            rf"{pl_lbl}:\; {eq_tex}",
+            connector_km="គេមាន",
+            explanation_km=exp_km,
+            explanation_en=exp_en,
+        )
+    ctx.add_step(
+        rf"d\left({pt_name},\; {pl_lbl}\right) = \frac{{|ax_0 + by_0 + cz_0 + d|}}{{\sqrt{{a^2 + b^2 + c^2}}}}",
+        connector_km="តាមរូបមន្ត",
+        explanation_km=exp_km,
+        explanation_en=exp_en,
+    )
+    ctx.add_step(
+        rf"d\left({pt_name},\; {pl_lbl}\right) = \frac{{|{sub_num}|}}{{{sub_den}}} = \frac{{|{_tex(num_val)}|}}{{\sqrt{{{_tex(den_sq)}}}}} = {_tex(dist)}",
+        connector_km="គេបាន",
+        explanation_km=exp_km,
+        explanation_en=exp_en,
+    )
+
+    final_tex = rf"d\left({pt_name},\; {pl_lbl}\right) = {_tex(dist)}"
+    ctx.results["point_to_plane_distance"] = {
+        "point": pt_name,
+        "plane_label": plane_label,
+        "plane_coeffs": [_tex(a), _tex(b), _tex(c), _tex(d)],
+        "distance_latex": _tex(dist),
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_sphere_equation(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if ctx.dimension != 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
+        )
+
+    sphere_label = (op.label or "S").strip().strip("()") or "S"
+    sp_lbl = f"({sphere_label})"
+    sp_km, sp_en = kp.vec3d_sphere_equation_explanation()
+    surface_check_pts: list[VecN] = []
+
+    # Mode 1: Center + Radius
+    if op.radius is not None:
+        c_name = (op.center or op.point or (op.points[0] if op.points else "")).strip()
+        if not c_name:
+            raise VectorInputError(
+                "ខ្វះចំណុចផ្ចិតស្វ៊ែរ។",
+                "Missing center point for sphere_equation.",
+            )
+        center_pt = ctx.get_point(c_name)
+        radius = parse_exact_scalar_input(op.radius)
+        if not radius.is_real or radius <= 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_KM,
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_EN,
+            )
+        r_sq = sp.simplify(radius**2)
+        ctx.add_step(
+            rf"{c_name}{_plain_tuple_tex(center_pt)},\; R = {_tex(radius)}",
+            connector_km="ដោយ",
+            inline_note_km=f"ស្វ៊ែរ {sp_lbl} មានផ្ចិត {c_name} និងកាំ R",
+            inline_note_en=f"sphere {sp_lbl} has center {c_name} and radius R",
+            explanation_km=sp_km,
+            explanation_en=sp_en,
+        )
+
+    # Mode 2: Center + Point on Sphere
+    elif op.surface_point or (op.center and (op.to_pt or (op.points and len(op.points) == 1))):
+        c_name = (op.center or op.point or "").strip()
+        s_name = (op.surface_point or op.to_pt or (op.points[0] if op.points else "")).strip()
+        if not c_name or not s_name:
+            raise VectorInputError(
+                "ខ្វះផ្ចិត ឬចំណុចលើស្វ៊ែរ។",
+                "Missing center or surface point for sphere_equation.",
+            )
+        center_pt = ctx.get_point(c_name)
+        surf_pt = ctx.get_point(s_name)
+        surface_check_pts.append(surf_pt)
+        _, rad_vec = ctx.resolve_vector(f"{c_name}{s_name}", emit_if_point_pair=True)
+        r_sq = sp.simplify(sum(c**2 for c in rad_vec))
+        if r_sq == 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_KM,
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_EN,
+            )
+        radius = sp.simplify(sp.sqrt(r_sq))
+        raw_sq = " + ".join(f"{_paren_if_neg(c)}^2" for c in rad_vec)
+        ctx.add_step(
+            rf"R = {c_name}{s_name} = \sqrt{{{raw_sq}}} = {_tex(radius)} \Rightarrow R^2 = {_tex(r_sq)}",
+            connector_km="គេបាន",
+            explanation_km=sp_km,
+            explanation_en=sp_en,
+        )
+
+    # Mode 3: Diameter AB
+    elif op.diameter or (op.points and len(op.points) == 2) or (op.from_pt and op.to_pt):
+        if op.diameter:
+            a_n, b_n = op.diameter[0].strip(), op.diameter[1].strip()
+        elif op.points and len(op.points) == 2:
+            a_n, b_n = op.points[0].strip(), op.points[1].strip()
+        else:
+            a_n, b_n = (op.from_pt or "").strip(), (op.to_pt or "").strip()
+        a_pt = ctx.get_point(a_n)
+        b_pt = ctx.get_point(b_n)
+        surface_check_pts.extend([a_pt, b_pt])
+
+        mid_mat = (_mat(a_pt) + _mat(b_pt)) * sp.Rational(1, 2)
+        center_pt = tuple(sp.simplify(mid_mat[i]) for i in range(3))
+        diff_ab = _vec_sub(b_pt, a_pt)
+        ab_sq = sp.simplify(sum(c**2 for c in diff_ab))
+        if ab_sq == 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_KM,
+                kp.UNSUPPORTED_VEC3D_INVALID_RADIUS_EN,
+            )
+        r_sq = sp.simplify(ab_sq * sp.Rational(1, 4))
+        radius = sp.simplify(sp.sqrt(r_sq))
+
+        mid_sub = r",\; ".join(
+            rf"\frac{{{_add_expr_tex(ai, bi)}}}{{2}}" for ai, bi in zip(a_pt, b_pt)
+        )
+        ctx.add_step(
+            rf"I\left({mid_sub}\right) = I{_plain_tuple_tex(center_pt)}",
+            connector_km="គេបាន",
+            inline_note_km=f"ផ្ចិតស្វ៊ែរជាចំណុចកណ្តាលនៃអង្កត់ផ្ចិត {a_n}{b_n}",
+            inline_note_en=f"center is midpoint of diameter {a_n}{b_n}",
+            explanation_km=sp_km,
+            explanation_en=sp_en,
+        )
+        ctx.add_step(
+            rf"R = \frac{{{a_n}{b_n}}}{{2}} = \frac{{\sqrt{{{_tex(ab_sq)}}}}}{{2}} = {_tex(radius)} \Rightarrow R^2 = {_tex(r_sq)}",
+            connector_km="គេបាន",
+            explanation_km=sp_km,
+            explanation_en=sp_en,
+        )
+    else:
+        raise VectorInputError(
+            "ខ្វះទិន្នន័យសម្រាប់សរសេរសមីការស្វ៊ែរ (ផ្ចិត+កាំ, ផ្ចិត+ចំណុច, ឬអង្កត់ផ្ចិត AB)។",
+            "Missing sphere definition (center+radius, center+surface_point, or diameter AB).",
+        )
+
+    cx, cy, cz = center_pt
+    d_c = sp.simplify(-2 * cx)
+    e_c = sp.simplify(-2 * cy)
+    f_c = sp.simplify(-2 * cz)
+    g_c = sp.simplify(cx**2 + cy**2 + cz**2 - r_sq)
+
+    # Independent SymPy algebraic equivalence + surface point verification
+    xs, ys, zs = sp.symbols("x y z", real=True)
+    std_poly = (xs - cx) ** 2 + (ys - cy) ** 2 + (zs - cz) ** 2 - r_sq
+    gen_poly = xs**2 + ys**2 + zs**2 + d_c * xs + e_c * ys + f_c * zs + g_c
+    if sp.expand(std_poly - gen_poly) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    for pt in surface_check_pts:
+        if sp.simplify(std_poly.subs({xs: pt[0], ys: pt[1], zs: pt[2]})) != 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+            )
+
+    std_eq = (
+        f"{_format_sphere_sq_term('x', cx)} + "
+        f"{_format_sphere_sq_term('y', cy)} + "
+        f"{_format_sphere_sq_term('z', cz)} = {_tex(r_sq)}"
+    )
+    gen_eq = _sphere_general_eq_tex(d_c, e_c, f_c, g_c)
+
+    ctx.add_step(
+        rf"{sp_lbl}:\; {std_eq}",
+        connector_km="គេបាន",
+        inline_note_km="ទម្រង់ស្តង់ដា",
+        inline_note_en="standard form",
+        explanation_km=sp_km,
+        explanation_en=sp_en,
+    )
+    ctx.add_step(
+        rf"\Rightarrow {sp_lbl}:\; {gen_eq}",
+        is_continuation=True,
+        inline_note_km="ទម្រង់ទូទៅ",
+        inline_note_en="general form",
+        explanation_km=sp_km,
+        explanation_en=sp_en,
+    )
+
+    final_tex = rf"{sp_lbl}:\; {std_eq} \iff {gen_eq}"
+    ctx.results["sphere_equation"] = {
+        "label": sphere_label,
+        "center": [_tex(cx), _tex(cy), _tex(cz)],
+        "radius_latex": _tex(radius),
+        "radius_sq_latex": _tex(r_sq),
+        "standard_latex": std_eq,
+        "general_latex": gen_eq,
+    }
+    ctx.conclusions.append(final_tex)
+
+
 def run_vector_solve(request: VectorSolveRequest) -> VectorSolveResponse:
     """Execute a structured 2D/3D vector request with full SymPy verification."""
     ctx = _validate_and_build_context(request)
@@ -1172,6 +1854,14 @@ def run_vector_solve(request: VectorSolveRequest) -> VectorSolveResponse:
             _exec_triangle_area(ctx, op)
         elif op.kind == "parallelogram_area":
             _exec_parallelogram_area(ctx, op)
+        elif op.kind == "plane_equation":
+            _exec_plane_equation(ctx, op)
+        elif op.kind == "line_equation":
+            _exec_line_equation(ctx, op)
+        elif op.kind == "point_to_plane_distance":
+            _exec_point_to_plane_distance(ctx, op)
+        elif op.kind == "sphere_equation":
+            _exec_sphere_equation(ctx, op)
 
     final_answer = r", \quad ".join(ctx.conclusions)
     exp_km, exp_en = kp.vec3d_vectors_from_points_explanation()

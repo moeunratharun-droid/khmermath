@@ -267,7 +267,7 @@ def test_cross_product_collinear_and_areas():
     )
     assert col_no.status_code == 200
     assert col_no.json()["results"]["collinear"]["is_collinear"] is False
-    assert "មិនរត់ត្រង់ជួរ" in col_no.json()["final_answer_latex"]
+    assert "រត់មិនត្រង់ជួរទេ" in col_no.json()["final_answer_latex"]
 
     # Triangle area with exact fraction + radical: AB=(1,1,0), AC=(1,0,1) -> ABxAC=(1,-1,-1), norm=sqrt(3), S=sqrt(3)/2
     area_res = client.post(
@@ -432,3 +432,307 @@ def test_non_vector_queries_never_misroute_to_vectors():
         resp = route_and_solve(expr)
         assert resp.status == "solved", f"Failed on {expr}"
         assert resp.domain == expected_domain, f"Misrouted {expr} to {resp.domain}"
+
+
+# ---------------------------------------------------------------------------
+# 9. Grade 12 Space Geometry: Plane, Line, Point-to-Plane Distance & Sphere
+# ---------------------------------------------------------------------------
+
+def test_live_scan_regression_abc_non_collinear_and_plane_equation():
+    """
+    Exact live-scan regression case: A(1,0,1), B(2,1,2), C(2,3,1)
+      AB = (1, 1, 1), AC = (1, 3, 0), AB x AC = (-3, 1, 2) != (0, 0, 0)
+      -> Non-collinear ('រត់មិនត្រង់ជួរទេ')
+      -> Plane (ABC): 3x - y - 2z - 1 = 0
+    Also tests accepting `'collinearity'` alias cleanly.
+    """
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [1, 0, 1],
+                "B": [2, 1, 2],
+                "C": [2, 3, 1],
+            },
+            "operations": [
+                {"kind": "collinearity", "points": ["A", "B", "C"]},
+                {"kind": "plane_equation", "points": ["A", "B", "C"], "label": "P"},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["verified"] is True
+
+    col = body["results"]["collinear"]
+    assert col["is_collinear"] is False
+
+    plane = body["results"]["plane_equation"]
+    assert plane["coeffs"] == ["3", "-1", "-2", "-1"]
+    assert plane["equation_latex"] == "3x - y - 2z - 1 = 0"
+
+    all_latex = "\n".join(s["formal_latex"] for s in body["steps"])
+    assert r"\overrightarrow{AB}" in all_latex and "(1, 1, 1)" in all_latex
+    assert r"\overrightarrow{AC}" in all_latex and "(1, 3, 0)" in all_latex
+    assert "(-3, 1, 2)" in all_latex
+    assert "3x - y - 2z - 1 = 0" in body["final_answer_latex"]
+    assert "រត់មិនត្រង់ជួរទេ" in body["final_answer_latex"]
+
+
+def test_plane_equation_point_normal_and_collinear_guard():
+    # Point + explicit normal vector with GCD simplification: n = (2, -4, 6) through M(1, 2, -1)
+    # 2(x-1) - 4(y-2) + 6(z+1) = 0 => 2x - 4y + 6z + 12 = 0 => x - 2y + 3z + 6 = 0
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"M": [1, 2, -1]},
+            "operations": [
+                {
+                    "kind": "plane_equation",
+                    "point": "M",
+                    "normal": [2, -4, 6],
+                    "label": "P",
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200
+    plane = res.json()["results"]["plane_equation"]
+    assert plane["coeffs"] == ["1", "-2", "3", "6"]
+    assert plane["equation_latex"] == "x - 2y + 3z + 6 = 0"
+
+    # Point + perpendicular vector AB: plane through M(0, 1, 2) perp to AB where A(1,0,0), B(2,2,1) -> AB=(1,2,1)
+    res_vec = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, 0, 0], "B": [2, 2, 1], "M": [0, 1, 2]},
+            "operations": [
+                {"kind": "plane_equation", "point": "M", "vec": "AB", "label": "Q"}
+            ],
+        },
+    )
+    assert res_vec.status_code == 200
+    assert res_vec.json()["results"]["plane_equation"]["coeffs"] == ["1", "2", "1", "-4"]
+
+    # Collinear 3-point guard -> clean HTTP 400 (never 500)
+    bad_col = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, 2, 3], "B": [2, 4, 6], "C": [3, 6, 9]},
+            "operations": [{"kind": "plane_equation", "points": ["A", "B", "C"]}],
+        },
+    )
+    assert bad_col.status_code == 400
+    assert bad_col.json()["status"] == "error"
+    assert bad_col.json()["message_km"]
+
+    # 2D guard -> clean HTTP 400
+    bad_2d = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, 0], "B": [2, 1], "C": [3, 5]},
+            "operations": [{"kind": "plane_equation", "points": ["A", "B", "C"]}],
+        },
+    )
+    assert bad_2d.status_code == 400
+    assert "3D" in bad_2d.json()["message_en"]
+
+
+def test_line_equation_nonzero_and_zero_component_guards():
+    # Nonzero direction components -> both parametric AND symmetric forms
+    # A(1, -2, 0), B(3, 1, -2) -> AB = (2, 3, -2)
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, -2, 0], "B": [3, 1, -2]},
+            "operations": [
+                {"kind": "line_equation", "from_pt": "A", "to_pt": "B", "label": "d"}
+            ],
+        },
+    )
+    assert res.status_code == 200
+    ln = res.json()["results"]["line_equation"]
+    assert ln["direction"] == ["2", "3", "-2"]
+    assert r"\begin{cases}" in ln["parametric_latex"]
+    assert "x = 1 + 2t" in ln["parametric_latex"]
+    assert "y = -2 + 3t" in ln["parametric_latex"]
+    assert "z = -2t" in ln["parametric_latex"]
+    assert ln["symmetric_latex"] is not None
+    assert r"\frac{x - 1}{2} = \frac{y + 2}{3} = \frac{z}{-2}" == ln["symmetric_latex"]
+
+    # Zero direction component (u = (1, 0, -2)) -> parametric only, NO symmetric div-by-zero
+    res_zero = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"M": [2, 5, -1]},
+            "operations": [
+                {
+                    "kind": "line_equation",
+                    "point": "M",
+                    "direction": [1, 0, -2],
+                    "label": "d",
+                }
+            ],
+        },
+    )
+    assert res_zero.status_code == 200
+    ln0 = res_zero.json()["results"]["line_equation"]
+    assert ln0["symmetric_latex"] is None
+    assert "y = 5" in ln0["parametric_latex"]
+    assert r"\frac" not in res_zero.json()["final_answer_latex"]
+
+    # Coincident points -> zero direction -> clean HTTP 400
+    bad_zero_dir = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, 2, 3], "B": [1, 2, 3]},
+            "operations": [{"kind": "line_equation", "from_pt": "A", "to_pt": "B"}],
+        },
+    )
+    assert bad_zero_dir.status_code == 400
+    assert bad_zero_dir.json()["status"] == "error"
+
+    # 2D line support works cleanly
+    res_2d = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [1, 2], "B": [4, 5]},
+            "operations": [{"kind": "line_equation", "from_pt": "A", "to_pt": "B"}],
+        },
+    )
+    assert res_2d.status_code == 200
+    assert res_2d.json()["dimension"] == 2
+    assert res_2d.json()["results"]["line_equation"]["symmetric_latex"] == r"\frac{x - 1}{3} = \frac{y - 2}{3}"
+
+
+def test_point_to_plane_distance_explicit_and_three_point_plane():
+    # Exact rationalized radical: d(O(0,0,0), 3x - y - 2z - 1 = 0) = 1 / sqrt(14) = sqrt(14)/14
+    res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"O": [0, 0, 0]},
+            "operations": [
+                {
+                    "kind": "point_to_plane_distance",
+                    "point": "O",
+                    "plane_coeffs": [3, -1, -2, -1],
+                    "label": "P",
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200
+    d_res = res.json()["results"]["point_to_plane_distance"]
+    assert d_res["distance_latex"] == r"\frac{\sqrt{14}}{14}"
+    assert r"\frac{\sqrt{14}}{14}" in res.json()["final_answer_latex"]
+
+    # 3-point plane mode: same plane via A(1,0,1), B(2,1,2), C(2,3,1) and point O(0,0,0)
+    res_3pt = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "O": [0, 0, 0],
+                "A": [1, 0, 1],
+                "B": [2, 1, 2],
+                "C": [2, 3, 1],
+            },
+            "operations": [
+                {
+                    "kind": "point_to_plane_distance",
+                    "point": "O",
+                    "points": ["A", "B", "C"],
+                }
+            ],
+        },
+    )
+    assert res_3pt.status_code == 200
+    assert res_3pt.json()["results"]["point_to_plane_distance"]["distance_latex"] == r"\frac{\sqrt{14}}{14}"
+
+    # Zero normal guard -> clean HTTP 400
+    bad_norm = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"O": [0, 0, 0]},
+            "operations": [
+                {
+                    "kind": "point_to_plane_distance",
+                    "point": "O",
+                    "plane_coeffs": [0, 0, 0, 5],
+                }
+            ],
+        },
+    )
+    assert bad_norm.status_code == 400
+    assert bad_norm.json()["status"] == "error"
+
+
+def test_sphere_equation_all_three_modes_and_invalid_radius_guard():
+    # Mode 1: Center I(1, -2, 3) + radius R = 4 -> R^2 = 16
+    # (x - 1)^2 + (y + 2)^2 + (z - 3)^2 = 16 <=> x^2 + y^2 + z^2 - 2x + 4y - 6z - 2 = 0
+    res1 = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"I": [1, -2, 3]},
+            "operations": [
+                {"kind": "sphere_equation", "center": "I", "radius": 4, "label": "S"}
+            ],
+        },
+    )
+    assert res1.status_code == 200
+    s1 = res1.json()["results"]["sphere_equation"]
+    assert s1["radius_latex"] == "4"
+    assert s1["standard_latex"] == "(x - 1)^2 + (y + 2)^2 + (z - 3)^2 = 16"
+    assert s1["general_latex"] == "x^2 + y^2 + z^2 - 2x + 4y - 6z - 2 = 0"
+
+    # Mode 2: Center I(1, 0, -1) + surface point A(2, 2, 1) -> IA = (1, 2, 2), R = 3, R^2 = 9
+    res2 = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"I": [1, 0, -1], "A": [2, 2, 1]},
+            "operations": [
+                {"kind": "sphere_equation", "center": "I", "surface_point": "A"}
+            ],
+        },
+    )
+    assert res2.status_code == 200
+    s2 = res2.json()["results"]["sphere_equation"]
+    assert s2["radius_latex"] == "3"
+    assert s2["standard_latex"] == "(x - 1)^2 + y^2 + (z + 1)^2 = 9"
+    assert s2["general_latex"] == "x^2 + y^2 + z^2 - 2x + 2z - 7 = 0"
+
+    # Mode 3: Diameter AB with A(0, 2, 0), B(2, 0, 4) -> center I(1, 1, 2), AB=(2,-2,4), AB^2=24 -> R^2=6, R=sqrt(6)
+    res3 = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 2, 0], "B": [2, 0, 4]},
+            "operations": [{"kind": "sphere_equation", "diameter": ["A", "B"]}],
+        },
+    )
+    assert res3.status_code == 200
+    s3 = res3.json()["results"]["sphere_equation"]
+    assert s3["center"] == ["1", "1", "2"]
+    assert s3["radius_latex"] == r"\sqrt{6}"
+    assert s3["standard_latex"] == "(x - 1)^2 + (y - 1)^2 + (z - 2)^2 = 6"
+    assert s3["general_latex"] == "x^2 + y^2 + z^2 - 2x - 2y - 4z = 0"
+
+    # Invalid radius R <= 0 -> clean HTTP 400
+    bad_r = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"I": [1, 2, 3]},
+            "operations": [{"kind": "sphere_equation", "center": "I", "radius": -2}],
+        },
+    )
+    assert bad_r.status_code == 400
+    assert bad_r.json()["status"] == "error"
+
+    bad_r0 = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"I": [1, 2, 3]},
+            "operations": [{"kind": "sphere_equation", "center": "I", "radius": 0}],
+        },
+    )
+    assert bad_r0.status_code == 400
+    assert bad_r0.json()["status"] == "error"

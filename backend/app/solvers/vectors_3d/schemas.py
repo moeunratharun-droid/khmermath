@@ -39,27 +39,47 @@ VectorOperationKind = Literal[
     "collinear",
     "triangle_area",
     "parallelogram_area",
+    "plane_equation",
+    "line_equation",
+    "point_to_plane_distance",
+    "sphere_equation",
 ]
 
 
 class VectorOperationInput(BaseModel):
-    """One requested vector operation inside a structured `/api/vectors/solve` payload."""
+    """One requested vector or space-geometry operation inside `/api/vectors/solve`."""
 
     kind: VectorOperationKind
-    # Point-pair fields (point_vector, magnitude, midpoint)
+    # Point-pair fields (point_vector, magnitude, midpoint, line_equation, sphere_equation)
     from_pt: Optional[str] = Field(default=None, max_length=12)
     to_pt: Optional[str] = Field(default=None, max_length=12)
     pairs: Optional[list[tuple[str, str]]] = Field(default=None, max_length=16)
-    # Vector operands (magnitude, dot, orthogonal, angle, cross, parallelogram_area)
+    # Vector operands (magnitude, dot, orthogonal, angle, cross, parallelogram_area, plane_equation, line_equation)
     vec: Optional[str] = Field(default=None, max_length=16)
     u: Optional[str] = Field(default=None, max_length=16)
     v: Optional[str] = Field(default=None, max_length=16)
     # Linear combination
     terms: Optional[list[LinearCombinationTerm]] = Field(default=None, max_length=8)
-    # Multi-point geometry (collinear, triangle_area, parallelogram_area, right_triangle, parallelogram_vertex)
+    # Multi-point geometry (collinear, triangle_area, parallelogram_area, right_triangle, parallelogram_vertex, plane_equation, point_to_plane_distance)
     points: Optional[list[str]] = Field(default=None, max_length=4)
     at_vertex: Optional[str] = Field(default=None, max_length=12)
     label: Optional[str] = Field(default=None, max_length=12)
+    # Additive Grade 12 Space Geometry fields (plane, line, point-to-plane distance, sphere)
+    point: Optional[str] = Field(default=None, max_length=12)
+    normal: Optional[list[ScalarInput]] = Field(default=None, max_length=3)
+    direction: Optional[list[ScalarInput]] = Field(default=None, max_length=3)
+    plane_coeffs: Optional[list[ScalarInput]] = Field(default=None, max_length=4)
+    radius: Optional[ScalarInput] = None
+    center: Optional[str] = Field(default=None, max_length=12)
+    surface_point: Optional[str] = Field(default=None, max_length=12)
+    diameter: Optional[tuple[str, str]] = None
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _normalize_kind_aliases(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip().lower() == "collinearity":
+            return "collinear"
+        return value
 
 
 class VectorSolveRequest(BaseModel):

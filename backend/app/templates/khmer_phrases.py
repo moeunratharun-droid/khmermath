@@ -2159,6 +2159,36 @@ def vec3d_parallelogram_area_explanation() -> tuple[str, str]:
     )
 
 
+UNSUPPORTED_VEC3D_ONLY_3D_KM = (
+    "ប្រមាណវិធីធរណីមាត្រក្នុងលំហនេះកំណត់សម្រាប់តែវិមាត្រ 3D ប៉ុណ្ណោះ។"
+)
+UNSUPPORTED_VEC3D_ONLY_3D_EN = (
+    "This space geometry operation is only defined in 3D."
+)
+UNSUPPORTED_VEC3D_INVALID_RADIUS_KM = (
+    "កាំស្វ៊ែរ R ត្រូវតែជាចំនួនពិតវិជ្ជមានដាច់ខាត (R > 0)។"
+)
+UNSUPPORTED_VEC3D_INVALID_RADIUS_EN = (
+    "Sphere radius R must be strictly positive (R > 0)."
+)
+
+
+def vec3d_line_equation_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បន្ទាត់កាត់តាមចំណុច M(x₀, y₀, z₀) និងមានវ៉ិចទ័រប្រាប់ទិស u⃗ = (a, b, c) មានសមីការប៉ារ៉ាម៉ែត្រ x = x₀ + at, y = y₀ + bt, z = z₀ + ct (t ∈ ℝ)។",
+        "A line through M(x₀, y₀, z₀) with direction vector u = (a, b, c) has parametric equations x = x₀ + at, y = y₀ + bt, z = z₀ + ct (t ∈ ℝ).",
+    )
+
+
+def vec3d_sphere_equation_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ស្វ៊ែរ (S) ផ្ចិត I(a, b, c) កាំ R > 0 មានសមីការស្តង់ដា (x - a)² + (y - b)² + (z - c)² = R²។",
+        "A sphere (S) with center I(a, b, c) and radius R > 0 has standard equation (x - a)² + (y - b)² + (z - c)² = R².",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Batch 5B — Formula Probability (Grade 11–12 MoEYS & BacII)
 # ---------------------------------------------------------------------------

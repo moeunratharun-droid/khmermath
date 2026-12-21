@@ -155,7 +155,7 @@ def test_vector_ocr_partial_scan_keeps_supported_tasks_and_lists_unsupported(
                 # Malformed task referencing undefined point Z -> filtered cleanly
                 {"kind": "dot", "u": "AB", "v": "AZ"},
             ],
-            "unsupported_questions": ["រកសមីការប្លង់ (ABC)"],
+            "unsupported_questions": ["រកបន្ទាត់ប្រសព្វរវាងប្លង់ (P) និងប្លង់ (Q)"],
             "notes": "សូមពិនិត្យសញ្ញា -1/2 នៃចំណុច A",
         }
     )
@@ -174,7 +174,7 @@ def test_vector_ocr_partial_scan_keeps_supported_tasks_and_lists_unsupported(
     assert len(body["tasks"]) == 2
     assert body["tasks"][0]["pairs"] == [["A", "B"], ["A", "C"]]
     assert body["tasks"][1]["kind"] == "triangle_area"
-    assert body["unsupported_questions"] == ["រកសមីការប្លង់ (ABC)"]
+    assert body["unsupported_questions"] == ["រកបន្ទាត់ប្រសព្វរវាងប្លង់ (P) និងប្លង់ (Q)"]
     assert body["notes"] is not None
 
 
@@ -285,3 +285,165 @@ def test_vector_ocr_rejects_invalid_mime_non_vector_and_malformed_json(
     )
     assert inj.status_code == 400
     assert inj.json()["status"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# 5. Live-Scan Regression: Negated Collinearity + 3-Point Plane Equation
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_live_scan_non_collinear_and_plane_solves_end_to_end(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Mock Vision returning the scanned BacII problem:
+      A(1,0,1), B(2,1,2), C(2,3,1)
+      1) ទាញថាបីចំណុច A, B, C រត់មិនត្រង់ជួរទេ
+      2) សរសេរសមីការប្លង់មួយដែលកាត់តាម A, B, C
+    Verify BOTH map into `tasks`, `unsupported_questions == []`, and feed
+    straight into `POST /api/vectors/solve` with HTTP 200.
+    """
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "0", "z": "1"},
+                {"label": "B", "x": "2", "y": "1", "z": "2"},
+                {"label": "C", "x": "2", "y": "3", "z": "1"},
+            ],
+            "tasks": [
+                {"kind": "collinear", "points": ["A", "B", "C"]},
+                {"kind": "plane_equation", "points": ["A", "B", "C"], "label": "P"},
+            ],
+            "unsupported_questions": [],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert [t["kind"] for t in ocr_body["tasks"]] == ["collinear", "plane_equation"]
+
+    solve_payload = {
+        "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+        "operations": ocr_body["tasks"],
+    }
+    solve_res = client.post("/api/vectors/solve", json=solve_payload)
+    assert solve_res.status_code == 200
+    solve_body = solve_res.json()
+    assert solve_body["status"] == "solved"
+    assert solve_body["verified"] is True
+    assert solve_body["results"]["collinear"]["is_collinear"] is False
+    assert solve_body["results"]["plane_equation"]["equation_latex"] == "3x - y - 2z - 1 = 0"
+    assert "រត់មិនត្រង់ជួរទេ" in solve_body["final_answer_latex"]
+
+
+def test_vector_ocr_rescues_negated_collinearity_and_plane_from_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Even if Gemini Vision mistakenly places negated Khmer collinearity or a 3-point
+    plane equation into `unsupported_questions`, post-processing rescues BOTH cleanly
+    into `tasks` with `unsupported_questions == []` and solves with HTTP 200.
+    """
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "0", "z": "1"},
+                {"label": "B", "x": "2", "y": "1", "z": "2"},
+                {"label": "C", "x": "2", "y": "3", "z": "1"},
+            ],
+            "tasks": [],
+            "unsupported_questions": [
+                "ទាញថាបីចំណុច A, B, C រត់មិនត្រង់ជួរទេ",
+                "សរសេរសមីការប្លង់មួយដែលកាត់តាម A, B, C",
+            ],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert [t["kind"] for t in ocr_body["tasks"]] == ["collinear", "plane_equation"]
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    assert solve_res.json()["results"]["plane_equation"]["equation_latex"] == "3x - y - 2z - 1 = 0"
+
+
+def test_vector_ocr_maps_line_distance_and_sphere_tasks_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "O", "x": "0", "y": "0", "z": "0"},
+                {"label": "A", "x": "1", "y": "0", "z": "1"},
+                {"label": "B", "x": "2", "y": "1", "z": "2"},
+                {"label": "C", "x": "2", "y": "3", "z": "1"},
+            ],
+            "tasks": [
+                {"kind": "line_equation", "from_pt": "A", "to_pt": "B", "label": "d"},
+                {
+                    "kind": "point_to_plane_distance",
+                    "point": "O",
+                    "plane_coeffs": ["3", "-1", "-2", "-1"],
+                    "label": "P",
+                },
+                {"kind": "sphere_equation", "diameter": ["A", "B"], "label": "S"},
+            ],
+            "unsupported_questions": ["គណនាមុំរវាងបន្ទាត់ (d) និងប្លង់ (P)"],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert [t["kind"] for t in ocr_body["tasks"]] == [
+        "line_equation",
+        "point_to_plane_distance",
+        "sphere_equation",
+    ]
+    # Genuinely unsupported angle-between-line-and-plane stays in unsupported_questions
+    assert ocr_body["unsupported_questions"] == ["គណនាមុំរវាងបន្ទាត់ (d) និងប្លង់ (P)"]
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    sb = solve_res.json()
+    assert sb["verified"] is True
+    assert sb["results"]["point_to_plane_distance"]["distance_latex"] == r"\frac{\sqrt{14}}{14}"
+    assert "line_equation" in sb["results"]
+    assert "sphere_equation" in sb["results"]
