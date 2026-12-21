@@ -552,11 +552,11 @@ export const FunctionStudyWorkspace = forwardRef<
       >
         {/* Left Column: Entry Switcher + Manual Builder / Scan + Review Card */}
         <div className="flex flex-col gap-3 lg:sticky lg:top-20 lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 fh-scrollbar">
-          {/* Clean 2-Tab Entry Switcher: Manual vs Scan Function Exercise */}
+          {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
           <div
             role="tablist"
             aria-label="Function study input method"
-            className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-1"
+            className="grid grid-cols-2 border-b border-[var(--fh-border)]"
           >
             <button
               type="button"
@@ -567,13 +567,19 @@ export const FunctionStudyWorkspace = forwardRef<
                 setEntryTab("manual");
                 setScanError(null);
               }}
-              className={`khmer-safe min-h-[44px] rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
                 entryTab === "manual"
-                  ? "border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text)]"
+                  ? "text-[#0075ff] dark:text-[#ffffff]"
                   : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
               }`}
             >
-              {t.fsManualTab}
+              <span>{t.fsManualTab}</span>
+              {entryTab === "manual" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -583,13 +589,19 @@ export const FunctionStudyWorkspace = forwardRef<
                 closeDock();
                 setEntryTab("scan");
               }}
-              className={`khmer-safe min-h-[44px] rounded-xl px-2.5 text-xs font-bold transition-colors sm:text-sm ${
+              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
                 entryTab === "scan"
-                  ? "border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text)]"
+                  ? "text-[#0075ff] dark:text-[#ffffff]"
                   : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
               }`}
             >
-              {t.fsScanTab}
+              <span>{t.fsScanTab}</span>
+              {entryTab === "scan" && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+                />
+              )}
             </button>
           </div>
 
