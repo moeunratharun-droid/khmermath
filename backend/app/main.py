@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.function_study import router as function_study_router
 from app.api.ocr import router as ocr_router
 from app.api.solve import router as solve_router
+from app.api.vectors import router as vectors_router
 
 app = FastAPI(
     title="KhmerMath API",
@@ -46,6 +47,7 @@ app.add_middleware(
 app.include_router(solve_router)
 app.include_router(ocr_router)
 app.include_router(function_study_router)
+app.include_router(vectors_router)
 
 
 @app.get("/health")

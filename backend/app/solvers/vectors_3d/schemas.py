@@ -1,0 +1,92 @@
+"""
+Pydantic v2 Request & Response Schemas for `POST /api/vectors/solve`.
+
+Supports structured 2D and 3D Grade 12 Vector (`វ៉ិចទ័រក្នុងលំហ`) requests
+without altering existing `/api/solve` response contracts.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal, Optional, Union
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.models import SolutionStep
+
+
+ScalarInput = Union[int, float, str]
+MAX_VECTOR_OPS = 16
+MAX_DEFINED_ITEMS = 24
+
+
+class LinearCombinationTerm(BaseModel):
+    """One scalar-weighted vector term `coeff * vec` in a linear combination."""
+
+    coeff: ScalarInput = Field(default=1, description="Exact scalar coefficient (e.g. 2, -3, '1/2')")
+    vec: str = Field(..., min_length=1, max_length=16, description="Vector name (e.g. 'u') or point pair (e.g. 'AB')")
+
+
+VectorOperationKind = Literal[
+    "point_vector",
+    "magnitude",
+    "linear_combination",
+    "midpoint",
+    "parallelogram_vertex",
+    "dot",
+    "orthogonal",
+    "right_triangle",
+    "angle",
+    "cross",
+    "collinear",
+    "triangle_area",
+    "parallelogram_area",
+]
+
+
+class VectorOperationInput(BaseModel):
+    """One requested vector operation inside a structured `/api/vectors/solve` payload."""
+
+    kind: VectorOperationKind
+    # Point-pair fields (point_vector, magnitude, midpoint)
+    from_pt: Optional[str] = Field(default=None, max_length=12)
+    to_pt: Optional[str] = Field(default=None, max_length=12)
+    pairs: Optional[list[tuple[str, str]]] = Field(default=None, max_length=16)
+    # Vector operands (magnitude, dot, orthogonal, angle, cross, parallelogram_area)
+    vec: Optional[str] = Field(default=None, max_length=16)
+    u: Optional[str] = Field(default=None, max_length=16)
+    v: Optional[str] = Field(default=None, max_length=16)
+    # Linear combination
+    terms: Optional[list[LinearCombinationTerm]] = Field(default=None, max_length=8)
+    # Multi-point geometry (collinear, triangle_area, parallelogram_area, right_triangle, parallelogram_vertex)
+    points: Optional[list[str]] = Field(default=None, max_length=4)
+    at_vertex: Optional[str] = Field(default=None, max_length=12)
+    label: Optional[str] = Field(default=None, max_length=12)
+
+
+class VectorSolveRequest(BaseModel):
+    """Structured payload for `POST /api/vectors/solve` (supports both 2D & 3D)."""
+
+    points: dict[str, list[ScalarInput]] = Field(default_factory=dict)
+    vectors: dict[str, list[ScalarInput]] = Field(default_factory=dict)
+    operations: list[VectorOperationInput] = Field(..., min_length=1, max_length=MAX_VECTOR_OPS)
+
+    @field_validator("points", "vectors")
+    @classmethod
+    def _bound_collection_size(
+        cls, value: dict[str, list[ScalarInput]]
+    ) -> dict[str, list[ScalarInput]]:
+        if len(value) > MAX_DEFINED_ITEMS:
+            raise ValueError(f"At most {MAX_DEFINED_ITEMS} definitions are allowed per request.")
+        return value
+
+
+class VectorSolveResponse(BaseModel):
+    """SymPy-verified structured response for `POST /api/vectors/solve`."""
+
+    status: Literal["solved", "error"]
+    dimension: Optional[Literal[2, 3]] = None
+    verified: bool = False
+    steps: list[SolutionStep] = Field(default_factory=list)
+    final_answer_latex: Optional[str] = None
+    results: dict[str, Any] = Field(default_factory=dict)
+    message_km: Optional[str] = None
+    message_en: Optional[str] = None

@@ -2089,6 +2089,74 @@ UNSUPPORTED_VEC3D_COLLINEAR_PLANE_KM = (
 UNSUPPORTED_VEC3D_COLLINEAR_PLANE_EN = (
     "The three points are collinear (AB × AC = 0), so they do not determine a unique plane."
 )
+UNSUPPORTED_VEC3D_DIM_MISMATCH_KM = (
+    "វិមាត្រនៃចំណុច ឬវ៉ិចទ័រមិនត្រូវគ្នាទេ (មិនអាចលាយ 2D និង 3D ក្នុងលំហាត់តែមួយបានឡើយ)។"
+)
+UNSUPPORTED_VEC3D_DIM_MISMATCH_EN = (
+    "Point/vector dimensions do not match (cannot mix 2D and 3D coordinates in the same problem)."
+)
+UNSUPPORTED_VEC3D_CROSS_2D_KM = (
+    "ផលគុណវ៉ិចទ័រ (u⃗ × v⃗) កំណត់សម្រាប់តែវ៉ិចទ័រក្នុងលំហ 3D ប៉ុណ្ណោះ។"
+)
+UNSUPPORTED_VEC3D_CROSS_2D_EN = (
+    "Cross product (u × v) is only defined for 3D vectors."
+)
+
+
+def vec3d_missing_label_error(label: str) -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        f"រកមិនឃើញនិយមន័យនៃចំណុច ឬវ៉ិចទ័រ '{label}' ក្នុងប្រធានលំហាត់ទេ។",
+        f"Point or vector '{label}' is not defined in the problem.",
+    )
+
+
+def vec3d_linear_comb_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "គុណចំនួនពិតនឹងកូអរដោនេនីមួយៗនៃវ៉ិចទ័រ រួចបូក ឬដកតាមអ័ក្សរៀងគ្នា។",
+        "Multiply each vector component by its scalar coefficient, then add or subtract component-wise.",
+    )
+
+
+def vec3d_midpoint_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "កូអរដោនេចំណុចកណ្តាលនៃអង្កត់ AB គឺមធ្យមភាគនៃកូអរដោនេចំណុចចុងទាំងពីរ។",
+        "The midpoint of segment AB is the average of the coordinates of endpoints A and B.",
+    )
+
+
+def vec3d_parallelogram_vertex_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ក្នុងប្រលេឡូក្រាម ABCD គេមានជ្រុងឈមស្រប និងស្មើគ្នា នោះ AB→ = DC→។",
+        "In parallelogram ABCD, opposite directed sides are equal: AB = DC.",
+    )
+
+
+def vec3d_right_triangle_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ត្រីកោណកែងត្រង់កំពូលមួយ លុះត្រាតែផលគុណស្កាលែនៃវ៉ិចទ័រជ្រុងទាំងពីរចេញពីកំពូលនោះស្មើ 0។",
+        "A triangle is right-angled at a vertex if and only if the dot product of the two edge vectors from that vertex is 0.",
+    )
+
+
+def vec3d_collinear_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចំណុចបី A, B, C រត់ត្រង់ជួរ លុះត្រាតែវ៉ិចទ័រ AB→ និង AC→ សមាមាត្រគ្នា (ឬ AB→ × AC→ = 0⃗ ក្នុងលំហ 3D)។",
+        "Three points A, B, C are collinear if and only if AB and AC are parallel (AB × AC = 0 in 3D).",
+    )
+
+
+def vec3d_parallelogram_area_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ក្រឡាផ្ទៃប្រលេឡូក្រាមស្មើណមនៃផលគុណវ៉ិចទ័រនៃជ្រុងជាប់គ្នាពីរ៖ S = ‖AB→ × AD→‖។",
+        "The area of a parallelogram equals the magnitude of the cross product of two adjacent side vectors.",
+    )
 
 
 # ---------------------------------------------------------------------------
