@@ -10,7 +10,11 @@ import {
 } from "react";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
-import type { VectorOperationInput, VectorOperationKind } from "@/lib/api";
+import type {
+  VectorExpectedShape,
+  VectorOperationInput,
+  VectorOperationKind,
+} from "@/lib/api";
 
 export type VectorDimension = 3 | 2;
 type CategoryId = "basic" | "products" | "geometry" | "space";
@@ -18,6 +22,8 @@ type PlaneMode = "three_points" | "point_normal" | "point_vec";
 type LineMode = "two_points" | "point_dir" | "point_vec";
 type DistanceMode = "coeffs" | "three_points";
 type SphereMode = "center_radius" | "center_point" | "diameter";
+type TriangleExpected = "equilateral" | "isosceles" | "right_isosceles" | "auto";
+type QuadExpected = "parallelogram" | "rectangle" | "rhombus" | "square" | "auto";
 
 interface TermDraft {
   coeff: string;
@@ -30,6 +36,8 @@ export const THREE_D_ONLY_KINDS = new Set<VectorOperationKind>([
   "plane_equation",
   "point_to_plane_distance",
   "sphere_equation",
+  "coplanar",
+  "tetrahedron_volume",
 ]);
 
 export function is3DOnlyVectorKind(kind: VectorOperationKind): boolean {
@@ -41,16 +49,20 @@ const CATEGORY_OPS: Record<CategoryId, VectorOperationKind[]> = {
   products: ["dot", "orthogonal", "angle", "cross"],
   geometry: [
     "right_triangle",
+    "triangle_type",
     "collinear",
     "triangle_area",
     "parallelogram_area",
     "parallelogram_vertex",
+    "quadrilateral_type",
   ],
   space: [
     "plane_equation",
     "line_equation",
     "point_to_plane_distance",
     "sphere_equation",
+    "coplanar",
+    "tetrahedron_volume",
   ],
 };
 
@@ -388,6 +400,53 @@ function VectorSheetForm({
     return [p0, p1];
   });
 
+  // BacII Proof & Solid Geometry (triangle_type, coplanar, tetrahedron_volume, quadrilateral_type)
+  const [triExpected, setTriExpected] = useState<TriangleExpected>(() => {
+    const exp = initialOp?.kind === "triangle_type" ? initialOp.expected : undefined;
+    if (
+      exp === "equilateral" ||
+      exp === "isosceles" ||
+      exp === "right_isosceles" ||
+      exp === "auto"
+    ) {
+      return exp;
+    }
+    return "equilateral";
+  });
+
+  const [quadExpected, setQuadExpected] = useState<QuadExpected>(() => {
+    const exp = initialOp?.kind === "quadrilateral_type" ? initialOp.expected : undefined;
+    if (
+      exp === "parallelogram" ||
+      exp === "rectangle" ||
+      exp === "rhombus" ||
+      exp === "square" ||
+      exp === "auto"
+    ) {
+      return exp;
+    }
+    return "auto";
+  });
+
+  const [quadPts, setQuadPts] = useState<[string, string, string, string]>(() => {
+    if (
+      initialOp &&
+      (initialOp.kind === "coplanar" ||
+        initialOp.kind === "tetrahedron_volume" ||
+        initialOp.kind === "quadrilateral_type") &&
+      initialOp.points &&
+      initialOp.points.length === 4
+    ) {
+      return [
+        pickPoint(initialOp.points[0], pointLabels, 0),
+        pickPoint(initialOp.points[1], pointLabels, 1),
+        pickPoint(initialOp.points[2], pointLabels, 2),
+        pickPoint(initialOp.points[3], pointLabels, 3),
+      ];
+    }
+    return [p0, p1, p2, p3];
+  });
+
   const categories: Array<{ id: CategoryId; label: string }> = [
     { id: "basic", label: t.vecCatBasic },
     { id: "products", label: t.vecCatProducts },
@@ -471,6 +530,25 @@ function VectorSheetForm({
         {renderPointSelect(a, (v) => onChange([v, b, c]), `${prefix} 1`)}
         {renderPointSelect(b, (v) => onChange([a, v, c]), `${prefix} 2`)}
         {renderPointSelect(c, (v) => onChange([a, b, v]), `${prefix} 3`)}
+      </div>
+    );
+  }
+
+  function renderQuadPicker(
+    pts: [string, string, string, string],
+    onChange: (next: [string, string, string, string]) => void,
+    prefix: string
+  ) {
+    const a = pickPoint(pts[0], pointLabels, 0);
+    const b = pickPoint(pts[1], pointLabels, 1);
+    const c = pickPoint(pts[2], pointLabels, 2);
+    const d = pickPoint(pts[3], pointLabels, 3);
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {renderPointSelect(a, (v) => onChange([v, b, c, d]), `${prefix} 1`)}
+        {renderPointSelect(b, (v) => onChange([a, v, c, d]), `${prefix} 2`)}
+        {renderPointSelect(c, (v) => onChange([a, b, v, d]), `${prefix} 3`)}
+        {renderPointSelect(d, (v) => onChange([a, b, c, v]), `${prefix} 4`)}
       </div>
     );
   }
@@ -705,6 +783,46 @@ function VectorSheetForm({
         ],
         label: "S",
       });
+      return;
+    }
+
+    if (kind === "triangle_type") {
+      const verts: [string, string, string] = [
+        pickPoint(triplePts[0], pointLabels, 0),
+        pickPoint(triplePts[1], pointLabels, 1),
+        pickPoint(triplePts[2], pointLabels, 2),
+      ];
+      onSave({
+        kind: "triangle_type",
+        points: verts,
+        expected: triExpected as VectorExpectedShape,
+      });
+      return;
+    }
+
+    if (kind === "coplanar" || kind === "tetrahedron_volume") {
+      const verts: [string, string, string, string] = [
+        pickPoint(quadPts[0], pointLabels, 0),
+        pickPoint(quadPts[1], pointLabels, 1),
+        pickPoint(quadPts[2], pointLabels, 2),
+        pickPoint(quadPts[3], pointLabels, 3),
+      ];
+      onSave({ kind, points: verts });
+      return;
+    }
+
+    if (kind === "quadrilateral_type") {
+      const verts: [string, string, string, string] = [
+        pickPoint(quadPts[0], pointLabels, 0),
+        pickPoint(quadPts[1], pointLabels, 1),
+        pickPoint(quadPts[2], pointLabels, 2),
+        pickPoint(quadPts[3], pointLabels, 3),
+      ];
+      onSave({
+        kind: "quadrilateral_type",
+        points: verts,
+        expected: quadExpected as VectorExpectedShape,
+      });
     }
   }
 
@@ -785,7 +903,7 @@ function VectorSheetForm({
               {t.vec3dOnlyHint}:{" "}
               {activeCategory === "products"
                 ? t.vecOpLabels.cross
-                : `${t.vecOpLabels.plane_equation}, ${t.vecOpLabels.point_to_plane_distance}, ${t.vecOpLabels.sphere_equation}`}
+                : `${t.vecOpLabels.plane_equation}, ${t.vecOpLabels.point_to_plane_distance}, ${t.vecOpLabels.sphere_equation}, ${t.vecOpLabels.coplanar}, ${t.vecOpLabels.tetrahedron_volume}`}
             </p>
           )}
 
@@ -1242,6 +1360,61 @@ function VectorSheetForm({
                   {renderPairPicker(sphereDiameter, setSphereDiameter, t.vecDiameterLabel)}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* 18. Triangle Type (2D / 3D) */}
+          {kind === "triangle_type" && (
+            <div className="flex flex-col gap-3">
+              {renderSubModePills(
+                [
+                  { id: "equilateral", label: t.vecTriEquilateral },
+                  { id: "isosceles", label: t.vecTriIsosceles },
+                  { id: "right_isosceles", label: t.vecTriRightIsosceles },
+                  { id: "auto", label: t.vecShapeAuto },
+                ],
+                triExpected,
+                setTriExpected
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                  △ {t.vecPointsLabel}
+                </span>
+                {renderTriplePicker(triplePts, setTriplePts, "Triangle vertex")}
+              </div>
+            </div>
+          )}
+
+          {/* 19–20. Coplanar & Tetrahedron Volume (3D) */}
+          {(kind === "coplanar" || kind === "tetrahedron_volume") && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
+                {t.vecOpLabels[kind]}
+              </span>
+              {renderQuadPicker(quadPts, setQuadPts, t.vecPointsLabel)}
+            </div>
+          )}
+
+          {/* 21. Quadrilateral Type (2D / 3D) */}
+          {kind === "quadrilateral_type" && (
+            <div className="flex flex-col gap-3">
+              {renderSubModePills(
+                [
+                  { id: "auto", label: t.vecShapeAuto },
+                  { id: "parallelogram", label: t.vecQuadParallelogram },
+                  { id: "rectangle", label: t.vecQuadRectangle },
+                  { id: "rhombus", label: t.vecQuadRhombus },
+                  { id: "square", label: t.vecQuadSquare },
+                ],
+                quadExpected,
+                setQuadExpected
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                  {t.vecPointsLabel} (A, B, C, D)
+                </span>
+                {renderQuadPicker(quadPts, setQuadPts, "Quadrilateral vertex")}
+              </div>
             </div>
           )}
 

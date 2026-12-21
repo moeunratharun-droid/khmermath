@@ -736,3 +736,301 @@ def test_sphere_equation_all_three_modes_and_invalid_radius_guard():
     )
     assert bad_r0.status_code == 400
     assert bad_r0.json()["status"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# 10. BacII Proofs & Solid Geometry: Triangle Type, Coplanar, Volume, Quad
+# ---------------------------------------------------------------------------
+
+def test_triangle_type_equilateral_true_and_honest_false_diagnosis():
+    # Equilateral TRUE: MOF 2026 VI. A. with B(-2,0,-1), D(-2,1,-2), F(-1,0,-2)
+    # BD = (0,1,-1), BF = (1,0,-1), DF = (1,-1,0) => BD = BF = DF = sqrt(2)
+    res_true = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "B": [-2, 0, -1],
+                "D": [-2, 1, -2],
+                "F": [-1, 0, -2],
+            },
+            "operations": [
+                {
+                    "kind": "triangle_type",
+                    "points": ["B", "D", "F"],
+                    "expected": "equilateral",
+                }
+            ],
+        },
+    )
+    assert res_true.status_code == 200
+    body_t = res_true.json()
+    assert body_t["verified"] is True
+    tt = body_t["results"]["triangle_type"]
+    assert tt["actual_type"] == "equilateral"
+    assert tt["matches_expected"] is True
+    assert tt["sides"] == {"BD": r"\sqrt{2}", "BF": r"\sqrt{2}", "DF": r"\sqrt{2}"}
+    assert "ជាត្រីកោណសម័ង្ស" in body_t["final_answer_latex"]
+
+    # Equilateral FALSE (honest exam-sheet typo diagnosis): B(-2,0,1), D(-2,1,-2), F(-1,0,-2)
+    # BD = (0,1,-3) -> sqrt(10), BF = (1,0,-3) -> sqrt(10), DF = (1,-1,0) -> sqrt(2)
+    res_false = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "B": [-2, 0, 1],
+                "D": [-2, 1, -2],
+                "F": [-1, 0, -2],
+            },
+            "operations": [
+                {
+                    "kind": "triangle_type",
+                    "points": ["B", "D", "F"],
+                    "expected": "equilateral",
+                }
+            ],
+        },
+    )
+    assert res_false.status_code == 200
+    body_f = res_false.json()
+    tf = body_f["results"]["triangle_type"]
+    assert tf["actual_type"] == "isosceles"
+    assert tf["matches_expected"] is False
+    assert tf["apex_vertex"] == "B"
+    assert tf["sides"] == {"BD": r"\sqrt{10}", "BF": r"\sqrt{10}", "DF": r"\sqrt{2}"}
+    assert "មិនមែនជាត្រីកោណសម័ង្សទេ" in body_f["final_answer_latex"]
+    assert "សមបាតត្រង់ B" in body_f["final_answer_latex"]
+
+
+def test_triangle_type_isosceles_and_right_isosceles_and_degenerate_guard():
+    # Right-isosceles at A in 2D: A(0,0), B(3,0), C(0,3)
+    res_ri = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0], "B": [3, 0], "C": [0, 3]},
+            "operations": [
+                {
+                    "kind": "triangle_type",
+                    "points": ["A", "B", "C"],
+                    "expected": "right_isosceles",
+                }
+            ],
+        },
+    )
+    assert res_ri.status_code == 200
+    ri = res_ri.json()["results"]["triangle_type"]
+    assert ri["actual_type"] == "right_isosceles"
+    assert ri["matches_expected"] is True
+    assert ri["right_vertex"] == "A"
+    assert "កែងសមបាតត្រង់" in res_ri.json()["final_answer_latex"]
+
+    # Isosceles at A: A(0, 0, 2), B(1, 0, 0), C(-1, 0, 0) -> AB = AC = sqrt(5), BC = 2
+    res_iso = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0, 2], "B": [1, 0, 0], "C": [-1, 0, 0]},
+            "operations": [
+                {
+                    "kind": "triangle_type",
+                    "points": ["A", "B", "C"],
+                    "expected": "isosceles",
+                }
+            ],
+        },
+    )
+    assert res_iso.status_code == 200
+    assert res_iso.json()["results"]["triangle_type"]["actual_type"] == "isosceles"
+    assert res_iso.json()["results"]["triangle_type"]["apex_vertex"] == "A"
+    assert "សមបាតត្រង់ A" in res_iso.json()["final_answer_latex"]
+
+    # Degenerate collinear points -> clean HTTP 400
+    bad_deg = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0, 0], "B": [1, 1, 1], "C": [2, 2, 2]},
+            "operations": [{"kind": "triangle_type", "points": ["A", "B", "C"]}],
+        },
+    )
+    assert bad_deg.status_code == 400
+    assert bad_deg.json()["status"] == "error"
+
+
+def test_coplanar_true_false_and_2d_guard():
+    # Coplanar (all on z = 0): triple product = 0
+    res_yes = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [1, 0, 0],
+                "C": [0, 2, 0],
+                "D": [3, 4, 0],
+            },
+            "operations": [{"kind": "coplanar", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert res_yes.status_code == 200
+    assert res_yes.json()["results"]["coplanar"]["is_coplanar"] is True
+    assert res_yes.json()["results"]["coplanar"]["triple_product_latex"] == "0"
+    assert "នៅក្នុងប្លង់តែមួយ" in res_yes.json()["final_answer_latex"]
+
+    # Non-coplanar: A(0,0,0), B(1,0,0), C(0,2,0), D(0,0,3) -> triple product = 6
+    res_no = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [1, 0, 0],
+                "C": [0, 2, 0],
+                "D": [0, 0, 3],
+            },
+            "operations": [{"kind": "coplanar", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert res_no.status_code == 200
+    assert res_no.json()["results"]["coplanar"]["is_coplanar"] is False
+    assert res_no.json()["results"]["coplanar"]["triple_product_latex"] == "6"
+    assert "មិននៅក្នុងប្លង់តែមួយទេ" in res_no.json()["final_answer_latex"]
+
+    # 2D guard -> clean HTTP 400
+    bad_2d = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0], "B": [1, 0], "C": [0, 1], "D": [1, 1]},
+            "operations": [{"kind": "coplanar", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert bad_2d.status_code == 400
+    assert "3D" in bad_2d.json()["message_en"]
+
+
+def test_tetrahedron_volume_exact_fraction_coplanar_zero_and_2d_guard():
+    # A(0,0,0), B(1,0,0), C(0,1,0), D(0,0,5) -> |(ABxAC)·AD| = 5 -> V = 5/6
+    res_vol = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [1, 0, 0],
+                "C": [0, 1, 0],
+                "D": [0, 0, 5],
+            },
+            "operations": [{"kind": "tetrahedron_volume", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert res_vol.status_code == 200
+    vb = res_vol.json()
+    assert vb["results"]["tetrahedron_volume"]["volume_latex"] == r"\frac{5}{6}"
+    assert "ឯកតាមាឌ" in vb["final_answer_latex"]
+
+    # Coplanar -> V = 0 cleanly
+    res_zero = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [1, 0, 0],
+                "C": [0, 2, 0],
+                "D": [2, 2, 0],
+            },
+            "operations": [{"kind": "tetrahedron_volume", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert res_zero.status_code == 200
+    assert res_zero.json()["results"]["tetrahedron_volume"]["volume_latex"] == "0"
+    assert "ឯកតាមាឌ" in res_zero.json()["final_answer_latex"]
+
+    # 2D guard -> clean HTTP 400
+    bad_2d = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0], "B": [1, 0], "C": [0, 1], "D": [1, 1]},
+            "operations": [{"kind": "tetrahedron_volume", "points": ["A", "B", "C", "D"]}],
+        },
+    )
+    assert bad_2d.status_code == 400
+
+
+def test_quadrilateral_type_rectangle_square_rhombus_and_negative():
+    # Rectangle (3D): A(0,0,0), B(3,0,0), C(3,2,0), D(0,2,0)
+    res_rect = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [3, 0, 0],
+                "C": [3, 2, 0],
+                "D": [0, 2, 0],
+            },
+            "operations": [
+                {
+                    "kind": "quadrilateral_type",
+                    "points": ["A", "B", "C", "D"],
+                    "expected": "rectangle",
+                }
+            ],
+        },
+    )
+    assert res_rect.status_code == 200
+    assert res_rect.json()["results"]["quadrilateral_type"]["actual_type"] == "rectangle"
+    assert "ជាចតុកោណកែង" in res_rect.json()["final_answer_latex"]
+
+    # Square (2D): A(0,0), B(2,0), C(2,2), D(0,2)
+    res_sq = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0], "B": [2, 0], "C": [2, 2], "D": [0, 2]},
+            "operations": [
+                {
+                    "kind": "quadrilateral_type",
+                    "points": ["A", "B", "C", "D"],
+                    "expected": "square",
+                }
+            ],
+        },
+    )
+    assert res_sq.status_code == 200
+    assert res_sq.json()["results"]["quadrilateral_type"]["actual_type"] == "square"
+    assert "ជាការេ" in res_sq.json()["final_answer_latex"]
+
+    # Rhombus (2D): A(0,0), B(2,1), C(3,3), D(1,2) -> AB=(2,1)=DC, AD=(1,2), |AB|=|AD|=sqrt(5), AB·AD=4 != 0
+    res_rh = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {"A": [0, 0], "B": [2, 1], "C": [3, 3], "D": [1, 2]},
+            "operations": [
+                {
+                    "kind": "quadrilateral_type",
+                    "points": ["A", "B", "C", "D"],
+                    "expected": "rhombus",
+                }
+            ],
+        },
+    )
+    assert res_rh.status_code == 200
+    assert res_rh.json()["results"]["quadrilateral_type"]["actual_type"] == "rhombus"
+    assert "ជាចតុកោណស្មើ" in res_rh.json()["final_answer_latex"]
+
+    # Non-parallelogram negative case: AB != DC
+    res_neg = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {
+                "A": [0, 0, 0],
+                "B": [2, 0, 0],
+                "C": [3, 3, 1],
+                "D": [0, 2, 0],
+            },
+            "operations": [
+                {
+                    "kind": "quadrilateral_type",
+                    "points": ["A", "B", "C", "D"],
+                    "expected": "rectangle",
+                }
+            ],
+        },
+    )
+    assert res_neg.status_code == 200
+    q_neg = res_neg.json()["results"]["quadrilateral_type"]
+    assert q_neg["actual_type"] == "not_parallelogram"
+    assert q_neg["matches_expected"] is False
+    assert "មិនមែនជាចតុកោណកែងទេ" in res_neg.json()["final_answer_latex"]

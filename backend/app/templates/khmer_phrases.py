@@ -2189,6 +2189,46 @@ def vec3d_sphere_equation_explanation() -> tuple[str, str]:
     )
 
 
+UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_KM = (
+    "បីចំណុចនេះរត់ត្រង់ជួរ ឬត្រួតស៊ីគ្នា មិនអាចបង្កើតជាត្រីកោណបានទេ។"
+)
+UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_EN = (
+    "These 3 points are collinear or coincident and do not form a non-degenerate triangle."
+)
+
+
+def vec3d_triangle_type_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រៀបធៀបប្រវែងជ្រុងទាំង ៣ (AB, AC, BC) និងផលគុណស្កាលែ ដើម្បីកំណត់ប្រភេទត្រីកោណ (សម័ង្ស, សមបាត, កែងសមបាត, កែង ឬសាមញ្ញ)។",
+        "Compare all 3 side lengths (AB, AC, BC) and dot products to classify the triangle (equilateral, isosceles, right-isosceles, right, or scalene).",
+    )
+
+
+def vec3d_coplanar_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "បួនចំណុច A, B, C, D នៅក្នុងប្លង់តែមួយ លុះត្រាតែផលគុណចម្រុះ (AB × AC) · AD = 0។",
+        "Four points A, B, C, D are coplanar if and only if the scalar triple product (AB × AC) · AD = 0.",
+    )
+
+
+def vec3d_tetrahedron_volume_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "មាឌតេត្រាអែត ABCD ស្មើនឹង V = (1/6)|(AB × AC) · AD| ឯកតាមាឌ។",
+        "The volume of tetrahedron ABCD is V = (1/6)|(AB × AC) · AD| cubic units.",
+    )
+
+
+def vec3d_quadrilateral_type_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចតុកោណ ABCD ជាប្រលេឡូក្រាម លុះត្រាតែ AB = DC; បន្ថែម AB · AD = 0 បានចតុកោណកែង, AB = AD បានចតុកោណស្មើ, និងទាំងពីរបានការេ។",
+        "Quadrilateral ABCD is a parallelogram iff AB = DC; adding AB · AD = 0 gives a rectangle, AB = AD gives a rhombus, and both give a square.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Batch 5B — Formula Probability (Grade 11–12 MoEYS & BacII)
 # ---------------------------------------------------------------------------

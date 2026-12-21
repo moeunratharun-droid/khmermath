@@ -112,6 +112,14 @@ export interface UiStrings {
   vecSphereModeCenterRadius: string;
   vecSphereModeCenterPoint: string;
   vecSphereModeDiameter: string;
+  vecTriEquilateral: string;
+  vecTriIsosceles: string;
+  vecTriRightIsosceles: string;
+  vecShapeAuto: string;
+  vecQuadParallelogram: string;
+  vecQuadRectangle: string;
+  vecQuadRhombus: string;
+  vecQuadSquare: string;
   vecCoeffPlaceholder: string;
   vecEmptyResultTitle: string;
   vecNoOpsError: string;
@@ -135,6 +143,10 @@ export interface UiStrings {
     line_equation: string;
     point_to_plane_distance: string;
     sphere_equation: string;
+    triangle_type: string;
+    coplanar: string;
+    tetrahedron_volume: string;
+    quadrilateral_type: string;
   };
   // Function Study (Batch 6B)
   fsManualTab: string;
@@ -352,6 +364,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecSphereModeCenterRadius: "ផ្ចិត + កាំ R",
     vecSphereModeCenterPoint: "ផ្ចិត + ចំណុច",
     vecSphereModeDiameter: "អង្កត់ផ្ចិត AB",
+    vecTriEquilateral: "សម័ង្ស",
+    vecTriIsosceles: "សមបាត",
+    vecTriRightIsosceles: "កែងសមបាត",
+    vecShapeAuto: "ស្វ័យប្រវត្តិ",
+    vecQuadParallelogram: "ប្រលេឡូក្រាម",
+    vecQuadRectangle: "ចតុកោណកែង",
+    vecQuadRhombus: "ចតុកោណស្មើ",
+    vecQuadSquare: "ការេ",
     vecCoeffPlaceholder: "មេគុណ",
     vecEmptyResultTitle: "ដំណោះស្រាយវ៉ិចទ័របង្ហាញនៅទីនេះ",
     vecNoOpsError: "សូមបន្ថែមយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
@@ -375,6 +395,10 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       line_equation: "សមីការបន្ទាត់",
       point_to_plane_distance: "ចម្ងាយពីចំណុចទៅប្លង់",
       sphere_equation: "សមីការស្វ៊ែរ",
+      triangle_type: "ប្រភេទត្រីកោណ",
+      coplanar: "រួមប្លង់ (៤ ចំណុច)",
+      tetrahedron_volume: "មាឌតេត្រាអែត",
+      quadrilateral_type: "ប្រភេទចតុកោណ",
     },
     fsManualTab: "វាយបញ្ចូលផ្ទាល់",
     fsScanTab: "ស្កេនលំហាត់",
@@ -591,6 +615,14 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     vecSphereModeCenterRadius: "Center + Radius",
     vecSphereModeCenterPoint: "Center + Point",
     vecSphereModeDiameter: "Diameter AB",
+    vecTriEquilateral: "Equilateral",
+    vecTriIsosceles: "Isosceles",
+    vecTriRightIsosceles: "Right-Isosceles",
+    vecShapeAuto: "Auto",
+    vecQuadParallelogram: "Parallelogram",
+    vecQuadRectangle: "Rectangle",
+    vecQuadRhombus: "Rhombus",
+    vecQuadSquare: "Square",
     vecCoeffPlaceholder: "Coeff",
     vecEmptyResultTitle: "Vector solution appears here",
     vecNoOpsError: "Add at least 1 question before solving.",
@@ -614,6 +646,10 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       line_equation: "Line Equation",
       point_to_plane_distance: "Point-to-Plane Distance",
       sphere_equation: "Sphere Equation",
+      triangle_type: "Triangle Type",
+      coplanar: "Coplanar (4 Points)",
+      tetrahedron_volume: "Tetrahedron Volume",
+      quadrilateral_type: "Quadrilateral Type",
     },
     fsManualTab: "Manual Input",
     fsScanTab: "Scan Problem",

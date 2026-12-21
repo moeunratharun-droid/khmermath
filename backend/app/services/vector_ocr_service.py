@@ -7,7 +7,7 @@ exercise into a validated `VectorOCRResponse` ready for Scan-to-Fill review.
 
 CRITICAL PARSER-ONLY RULE:
 The Vision API NEVER solves math or computes vector operations. It ONLY extracts
-exact point coordinates and maps requested sub-questions onto the 17 supported
+exact point coordinates and maps requested sub-questions onto the 21 supported
 `/api/vectors/solve` task types (listing genuinely unsupported BacII sub-questions
 cleanly in `unsupported_questions`). Every extracted coordinate is validated via our
 safe SymPy scalar parser (NEVER raw `eval()` or unsafe `sympify()`).
@@ -97,11 +97,16 @@ _SUPPORTED_TASK_KINDS: frozenset[str] = frozenset(
         "line_equation",
         "point_to_plane_distance",
         "sphere_equation",
+        "triangle_type",
+        "coplanar",
+        "tetrahedron_volume",
+        "quadrilateral_type",
     }
 )
 
 _TASK_KIND_ALIASES: dict[str, str] = {
     "collinearity": "collinear",
+    "coplanarity": "coplanar",
 }
 
 _3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
@@ -110,7 +115,16 @@ _3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
         "plane_equation",
         "point_to_plane_distance",
         "sphere_equation",
+        "coplanar",
+        "tetrahedron_volume",
     }
+)
+
+_TRIANGLE_EXPECTED_VALUES: frozenset[str] = frozenset(
+    {"equilateral", "isosceles", "right_isosceles", "auto"}
+)
+_QUAD_EXPECTED_VALUES: frozenset[str] = frozenset(
+    {"parallelogram", "rectangle", "rhombus", "square", "auto"}
 )
 
 _POINT_LABEL_RE = re.compile(r"^[A-Z](?:_[0-9]+)?$")
@@ -139,11 +153,12 @@ CRITICAL RULES:
   "unsupported_questions": [],
   "notes": null
 }
-4. Points (`points`):
+4. Points (`points`) & Multi-Part Exam Guard:
    - Extract every given point `A(x, y, z)` (3D) or `A(x, y)` (2D) in order (`ចំណុច A(...), B(...), ...`), including origin `O(0, 0, 0)` if a sub-question asks about `O`.
+   - MULTI-PART EXAM GUARD: If the photo shows a separate non-vector section (such as `B. ប៉ារ៉ាបូល` / `អេលីប` / `អ៊ីពែបូល` / `កោនិច` / `ចំនួនកុំផ្លិច`), extract ONLY the points and sub-questions from the Vector / Space Geometry section! NEVER let a Part B 2D point like `A(2, 4)` overwrite or pollute Part A's 3D points `A..F`.
    - Set `"dimension"` to `3` if 3-tuples appear (default `3`), or `2` if only 2-tuples appear.
    - Store exact clean coordinate strings: integers (`"-2"`, `"0"`), simple fractions (`"-1/2"`), decimals (`"0.5"`), or radicals (`"sqrt(2)"`). Do NOT convert exact fractions/radicals to decimals. Omit `"z"` (or set `null`) when `dimension` is `2`.
-5. Supported Tasks (`tasks`) — map each requested sub-question strictly to one of these 17 kinds referencing ONLY extracted point labels:
+5. Supported Tasks (`tasks`) — map each requested sub-question strictly to one of these 21 kinds referencing ONLY extracted point labels:
    - `"point_vector"`: e.g. "គណនាវ៉ិចទ័រ \overrightarrow{AC}, \overrightarrow{AE}, \overrightarrow{BD}, \overrightarrow{BF}, \overrightarrow{DF}" ->
      {"kind": "point_vector", "pairs": [["A","C"], ["A","E"], ["B","D"], ["B","F"], ["D","F"]]}
    - `"magnitude"`: e.g. "គណនាប្រវែង AC" or "\|\overrightarrow{AC}\|" ->
@@ -189,9 +204,23 @@ CRITICAL RULES:
      * Center `I` + radius `R`: {"kind": "sphere_equation", "center": "I", "radius": "3", "label": "S"}
      * Center `I` + point `A` on sphere: {"kind": "sphere_equation", "center": "I", "surface_point": "A", "label": "S"}
      * Diameter `AB` (`អង្កត់ផ្ចិត AB`): {"kind": "sphere_equation", "diameter": ["A", "B"], "label": "S"}
+   - `"triangle_type"`: proving or classifying a triangle (equilateral, isosceles, right-isosceles, or auto):
+     * `សម័ង្ស` / blurry `សម្ភ័ធ` / `សមង្ស` / "បង្ហាញថាត្រីកោណ BDF សម័ង្ស" -> {"kind": "triangle_type", "points": ["B", "D", "F"], "expected": "equilateral"}
+     * `សមបាត` / "ត្រីកោណសមបាត" -> {"kind": "triangle_type", "points": ["A", "B", "C"], "expected": "isosceles"}
+     * `កែងសមបាត` / "ត្រីកោណកែងសមបាត" -> {"kind": "triangle_type", "points": ["A", "B", "C"], "expected": "right_isosceles"}
+     * General "បញ្ជាក់ប្រភេទត្រីកោណ ABC" -> {"kind": "triangle_type", "points": ["A", "B", "C"], "expected": "auto"}
+   - `"coplanar"`: (3D ONLY) e.g. "បង្ហាញថាបួនចំណុច A, B, C, D នៅក្នុងប្លង់តែមួយ" / "មិននៅក្នុងប្លង់តែមួយ" / "រួមប្លង់" ->
+     {"kind": "coplanar", "points": ["A", "B", "C", "D"]}
+   - `"tetrahedron_volume"`: (3D ONLY) e.g. "គណនាមាឌតេត្រាអែត ABCD" / "មាឌចតុមុខ" / "មាឌពីរ៉ាមីត" ->
+     {"kind": "tetrahedron_volume", "points": ["A", "B", "C", "D"]}
+   - `"quadrilateral_type"`: proving/classifying a 4-vertex quadrilateral when all 4 points are given (NOT finding an unknown 4th vertex):
+     * `ចតុកោណកែង` -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "rectangle"}
+     * `ចតុកោណស្មើ` -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "rhombus"}
+     * `ការេ` -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "square"}
+     * `ជាប្រលេឡូក្រាម` (all 4 points given) -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "parallelogram"}
 6. Unsupported Extra Sub-Questions (`unsupported_questions`):
-   - Use ONLY for genuinely unsupported space-geometry sub-questions NOT in the 17 types above (such as intersection line/point of two planes `ប្រសព្វរវាងប្លង់ពីរ`, angle between line and plane `មុំរវាងបន្ទាត់ និងប្លង់`, parametric locus `សំណុំចំណុច`, or tetrahedron volume `មាឌតេត្រាអែត`).
-   - NEVER put collinearity / non-collinearity (`រត់មិនត្រង់ជួរទេ`), plane equations (`សមីការប្លង់`), line equations (`សមីការបន្ទាត់`), point-to-plane distance (`ចម្ងាយពីចំណុចទៅប្លង់`), or sphere equations (`សមីការស្វ៊ែរ`) into `unsupported_questions` — map them to `tasks`!
+   - Use ONLY for genuinely unsupported space-geometry sub-questions NOT in the 21 types above (such as intersection line/point of two planes `ប្រសព្វរវាងប្លង់ពីរ`, angle between line and plane `មុំរវាងបន្ទាត់ និងប្លង់`, or parametric locus `សំណុំចំណុច`).
+   - NEVER put collinearity / non-collinearity (`រត់មិនត្រង់ជួរទេ`), triangle type (`សម័ង្ស` / `សម្ភ័ធ` / `សមបាត` / `កែងសមបាត`), coplanar (`នៅក្នុងប្លង់តែមួយ`), tetrahedron volume (`មាឌតេត្រាអែត`), quadrilateral proofs (`ចតុកោណកែង` / `ចតុកោណស្មើ` / `ការេ`), plane equations, line equations, point-to-plane distance, or sphere equations into `unsupported_questions` — map them to `tasks`!
 7. Notes (`notes`):
    - Keep `null` if the photo is clear. Otherwise add a short note if a coordinate sign or digit was slightly blurry.
 8. Non-vector / unreadable images:
@@ -308,6 +337,8 @@ def _sanitize_vector_tasks(
                 "plane_equation": "សមីការប្លង់ (គាំទ្រតែ 3D)",
                 "point_to_plane_distance": "ចម្ងាយពីចំណុចទៅប្លង់ (គាំទ្រតែ 3D)",
                 "sphere_equation": "សមីការស្វ៊ែរ (គាំទ្រតែ 3D)",
+                "coplanar": "ពិនិត្យភាពរួមប្លង់ (គាំទ្រតែ 3D)",
+                "tetrahedron_volume": "មាឌតេត្រាអែត (គាំទ្រតែ 3D)",
             }
             unsupported.append(labels_3d[kind])
             continue
@@ -661,6 +692,54 @@ def _sanitize_vector_tasks(
                             label=sp_lbl,
                         )
                     )
+
+            elif kind == "triangle_type":
+                raw_pts = item.get("points")
+                if isinstance(raw_pts, list) and len(raw_pts) == 3:
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        clean_pts = [p for p in pts if p is not None]
+                        if len(set(clean_pts)) == 3:
+                            raw_exp = str(item.get("expected") or "auto").strip().lower()
+                            exp_val = raw_exp if raw_exp in _TRIANGLE_EXPECTED_VALUES else "auto"
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="triangle_type",
+                                    points=clean_pts,
+                                    expected=exp_val,  # type: ignore[arg-type]
+                                )
+                            )
+
+            elif kind in ("coplanar", "tetrahedron_volume"):
+                raw_pts = item.get("points")
+                if isinstance(raw_pts, list) and len(raw_pts) == 4:
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        clean_pts = [p for p in pts if p is not None]
+                        if len(set(clean_pts)) == 4:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind=kind,  # type: ignore[arg-type]
+                                    points=clean_pts,
+                                )
+                            )
+
+            elif kind == "quadrilateral_type":
+                raw_pts = item.get("points")
+                if isinstance(raw_pts, list) and len(raw_pts) == 4:
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        clean_pts = [p for p in pts if p is not None]
+                        if len(set(clean_pts)) == 4:
+                            raw_exp = str(item.get("expected") or "auto").strip().lower()
+                            exp_val = raw_exp if raw_exp in _QUAD_EXPECTED_VALUES else "auto"
+                            validated.append(
+                                VectorOperationInput(
+                                    kind="quadrilateral_type",
+                                    points=clean_pts,
+                                    expected=exp_val,  # type: ignore[arg-type]
+                                )
+                            )
         except ValidationError:
             continue
 
@@ -671,10 +750,8 @@ _GENUINELY_UNSUPPORTED_KW = (
     "ប្រសព្វ",
     "មុំរវាងបន្ទាត់",
     "មុំរវាងប្លង់",
-    "មាឌ",
     "សំណុំចំណុច",
     "intersection",
-    "volume",
     "locus",
 )
 
@@ -687,6 +764,29 @@ _COLLINEAR_RESCUE_KW = (
     "បង្កើតបានជាត្រីកោណ",
     "កំណត់បានប្លង់តែមួយ",
     "collinear",
+)
+
+_EQUILATERAL_RESCUE_KW = (
+    "សម័ង្ស",
+    "សម្ភ័ធ",
+    "សមង្ស",
+    "សម័្ងស",
+    "សម័ង",
+    "equilateral",
+)
+
+_COPLANAR_RESCUE_KW = (
+    "នៅក្នុងប្លង់តែមួយ",
+    "មិននៅក្នុងប្លង់តែមួយ",
+    "រួមប្លង់",
+    "coplanar",
+)
+
+_TET_VOLUME_RESCUE_KW = (
+    "មាឌតេត្រាអែត",
+    "មាឌចតុមុខ",
+    "មាឌពីរ៉ាមីត",
+    "tetrahedron volume",
 )
 
 
@@ -729,7 +829,7 @@ def _rescue_misclassified_unsupported(
         for t in tasks:
             if t.kind != kind:
                 continue
-            if kind in ("collinear", "plane_equation") and t.points:
+            if kind in ("collinear", "plane_equation", "triangle_type", "coplanar", "tetrahedron_volume", "quadrilateral_type") and t.points:
                 if tuple(t.points) == pts_key:
                     return True
             if kind == "line_equation" and t.from_pt and t.to_pt:
@@ -832,6 +932,84 @@ def _rescue_misclassified_unsupported(
                             kind="sphere_equation",
                             diameter=(pts2[0], pts2[1]),
                             label="S",
+                        )
+                    )
+                rescued = True
+
+        # 6. Triangle type (equilateral / blur variants like សម្ភ័ធ, isosceles, right-isosceles)
+        elif (
+            "កែងសមបាត" in lowered
+            or "right isosceles" in lowered
+            or "right-isosceles" in lowered
+            or any(kw in lowered for kw in _EQUILATERAL_RESCUE_KW)
+            or "សមបាត" in lowered
+            or "isosceles" in lowered
+        ):
+            pts3 = pts[:3] if len(pts) >= 3 else (point_order[:3] if len(point_order) == 3 else [])
+            if len(pts3) == 3 and len(tasks) < MAX_VECTOR_OPS:
+                if "កែងសមបាត" in lowered or "right isosceles" in lowered or "right-isosceles" in lowered:
+                    tri_exp = "right_isosceles"
+                elif any(kw in lowered for kw in _EQUILATERAL_RESCUE_KW):
+                    tri_exp = "equilateral"
+                else:
+                    tri_exp = "isosceles"
+                if not _has_task("triangle_type", tuple(pts3)):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="triangle_type",
+                            points=pts3,
+                            expected=tri_exp,  # type: ignore[arg-type]
+                        )
+                    )
+                rescued = True
+
+        # 7. Coplanar 4 points (3D only)
+        elif dimension == 3 and any(kw in lowered for kw in _COPLANAR_RESCUE_KW):
+            pts4 = pts[:4] if len(pts) >= 4 else (point_order[:4] if len(point_order) == 4 else [])
+            if len(pts4) == 4 and len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("coplanar", tuple(pts4)):
+                    tasks.append(VectorOperationInput(kind="coplanar", points=pts4))
+                rescued = True
+
+        # 8. Tetrahedron volume (3D only)
+        elif dimension == 3 and any(kw in lowered for kw in _TET_VOLUME_RESCUE_KW):
+            pts4 = pts[:4] if len(pts) >= 4 else (point_order[:4] if len(point_order) == 4 else [])
+            if len(pts4) == 4 and len(tasks) < MAX_VECTOR_OPS:
+                if not _has_task("tetrahedron_volume", tuple(pts4)):
+                    tasks.append(
+                        VectorOperationInput(kind="tetrahedron_volume", points=pts4)
+                    )
+                rescued = True
+
+        # 9. Quadrilateral type (rectangle, rhombus, square, parallelogram when 4 points given)
+        elif any(
+            kw in lowered
+            for kw in (
+                "ចតុកោណកែង",
+                "ចតុកោណស្មើ",
+                "ការេ",
+                "ជាប្រលេឡូក្រាម",
+                "rectangle",
+                "rhombus",
+                "square",
+            )
+        ):
+            pts4 = pts[:4] if len(pts) >= 4 else (point_order[:4] if len(point_order) == 4 else [])
+            if len(pts4) == 4 and len(tasks) < MAX_VECTOR_OPS:
+                if "ការេ" in lowered or "square" in lowered:
+                    q_exp = "square"
+                elif "ចតុកោណកែង" in lowered or "rectangle" in lowered:
+                    q_exp = "rectangle"
+                elif "ចតុកោណស្មើ" in lowered or "rhombus" in lowered:
+                    q_exp = "rhombus"
+                else:
+                    q_exp = "parallelogram"
+                if not _has_task("quadrilateral_type", tuple(pts4)):
+                    tasks.append(
+                        VectorOperationInput(
+                            kind="quadrilateral_type",
+                            points=pts4,
+                            expected=q_exp,  # type: ignore[arg-type]
                         )
                     )
                 rescued = True

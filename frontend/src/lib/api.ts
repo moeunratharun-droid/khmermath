@@ -763,7 +763,21 @@ export type VectorOperationKind =
   | "plane_equation"
   | "line_equation"
   | "point_to_plane_distance"
-  | "sphere_equation";
+  | "sphere_equation"
+  | "triangle_type"
+  | "coplanar"
+  | "tetrahedron_volume"
+  | "quadrilateral_type";
+
+export type VectorExpectedShape =
+  | "equilateral"
+  | "isosceles"
+  | "right_isosceles"
+  | "parallelogram"
+  | "rectangle"
+  | "rhombus"
+  | "square"
+  | "auto";
 
 export interface VectorOperationInput {
   kind: VectorOperationKind;
@@ -786,6 +800,8 @@ export interface VectorOperationInput {
   center?: string | null;
   surface_point?: string | null;
   diameter?: [string, string] | null;
+  // BacII proof expectation (triangle_type, quadrilateral_type)
+  expected?: VectorExpectedShape | null;
 }
 
 export interface VectorSolveRequest {

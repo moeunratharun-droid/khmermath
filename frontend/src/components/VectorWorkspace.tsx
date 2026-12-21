@@ -261,6 +261,37 @@ function sanitizeOpForPoints(
         label: op.label || "S",
       };
     }
+    case "triangle_type": {
+      return {
+        kind: "triangle_type",
+        points: safeTriple(op.points),
+        expected: op.expected ?? "auto",
+      };
+    }
+    case "coplanar":
+    case "tetrahedron_volume": {
+      return {
+        kind: op.kind,
+        points: [
+          pickPoint(op.points?.[0], avail, 0),
+          pickPoint(op.points?.[1], avail, 1),
+          pickPoint(op.points?.[2], avail, 2),
+          pickPoint(op.points?.[3], avail, 3),
+        ],
+      };
+    }
+    case "quadrilateral_type": {
+      return {
+        kind: "quadrilateral_type",
+        points: [
+          pickPoint(op.points?.[0], avail, 0),
+          pickPoint(op.points?.[1], avail, 1),
+          pickPoint(op.points?.[2], avail, 2),
+          pickPoint(op.points?.[3], avail, 3),
+        ],
+        expected: op.expected ?? "auto",
+      };
+    }
   }
 }
 
@@ -376,6 +407,41 @@ function formatExamListRowSummary(
       return language === "km"
         ? `${base} (អង្កត់ផ្ចិត ${diam})`
         : `${base} (diameter ${diam})`;
+    }
+    case "triangle_type": {
+      const tri = (op.points ?? []).join("");
+      const exp = op.expected ?? "auto";
+      if (exp === "equilateral") {
+        return language === "km" ? `△${tri} សម័ង្ស` : `△${tri} equilateral`;
+      }
+      if (exp === "isosceles") {
+        return language === "km" ? `△${tri} សមបាត` : `△${tri} isosceles`;
+      }
+      if (exp === "right_isosceles") {
+        return language === "km" ? `△${tri} កែងសមបាត` : `△${tri} right-isosceles`;
+      }
+      return `${base} △${tri}`;
+    }
+    case "coplanar":
+      return `${base}: ${(op.points ?? []).join(", ")}`;
+    case "tetrahedron_volume":
+      return `${base} ${(op.points ?? []).join("")}`;
+    case "quadrilateral_type": {
+      const quad = (op.points ?? []).join("");
+      const exp = op.expected ?? "auto";
+      if (exp === "rectangle") {
+        return `${quad} (${t.vecQuadRectangle})`;
+      }
+      if (exp === "rhombus") {
+        return `${quad} (${t.vecQuadRhombus})`;
+      }
+      if (exp === "square") {
+        return `${quad} (${t.vecQuadSquare})`;
+      }
+      if (exp === "parallelogram") {
+        return `${quad} (${t.vecQuadParallelogram})`;
+      }
+      return `${base} ${quad}`;
     }
   }
 }
@@ -505,6 +571,46 @@ function formatOperationHeading(
   }
   if (op.kind === "sphere_equation") {
     return language === "km" ? "សរសេរសមីការស្វ៊ែរ" : "Sphere equation";
+  }
+  if (op.kind === "triangle_type" && op.points && op.points.length === 3) {
+    const tri = op.points.join("");
+    const exp = op.expected ?? "auto";
+    if (exp === "equilateral") {
+      return language === "km"
+        ? `បង្ហាញថាត្រីកោណ ${tri} ជាត្រីកោណសម័ង្ស`
+        : `Check equilateral triangle ${tri}`;
+    }
+    if (exp === "isosceles") {
+      return language === "km"
+        ? `បង្ហាញថាត្រីកោណ ${tri} ជាត្រីកោណសមបាត`
+        : `Check isosceles triangle ${tri}`;
+    }
+    if (exp === "right_isosceles") {
+      return language === "km"
+        ? `បង្ហាញថាត្រីកោណ ${tri} ជាត្រីកោណកែងសមបាត`
+        : `Check right-isosceles triangle ${tri}`;
+    }
+    return language === "km"
+      ? `កំណត់ប្រភេទត្រីកោណ ${tri}`
+      : `Classify triangle ${tri}`;
+  }
+  if (op.kind === "coplanar" && op.points && op.points.length === 4) {
+    const pts = op.points.join(", ");
+    return language === "km"
+      ? `ពិនិត្យភាពរួមប្លង់នៃ ${pts}`
+      : `Check coplanarity of ${pts}`;
+  }
+  if (op.kind === "tetrahedron_volume" && op.points && op.points.length === 4) {
+    const tet = op.points.join("");
+    return language === "km"
+      ? `គណនាមាឌតេត្រាអែត ${tet}`
+      : `Volume of tetrahedron ${tet}`;
+  }
+  if (op.kind === "quadrilateral_type" && op.points && op.points.length === 4) {
+    const quad = op.points.join("");
+    return language === "km"
+      ? `កំណត់ប្រភេទចតុកោណ ${quad}`
+      : `Classify quadrilateral ${quad}`;
   }
   return base;
 }
@@ -682,6 +788,42 @@ function partitionVectorSolution(
           consumeImplicitPair(`${op.center ?? op.point ?? ""}${op.surface_point}`) + 3;
       } else {
         expected = 4; // midpoint, R, standard, general
+      }
+    } else if (op.kind === "triangle_type") {
+      const pts = op.points ?? [];
+      if (pts.length === 3) {
+        expected +=
+          consumeImplicitPair(`${pts[0]}${pts[1]}`) +
+          consumeImplicitPair(`${pts[0]}${pts[2]}`) +
+          consumeImplicitPair(`${pts[1]}${pts[2]}`);
+      }
+      expected += 4; // 3 side lengths + comparison step
+      const maybeDot = bodySteps[idx + expected];
+      if (maybeDot && maybeDot.connector_km === "ហើយ") {
+        expected += 1;
+      }
+    } else if (op.kind === "coplanar" || op.kind === "tetrahedron_volume") {
+      const pts = op.points ?? [];
+      if (pts.length === 4) {
+        expected +=
+          consumeImplicitPair(`${pts[0]}${pts[1]}`) +
+          consumeImplicitPair(`${pts[0]}${pts[2]}`) +
+          consumeImplicitPair(`${pts[0]}${pts[3]}`);
+      }
+      expected += 3; // cross + triple product + implication/formula
+    } else if (op.kind === "quadrilateral_type") {
+      const pts = op.points ?? [];
+      if (pts.length === 4) {
+        expected +=
+          consumeImplicitPair(`${pts[0]}${pts[1]}`) +
+          consumeImplicitPair(`${pts[3]}${pts[2]}`) +
+          consumeImplicitPair(`${pts[0]}${pts[3]}`);
+      }
+      expected += 1; // parallelogram vector equality check
+      const maybeDot = bodySteps[idx + expected];
+      const maybeLens = bodySteps[idx + expected + 1];
+      if (maybeDot?.connector_km === "គេបាន" && maybeLens?.connector_km === "ហើយ") {
+        expected += 2;
       }
     }
 

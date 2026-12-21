@@ -43,6 +43,21 @@ VectorOperationKind = Literal[
     "line_equation",
     "point_to_plane_distance",
     "sphere_equation",
+    "triangle_type",
+    "coplanar",
+    "tetrahedron_volume",
+    "quadrilateral_type",
+]
+
+VectorExpectedShape = Literal[
+    "equilateral",
+    "isosceles",
+    "right_isosceles",
+    "parallelogram",
+    "rectangle",
+    "rhombus",
+    "square",
+    "auto",
 ]
 
 
@@ -73,6 +88,8 @@ class VectorOperationInput(BaseModel):
     center: Optional[str] = Field(default=None, max_length=12)
     surface_point: Optional[str] = Field(default=None, max_length=12)
     diameter: Optional[tuple[str, str]] = None
+    # Additive BacII proof expectation (triangle_type, quadrilateral_type)
+    expected: Optional[VectorExpectedShape] = None
 
     @field_validator("kind", mode="before")
     @classmethod

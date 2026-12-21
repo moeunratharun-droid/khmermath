@@ -1823,6 +1823,507 @@ def _exec_sphere_equation(ctx: _VectorContext, op: VectorOperationInput) -> None
     ctx.conclusions.append(final_tex)
 
 
+# ---------------------------------------------------------------------------
+# BacII Proof & Solid-Geometry Operations (Triangle Type, Coplanar, Volume, Quad)
+# ---------------------------------------------------------------------------
+
+def _exec_triangle_type(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if not op.points or len(op.points) != 3:
+        raise VectorInputError(
+            "ត្រូវការចំណុច ៣ សម្រាប់ពិនិត្យប្រភេទត្រីកោណ។",
+            "triangle_type requires exactly 3 point names.",
+        )
+
+    a_n, b_n, c_n = (p.strip() for p in op.points)
+    if len({a_n, b_n, c_n}) < 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_KM,
+            kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_EN,
+        )
+
+    ab_key, ac_key, bc_key = f"{a_n}{b_n}", f"{a_n}{c_n}", f"{b_n}{c_n}"
+    _, ab_vec = ctx.resolve_vector(ab_key, emit_if_point_pair=True)
+    _, ac_vec = ctx.resolve_vector(ac_key, emit_if_point_pair=True)
+    _, bc_vec = ctx.resolve_vector(bc_key, emit_if_point_pair=True)
+
+    # Guard degenerate / collinear triangle
+    if ctx.dimension == 3:
+        if _is_zero_vec(_vec_cross3(ab_vec, ac_vec)):
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_KM,
+                kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_EN,
+            )
+    else:
+        if sp.simplify(_vec_det2(ab_vec, ac_vec)) == 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_KM,
+                kp.UNSUPPORTED_VEC3D_DEGENERATE_TRIANGLE_EN,
+            )
+
+    # Exact side lengths + independent SymPy Matrix norm verification
+    sides_data = [
+        (ab_key, ab_vec),
+        (ac_key, ac_vec),
+        (bc_key, bc_vec),
+    ]
+    lengths: list[sp.Expr] = []
+    sq_exprs: list[str] = []
+    for _, v in sides_data:
+        sq_sum = sp.simplify(sum(c**2 for c in v))
+        norm_val = sp.simplify(sp.sqrt(sq_sum))
+        if sp.simplify(norm_val - _mat(v).norm()) != 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+            )
+        lengths.append(norm_val)
+        sq_exprs.append(" + ".join(f"{_paren_if_neg(c)}^2" for c in v))
+
+    len_ab, len_ac, len_bc = lengths
+    tt_km, tt_en = kp.vec3d_triangle_type_explanation()
+
+    for idx_s, ((s_key, _), norm_val, raw_sq) in enumerate(
+        zip(sides_data, lengths, sq_exprs)
+    ):
+        ctx.add_step(
+            rf"{s_key} = \|{_vec_sym(s_key)}\| = \sqrt{{{raw_sq}}} = {_tex(norm_val)}",
+            connector_km="គេបាន" if idx_s == 0 else "",
+            is_continuation=(idx_s > 0),
+            explanation_km=tt_km,
+            explanation_en=tt_en,
+        )
+
+    # Exact equality checks
+    eq_ab_ac = sp.simplify(len_ab - len_ac) == 0
+    eq_ab_bc = sp.simplify(len_ab - len_bc) == 0
+    eq_ac_bc = sp.simplify(len_ac - len_bc) == 0
+    is_equilateral = eq_ab_ac and eq_ab_bc
+
+    # Exact right-angle check at every vertex (verify via Matrix.dot)
+    ba_vec = tuple(sp.simplify(-c) for c in ab_vec)
+    ca_vec = tuple(sp.simplify(-c) for c in ac_vec)
+    cb_vec = tuple(sp.simplify(-c) for c in bc_vec)
+    vertex_dots = [
+        (a_n, ab_key, ac_key, ab_vec, ac_vec, _vec_dot(ab_vec, ac_vec)),
+        (b_n, f"{b_n}{a_n}", bc_key, ba_vec, bc_vec, _vec_dot(ba_vec, bc_vec)),
+        (c_n, f"{c_n}{a_n}", f"{c_n}{b_n}", ca_vec, cb_vec, _vec_dot(ca_vec, cb_vec)),
+    ]
+    right_entry = None
+    for entry in vertex_dots:
+        _, _, _, v1, v2, dval = entry
+        if sp.simplify(dval - _mat(v1).dot(_mat(v2))) != 0:
+            raise VectorInputError(
+                kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+                kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+            )
+        if dval == 0 and right_entry is None:
+            right_entry = entry
+
+    right_vertex = right_entry[0] if right_entry else None
+    iso_apex: Optional[str] = None
+    if not is_equilateral:
+        if eq_ab_ac:
+            iso_apex = a_n
+        elif eq_ab_bc:
+            iso_apex = b_n
+        elif eq_ac_bc:
+            iso_apex = c_n
+
+    is_right_isosceles = bool(right_vertex and iso_apex == right_vertex)
+
+    if is_equilateral:
+        actual_type = "equilateral"
+        actual_desc_km = "ជាត្រីកោណសម័ង្ស"
+    elif is_right_isosceles:
+        actual_type = "right_isosceles"
+        actual_desc_km = f"ជាត្រីកោណកែងសមបាតត្រង់ {right_vertex}"
+    elif right_vertex:
+        actual_type = "right"
+        actual_desc_km = f"ជាត្រីកោណកែងត្រង់ {right_vertex}"
+    elif iso_apex:
+        actual_type = "isosceles"
+        actual_desc_km = f"ជាត្រីកោណសមបាតត្រង់ {iso_apex}"
+    else:
+        actual_type = "scalene"
+        actual_desc_km = "ជាត្រីកោណសាមញ្ញ"
+
+    expected_mode = op.expected if op.expected in ("equilateral", "isosceles", "right_isosceles", "auto") else "auto"
+
+    # Emit exact side comparison / orthogonality step
+    if is_equilateral:
+        ctx.add_step(
+            rf"{ab_key} = {ac_key} = {bc_key} = {_tex(len_ab)}",
+            connector_km="ដោយ",
+            explanation_km=tt_km,
+            explanation_en=tt_en,
+        )
+    else:
+        if eq_ab_ac:
+            cmp_tex = rf"{ab_key} = {ac_key} = {_tex(len_ab)} \neq {bc_key} = {_tex(len_bc)}"
+        elif eq_ab_bc:
+            cmp_tex = rf"{ab_key} = {bc_key} = {_tex(len_ab)} \neq {ac_key} = {_tex(len_ac)}"
+        elif eq_ac_bc:
+            cmp_tex = rf"{ac_key} = {bc_key} = {_tex(len_ac)} \neq {ab_key} = {_tex(len_ab)}"
+        else:
+            cmp_tex = rf"{ab_key} \neq {ac_key} \neq {bc_key}"
+        ctx.add_step(
+            cmp_tex,
+            connector_km="ដោយ",
+            explanation_km=tt_km,
+            explanation_en=tt_en,
+        )
+
+    if right_entry is not None and (
+        expected_mode in ("right_isosceles", "auto") or is_right_isosceles
+    ):
+        _, k1, k2, v1, v2, dval = right_entry
+        dot_terms = " + ".join(
+            f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(v1, v2)
+        )
+        ctx.add_step(
+            rf"{_vec_sym(k1)} \cdot {_vec_sym(k2)} = {dot_terms} = {_tex(dval)} \Rightarrow {_vec_sym(k1)} \perp {_vec_sym(k2)}",
+            connector_km="ហើយ",
+            explanation_km=tt_km,
+            explanation_en=tt_en,
+        )
+
+    tri = f"{a_n}{b_n}{c_n}"
+    if expected_mode == "equilateral":
+        matches = is_equilateral
+        if matches:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ ជាត្រីកោណសម័ង្ស}}"
+        else:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ មិនមែនជាត្រីកោណសម័ង្សទេ ({actual_desc_km})}}"
+    elif expected_mode == "isosceles":
+        matches = is_equilateral or is_right_isosceles or (iso_apex is not None)
+        if matches:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ {actual_desc_km}}}"
+        else:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ មិនមែនជាត្រីកោណសមបាតទេ ({actual_desc_km})}}"
+    elif expected_mode == "right_isosceles":
+        matches = is_right_isosceles
+        if matches:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ ជាត្រីកោណកែងសមបាតត្រង់ }} {right_vertex}"
+        else:
+            final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ មិនមែនជាត្រីកោណកែងសមបាតទេ ({actual_desc_km})}}"
+    else:
+        matches = True
+        final_tex = rf"\text{{ត្រីកោណ }} {tri} \text{{ {actual_desc_km}}}"
+
+    ctx.results["triangle_type"] = {
+        "triangle": tri,
+        "expected": expected_mode,
+        "actual_type": actual_type,
+        "matches_expected": matches,
+        "apex_vertex": iso_apex,
+        "right_vertex": right_vertex,
+        "sides": {
+            ab_key: _tex(len_ab),
+            ac_key: _tex(len_ac),
+            bc_key: _tex(len_bc),
+        },
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_coplanar(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if ctx.dimension != 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
+        )
+    if not op.points or len(op.points) != 4:
+        raise VectorInputError(
+            "ត្រូវការចំណុច ៤ សម្រាប់ពិនិត្យភាពរួមប្លង់។",
+            "coplanar requires exactly 4 point names.",
+        )
+
+    a_n, b_n, c_n, d_n = (p.strip() for p in op.points)
+    ab_key, ac_key, ad_key = f"{a_n}{b_n}", f"{a_n}{c_n}", f"{a_n}{d_n}"
+    _, ab_vec = ctx.resolve_vector(ab_key, emit_if_point_pair=True)
+    _, ac_vec = ctx.resolve_vector(ac_key, emit_if_point_pair=True)
+    _, ad_vec = ctx.resolve_vector(ad_key, emit_if_point_pair=True)
+    v_ab, v_ac, v_ad = _vec_sym(ab_key), _vec_sym(ac_key), _vec_sym(ad_key)
+
+    cr = _vec_cross3(ab_vec, ac_vec)
+    tp = _vec_dot(cr, ad_vec)
+    truth_det = sp.simplify(sp.Matrix([list(ab_vec), list(ac_vec), list(ad_vec)]).det())
+    if sp.simplify(tp - truth_det) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+
+    cr_km, cr_en = kp.vec3d_cross_formula_explanation()
+    cop_km, cop_en = kp.vec3d_coplanar_explanation()
+    dot_terms = " + ".join(
+        f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(cr, ad_vec)
+    )
+
+    ctx.add_step(
+        rf"{v_ab} \times {v_ac} = {_cross_dets_tex(ab_vec, ac_vec)} = {_plain_tuple_tex(cr)}",
+        connector_km="គេបាន",
+        explanation_km=cr_km,
+        explanation_en=cr_en,
+    )
+    ctx.add_step(
+        rf"\left({v_ab} \times {v_ac}\right) \cdot {v_ad} = {dot_terms} = {_tex(tp)}",
+        connector_km="គេបាន",
+        explanation_km=cop_km,
+        explanation_en=cop_en,
+    )
+
+    is_cop = bool(tp == 0)
+    pts_str = f"{a_n}, {b_n}, {c_n}, {d_n}"
+    if is_cop:
+        ctx.add_step(
+            rf"\Rightarrow \left({v_ab} \times {v_ac}\right) \cdot {v_ad} = 0",
+            is_continuation=True,
+            explanation_km=cop_km,
+            explanation_en=cop_en,
+        )
+        final_tex = rf"\text{{បួនចំណុច }} {pts_str} \text{{ នៅក្នុងប្លង់តែមួយ}}"
+    else:
+        ctx.add_step(
+            rf"\Rightarrow \left({v_ab} \times {v_ac}\right) \cdot {v_ad} \neq 0",
+            is_continuation=True,
+            explanation_km=cop_km,
+            explanation_en=cop_en,
+        )
+        final_tex = rf"\text{{បួនចំណុច }} {pts_str} \text{{ មិននៅក្នុងប្លង់តែមួយទេ}}"
+
+    ctx.results["coplanar"] = {
+        "points": [a_n, b_n, c_n, d_n],
+        "triple_product_latex": _tex(tp),
+        "is_coplanar": is_cop,
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_tetrahedron_volume(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if ctx.dimension != 3:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
+            kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
+        )
+    if not op.points or len(op.points) != 4:
+        raise VectorInputError(
+            "ត្រូវការចំណុច ៤ សម្រាប់គណនាមាឌតេត្រាអែត។",
+            "tetrahedron_volume requires exactly 4 point names.",
+        )
+
+    a_n, b_n, c_n, d_n = (p.strip() for p in op.points)
+    ab_key, ac_key, ad_key = f"{a_n}{b_n}", f"{a_n}{c_n}", f"{a_n}{d_n}"
+    _, ab_vec = ctx.resolve_vector(ab_key, emit_if_point_pair=True)
+    _, ac_vec = ctx.resolve_vector(ac_key, emit_if_point_pair=True)
+    _, ad_vec = ctx.resolve_vector(ad_key, emit_if_point_pair=True)
+    v_ab, v_ac, v_ad = _vec_sym(ab_key), _vec_sym(ac_key), _vec_sym(ad_key)
+
+    cr = _vec_cross3(ab_vec, ac_vec)
+    tp = _vec_dot(cr, ad_vec)
+    vol = sp.simplify(sp.Rational(1, 6) * sp.Abs(tp))
+    truth_vol = sp.simplify(
+        sp.Abs(sp.Matrix([list(ab_vec), list(ac_vec), list(ad_vec)]).det())
+        * sp.Rational(1, 6)
+    )
+    if sp.simplify(vol - truth_vol) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+
+    cr_km, cr_en = kp.vec3d_cross_formula_explanation()
+    vol_km, vol_en = kp.vec3d_tetrahedron_volume_explanation()
+    dot_terms = " + ".join(
+        f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(cr, ad_vec)
+    )
+    tet_lbl = f"{a_n}{b_n}{c_n}{d_n}"
+
+    ctx.add_step(
+        rf"{v_ab} \times {v_ac} = {_cross_dets_tex(ab_vec, ac_vec)} = {_plain_tuple_tex(cr)}",
+        connector_km="គេបាន",
+        explanation_km=cr_km,
+        explanation_en=cr_en,
+    )
+    ctx.add_step(
+        rf"\left({v_ab} \times {v_ac}\right) \cdot {v_ad} = {dot_terms} = {_tex(tp)}",
+        connector_km="គេបាន",
+        explanation_km=vol_km,
+        explanation_en=vol_en,
+    )
+    ctx.add_step(
+        rf"V_{{{tet_lbl}}} = \frac{{1}}{{6}}\left|\left({v_ab} \times {v_ac}\right) \cdot {v_ad}\right| = \frac{{1}}{{6}}|{_tex(tp)}| = {_tex(vol)}",
+        connector_km="តាមរូបមន្ត",
+        explanation_km=vol_km,
+        explanation_en=vol_en,
+    )
+
+    if vol == 0:
+        final_tex = rf"V_{{{tet_lbl}}} = 0 \text{{ ឯកតាមាឌ (បួនចំណុចរួមប្លង់)}}"
+    else:
+        final_tex = rf"V_{{{tet_lbl}}} = {_tex(vol)} \text{{ ឯកតាមាឌ}}"
+
+    ctx.results["tetrahedron_volume"] = {
+        "tetrahedron": tet_lbl,
+        "triple_product_latex": _tex(tp),
+        "volume_latex": _tex(vol),
+    }
+    ctx.conclusions.append(final_tex)
+
+
+def _exec_quadrilateral_type(ctx: _VectorContext, op: VectorOperationInput) -> None:
+    if not op.points or len(op.points) != 4:
+        raise VectorInputError(
+            "ត្រូវការកំពូល ៤ តាមលំដាប់ (A, B, C, D) សម្រាប់ពិនិត្យប្រភេទចតុកោណ។",
+            "quadrilateral_type requires 4 ordered vertex names (A, B, C, D).",
+        )
+
+    a_n, b_n, c_n, d_n = (p.strip() for p in op.points)
+    if len({a_n, b_n, c_n, d_n}) < 4:
+        raise VectorInputError(
+            "កំពូលទាំង ៤ នៃចតុកោណត្រូវតែផ្សេងគ្នា។",
+            "All 4 vertices of the quadrilateral must be distinct.",
+        )
+
+    ab_key, dc_key, ad_key = f"{a_n}{b_n}", f"{d_n}{c_n}", f"{a_n}{d_n}"
+    _, ab_vec = ctx.resolve_vector(ab_key, emit_if_point_pair=True)
+    _, dc_vec = ctx.resolve_vector(dc_key, emit_if_point_pair=True)
+    _, ad_vec = ctx.resolve_vector(ad_key, emit_if_point_pair=True)
+    v_ab, v_dc, v_ad = _vec_sym(ab_key), _vec_sym(dc_key), _vec_sym(ad_key)
+
+    if _is_zero_vec(ab_vec) or _is_zero_vec(ad_vec):
+        raise VectorInputError(
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_KM,
+            kp.UNSUPPORTED_VEC3D_ZERO_VECTOR_EN,
+        )
+
+    # Check non-collinearity of adjacent sides AB and AD
+    if ctx.dimension == 3:
+        non_collinear_adj = not _is_zero_vec(_vec_cross3(ab_vec, ad_vec))
+    else:
+        non_collinear_adj = sp.simplify(_vec_det2(ab_vec, ad_vec)) != 0
+
+    is_para = _vectors_equal_sympy(ab_vec, dc_vec) and non_collinear_adj
+
+    dot_ab_ad = _vec_dot(ab_vec, ad_vec)
+    if sp.simplify(dot_ab_ad - _mat(ab_vec).dot(_mat(ad_vec))) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    is_right = bool(dot_ab_ad == 0)
+
+    ab_sq = sp.simplify(sum(c**2 for c in ab_vec))
+    ad_sq = sp.simplify(sum(c**2 for c in ad_vec))
+    len_ab = sp.simplify(sp.sqrt(ab_sq))
+    len_ad = sp.simplify(sp.sqrt(ad_sq))
+    if sp.simplify(len_ab - _mat(ab_vec).norm()) != 0 or sp.simplify(len_ad - _mat(ad_vec).norm()) != 0:
+        raise VectorInputError(
+            kp.UNSUPPORTED_VERIFICATION_FAILED_KM,
+            kp.UNSUPPORTED_VERIFICATION_FAILED_EN,
+        )
+    is_equal_adj = sp.simplify(len_ab - len_ad) == 0
+
+    if not is_para:
+        actual_type = "not_parallelogram"
+        actual_desc_km = "មិនមែនជាប្រលេឡូក្រាមទេ"
+    elif is_right and is_equal_adj:
+        actual_type = "square"
+        actual_desc_km = "ជាការេ"
+    elif is_right:
+        actual_type = "rectangle"
+        actual_desc_km = "ជាចតុកោណកែង"
+    elif is_equal_adj:
+        actual_type = "rhombus"
+        actual_desc_km = "ជាចតុកោណស្មើ"
+    else:
+        actual_type = "parallelogram"
+        actual_desc_km = "ជាប្រលេឡូក្រាម"
+
+    expected_mode = (
+        op.expected
+        if op.expected in ("parallelogram", "rectangle", "rhombus", "square", "auto")
+        else "auto"
+    )
+    qd_km, qd_en = kp.vec3d_quadrilateral_type_explanation()
+    quad_lbl = f"{a_n}{b_n}{c_n}{d_n}"
+
+    if is_para:
+        ctx.add_step(
+            rf"{v_ab} = {v_dc} = {_plain_tuple_tex(ab_vec)} \Rightarrow {quad_lbl} \text{{ ជាប្រលេឡូក្រាម}}",
+            connector_km="ដោយ",
+            explanation_km=qd_km,
+            explanation_en=qd_en,
+        )
+        if expected_mode != "parallelogram":
+            dot_terms = " + ".join(
+                f"{_wrap_factor(a)}{_wrap_factor(b)}" for a, b in zip(ab_vec, ad_vec)
+            )
+            if is_right:
+                ctx.add_step(
+                    rf"{v_ab} \cdot {v_ad} = {dot_terms} = 0 \Rightarrow {v_ab} \perp {v_ad}",
+                    connector_km="គេបាន",
+                    explanation_km=qd_km,
+                    explanation_en=qd_en,
+                )
+            else:
+                ctx.add_step(
+                    rf"{v_ab} \cdot {v_ad} = {dot_terms} = {_tex(dot_ab_ad)} \neq 0",
+                    connector_km="គេបាន",
+                    explanation_km=qd_km,
+                    explanation_en=qd_en,
+                )
+            rel = "=" if is_equal_adj else r"\neq"
+            ctx.add_step(
+                rf"{ab_key} = {_tex(len_ab)},\; {ad_key} = {_tex(len_ad)} \Rightarrow {ab_key} {rel} {ad_key}",
+                connector_km="ហើយ",
+                explanation_km=qd_km,
+                explanation_en=qd_en,
+            )
+    else:
+        ctx.add_step(
+            rf"{v_ab} = {_plain_tuple_tex(ab_vec)} \neq {v_dc} = {_plain_tuple_tex(dc_vec)}",
+            connector_km="ដោយ",
+            explanation_km=qd_km,
+            explanation_en=qd_en,
+        )
+
+    expected_labels_km = {
+        "parallelogram": "ប្រលេឡូក្រាម",
+        "rectangle": "ចតុកោណកែង",
+        "rhombus": "ចតុកោណស្មើ",
+        "square": "ការេ",
+    }
+    if expected_mode == "parallelogram":
+        matches = is_para
+    elif expected_mode == "rectangle":
+        matches = actual_type in ("rectangle", "square")
+    elif expected_mode == "rhombus":
+        matches = actual_type in ("rhombus", "square")
+    elif expected_mode == "square":
+        matches = actual_type == "square"
+    else:
+        matches = True
+
+    if expected_mode == "auto" or matches:
+        final_tex = rf"\text{{ចតុកោណ }} {quad_lbl} \text{{ {actual_desc_km}}}"
+    else:
+        exp_km = expected_labels_km[expected_mode]
+        final_tex = rf"\text{{ចតុកោណ }} {quad_lbl} \text{{ មិនមែនជា{exp_km}ទេ ({actual_desc_km})}}"
+
+    ctx.results["quadrilateral_type"] = {
+        "quadrilateral": quad_lbl,
+        "expected": expected_mode,
+        "actual_type": actual_type,
+        "matches_expected": matches,
+        "is_parallelogram": is_para,
+        "dot_latex": _tex(dot_ab_ad),
+        "ab_latex": _tex(len_ab),
+        "ad_latex": _tex(len_ad),
+    }
+    ctx.conclusions.append(final_tex)
+
+
 def run_vector_solve(request: VectorSolveRequest) -> VectorSolveResponse:
     """Execute a structured 2D/3D vector request with full SymPy verification."""
     ctx = _validate_and_build_context(request)
@@ -1862,6 +2363,14 @@ def run_vector_solve(request: VectorSolveRequest) -> VectorSolveResponse:
             _exec_point_to_plane_distance(ctx, op)
         elif op.kind == "sphere_equation":
             _exec_sphere_equation(ctx, op)
+        elif op.kind == "triangle_type":
+            _exec_triangle_type(ctx, op)
+        elif op.kind == "coplanar":
+            _exec_coplanar(ctx, op)
+        elif op.kind == "tetrahedron_volume":
+            _exec_tetrahedron_volume(ctx, op)
+        elif op.kind == "quadrilateral_type":
+            _exec_quadrilateral_type(ctx, op)
 
     final_answer = r", \quad ".join(ctx.conclusions)
     exp_km, exp_en = kp.vec3d_vectors_from_points_explanation()

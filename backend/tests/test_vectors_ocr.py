@@ -447,3 +447,129 @@ def test_vector_ocr_maps_line_distance_and_sphere_tasks_cleanly(
     assert sb["results"]["point_to_plane_distance"]["distance_latex"] == r"\frac{\sqrt{14}}{14}"
     assert "line_equation" in sb["results"]
     assert "sphere_equation" in sb["results"]
+
+
+# ---------------------------------------------------------------------------
+# 6. MOF 2026 VI. A. Blurry Equilateral (`សម្ភ័ធ`) Rescue + BacII Proof OCR
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_rescues_blurry_equilateral_typo_in_mof_2026_vi_a(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Mock Vision returning MOF 2026 VI. A. with A..F, 5 vectors, right triangle ACE at A,
+    and blurry Khmer typo `បង្ហាញថាត្រីកោណ BDF សម្ភ័ធ` placed in `unsupported_questions`.
+    Verify `សម្ភ័ធ` is rescued into `triangle_type(expected='equilateral')`,
+    `unsupported_questions == []`, and passes directly into `/api/vectors/solve` with HTTP 200.
+    """
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "-2", "z": "0"},
+                {"label": "B", "x": "-2", "y": "0", "z": "-1"},
+                {"label": "C", "x": "-2", "y": "-1", "z": "2"},
+                {"label": "D", "x": "-2", "y": "1", "z": "-2"},
+                {"label": "E", "x": "2", "y": "5", "z": "-2"},
+                {"label": "F", "x": "-1", "y": "0", "z": "-2"},
+            ],
+            "tasks": [
+                {
+                    "kind": "point_vector",
+                    "pairs": [["A", "C"], ["A", "E"], ["B", "D"], ["B", "F"], ["D", "F"]],
+                },
+                {
+                    "kind": "right_triangle",
+                    "points": ["A", "C", "E"],
+                    "at_vertex": "A",
+                },
+            ],
+            "unsupported_questions": ["បង្ហាញថាត្រីកោណ BDF សម្ភ័ធ"],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert [t["kind"] for t in ocr_body["tasks"]] == [
+        "point_vector",
+        "right_triangle",
+        "triangle_type",
+    ]
+    assert ocr_body["tasks"][2]["points"] == ["B", "D", "F"]
+    assert ocr_body["tasks"][2]["expected"] == "equilateral"
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    sb = solve_res.json()
+    assert sb["verified"] is True
+    assert sb["results"]["right_triangle"]["is_right_triangle"] is True
+    assert sb["results"]["triangle_type"]["actual_type"] == "equilateral"
+    assert sb["results"]["triangle_type"]["matches_expected"] is True
+    assert "ជាត្រីកោណសម័ង្ស" in sb["final_answer_latex"]
+
+
+def test_vector_ocr_rescues_coplanar_tetrahedron_volume_and_quadrilateral(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "0", "y": "0", "z": "0"},
+                {"label": "B", "x": "1", "y": "0", "z": "0"},
+                {"label": "C", "x": "1", "y": "2", "z": "0"},
+                {"label": "D", "x": "0", "y": "2", "z": "0"},
+                {"label": "E", "x": "0", "y": "0", "z": "3"},
+            ],
+            "tasks": [],
+            "unsupported_questions": [
+                "បង្ហាញថាបួនចំណុច A, B, C, D នៅក្នុងប្លង់តែមួយ",
+                "គណនាមាឌតេត្រាអែត ABCE",
+                "បង្ហាញថាចតុកោណ ABCD ជាចតុកោណកែង",
+            ],
+            "notes": None,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    ocr_res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert ocr_res.status_code == 200
+    ocr_body = ocr_res.json()
+    assert ocr_body["unsupported_questions"] == []
+    assert [t["kind"] for t in ocr_body["tasks"]] == [
+        "coplanar",
+        "tetrahedron_volume",
+        "quadrilateral_type",
+    ]
+    assert ocr_body["tasks"][2]["expected"] == "rectangle"
+
+    solve_res = client.post(
+        "/api/vectors/solve",
+        json={
+            "points": {pt["label"]: [pt["x"], pt["y"], pt["z"]] for pt in ocr_body["points"]},
+            "operations": ocr_body["tasks"],
+        },
+    )
+    assert solve_res.status_code == 200
+    sb = solve_res.json()
+    assert sb["results"]["coplanar"]["is_coplanar"] is True
+    assert sb["results"]["tetrahedron_volume"]["volume_latex"] == "1"
+    assert sb["results"]["quadrilateral_type"]["actual_type"] == "rectangle"
