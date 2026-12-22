@@ -140,6 +140,7 @@ export interface UiStrings {
   vecScanSuccessBanner: string;
   vecScanUnsupportedHeading: string;
   vecScanNotesPrefix: string;
+  vecScanWarningFallback: string;
   vecScanDismissLabel: string;
   vecClearButton: string;
   vecClearedToast: string;
@@ -477,6 +478,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       "បានស្កេនរួចរាល់ — សូមពិនិត្យសញ្ញា (+) / (-) នៃចំណុចមុនពេលដោះស្រាយ",
     vecScanUnsupportedHeading: "សំណួររងដែលមិនទាន់គាំទ្រដោយស្វ័យប្រវត្តិ",
     vecScanNotesPrefix: "កំណត់ចំណាំ",
+    vecScanWarningFallback:
+      "ផ្នែកមិនមែនវ៉ិចទ័រខ្លះត្រូវបានរំលង ឬត្រូវការពិនិត្យសញ្ញា (+) / (-) ឡើងវិញមុនដោះស្រាយ។",
     vecScanDismissLabel: "បិទសារ",
     vecClearButton: "សម្អាតលំហាត់",
     vecClearedToast: "បានសម្អាតលំហាត់",
@@ -814,6 +817,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       "Scan complete — please verify (+) / (-) signs of each point before solving",
     vecScanUnsupportedHeading: "Sub-questions not supported automatically yet",
     vecScanNotesPrefix: "Note",
+    vecScanWarningFallback:
+      "Some non-vector parts were skipped or need sign (+) / (-) verification before solving.",
     vecScanDismissLabel: "Dismiss",
     vecClearButton: "Clear workspace",
     vecClearedToast: "Workspace cleared",

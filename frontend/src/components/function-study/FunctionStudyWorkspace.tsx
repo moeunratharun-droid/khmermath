@@ -554,6 +554,9 @@ export const FunctionStudyWorkspace = forwardRef<
 
     setResponse(apiRes.data);
     setSolvedHints(payload.hints);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   const bottomDockSpacer =
@@ -563,14 +566,59 @@ export const FunctionStudyWorkspace = forwardRef<
         ? "pb-[84px]"
         : "";
 
+  // -------------------------------------------------------------------------
+  // DEDICATED FULL-SCREEN SOLUTIONS VIEW (Opened ONLY when solve succeeds)
+  // -------------------------------------------------------------------------
+  if (response !== null) {
+    return (
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
+        {/* Top Bar: ← ត្រឡប់ក្រោយ + subtle ✓ ផ្ទៀងផ្ទាត់ SymPy badge */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] pb-3">
+          <button
+            type="button"
+            onClick={() => setResponse(null)}
+            className="khmer-safe inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-[var(--fh-text)] transition-colors hover:text-[#0075ff] active:scale-95 dark:hover:text-[#ffffff]"
+          >
+            <span aria-hidden="true">←</span>
+            <span>{t.conicBackButton}</span>
+          </button>
+
+          <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>{t.sympyVerified}</span>
+          </span>
+        </div>
+
+        <SolutionCards
+          results={response.results}
+          language={language}
+          hints={solvedHints}
+          hideHeader
+        />
+        {response.plot_data && response.plot_data.curves.length > 0 && (
+          <FunctionGraph plotData={response.plot_data} language={language} />
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
       <div
-        className={`mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6 ${bottomDockSpacer}`}
+        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3.5 ${bottomDockSpacer}`}
       >
-        {/* Left Column: Entry Switcher + Manual Builder / Scan + Review Card */}
-        <div className="flex flex-col gap-3 lg:sticky lg:top-20 lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 fh-scrollbar">
-          {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
+        {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
           <div
             role="tablist"
             aria-label="Function study input method"
@@ -1209,51 +1257,6 @@ export const FunctionStudyWorkspace = forwardRef<
               {errorMessage}
             </div>
           )}
-        </div>
-
-        {/* Right Column: Loading Skeleton / MOF 2026 Textbook Solution / Interactive SVG Graph */}
-        <div className="flex flex-col gap-5 lg:col-span-7">
-          {isSolving ? (
-            <div className="flex flex-col gap-4 py-2">
-              {[0, 1, 2].map((idx) => (
-                <div
-                  key={idx}
-                  className="animate-pulse border-t border-[var(--fh-border)] pt-4 first:border-t-0 first:pt-0"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="h-4 w-8 rounded bg-[var(--fh-elevated)]" />
-                    <div className="h-4 w-48 rounded bg-[var(--fh-elevated)]" />
-                  </div>
-                  <div className="mt-3 h-12 w-full rounded bg-[var(--fh-elevated)]/70" />
-                  <div className="mt-2.5 h-8 w-1/2 rounded bg-[var(--fh-elevated)]/50" />
-                </div>
-              ))}
-            </div>
-          ) : response ? (
-            <>
-              <SolutionCards
-                results={response.results}
-                language={language}
-                hints={solvedHints}
-              />
-              {response.plot_data && response.plot_data.curves.length > 0 && (
-                <FunctionGraph
-                  plotData={response.plot_data}
-                  language={language}
-                />
-              )}
-            </>
-          ) : (
-            <div className="hidden min-h-[420px] flex-col items-center justify-center rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-8 text-center lg:flex">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] text-base font-bold text-[#0075ff] dark:text-[#FAFAFA]">
-                <MathDisplay latex="f(x)" />
-              </div>
-              <p className="khmer-safe mt-4 text-base font-bold text-[var(--fh-text)]">
-                {t.fsEmptyResultTitle}
-              </p>
-            </div>
-          )}
-        </div>
 
         {/* Preset B Spring Bottom Sheet / Desktop Modal for Adding Parameterized Sub-questions */}
         <AddPartSheet

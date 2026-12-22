@@ -162,3 +162,8 @@ class VectorOCRResponse(BaseModel):
     tasks: list[VectorOperationInput] = Field(default_factory=list, max_length=MAX_VECTOR_OPS)
     unsupported_questions: list[str] = Field(default_factory=list)
     notes: Optional[str] = None
+    notes_km: Optional[str] = None
+    notes_en: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
+    warnings_km: list[str] = Field(default_factory=list)
+    warnings_en: list[str] = Field(default_factory=list)

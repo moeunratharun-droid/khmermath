@@ -1016,6 +1016,11 @@ export interface VectorOCRResponse {
   tasks: VectorOperationInput[];
   unsupported_questions: string[];
   notes?: string | null;
+  notes_km?: string | null;
+  notes_en?: string | null;
+  warnings?: string[];
+  warnings_km?: string[];
+  warnings_en?: string[];
 }
 
 export type VectorOcrApiResult =

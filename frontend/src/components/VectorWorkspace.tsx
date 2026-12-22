@@ -50,7 +50,23 @@ interface WorkspaceSnapshot {
   points: PointRow[];
   tasks: VectorTaskItem[];
   scanUnsupportedQuestions: string[];
-  scanNotes: string | null;
+  scanWarningsKm: string[];
+  scanWarningsEn: string[];
+}
+
+const KHMER_CHARS_RE = /[\u1780-\u17FF]/;
+
+function localizeVectorScanWarning(
+  raw: string,
+  language: Language,
+  fallbackKm: string
+): string {
+  const cleaned = raw.trim();
+  if (!cleaned) return "";
+  if (language === "km" && !KHMER_CHARS_RE.test(cleaned)) {
+    return fallbackKm;
+  }
+  return cleaned;
 }
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -954,7 +970,8 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   const [scanError, setScanError] = useState<string | null>(null);
   const [showScanBanner, setShowScanBanner] = useState(false);
   const [scanUnsupportedQuestions, setScanUnsupportedQuestions] = useState<string[]>([]);
-  const [scanNotes, setScanNotes] = useState<string | null>(null);
+  const [scanWarningsKm, setScanWarningsKm] = useState<string[]>([]);
+  const [scanWarningsEn, setScanWarningsEn] = useState<string[]>([]);
 
   // Solve state
   const [isSolving, setIsSolving] = useState(false);
@@ -1005,7 +1022,8 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
       points: points.map((p) => ({ ...p })),
       tasks: tasks.map((item) => ({ id: item.id, op: item.op })),
       scanUnsupportedQuestions: [...scanUnsupportedQuestions],
-      scanNotes,
+      scanWarningsKm: [...scanWarningsKm],
+      scanWarningsEn: [...scanWarningsEn],
     };
 
     if (undoTimerRef.current !== null) {
@@ -1022,7 +1040,8 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
     setTasks([]);
     setShowScanBanner(false);
     setScanUnsupportedQuestions([]);
-    setScanNotes(null);
+    setScanWarningsKm([]);
+    setScanWarningsEn([]);
     setScanPreviewUrl(null);
     setScanError(null);
     setErrorMessage(null);
@@ -1036,7 +1055,8 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
     setPoints(undoSnapshot.points);
     setTasks(undoSnapshot.tasks);
     setScanUnsupportedQuestions(undoSnapshot.scanUnsupportedQuestions);
-    setScanNotes(undoSnapshot.scanNotes);
+    setScanWarningsKm(undoSnapshot.scanWarningsKm);
+    setScanWarningsEn(undoSnapshot.scanWarningsEn);
     setErrorMessage(null);
     dismissUndoToast();
   }
@@ -1103,7 +1123,30 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
       setPoints(mappedPoints);
       setTasks(mappedTasks);
       setScanUnsupportedQuestions(data.unsupported_questions ?? []);
-      setScanNotes(data.notes ?? null);
+
+      const nextWarningsKm: string[] =
+        data.warnings_km && data.warnings_km.length > 0
+          ? data.warnings_km
+          : data.notes_km
+            ? [data.notes_km]
+            : data.warnings && data.warnings.length > 0
+              ? data.warnings
+              : data.notes
+                ? [data.notes]
+                : [];
+      const nextWarningsEn: string[] =
+        data.warnings_en && data.warnings_en.length > 0
+          ? data.warnings_en
+          : data.notes_en
+            ? [data.notes_en]
+            : data.warnings && data.warnings.length > 0
+              ? data.warnings
+              : data.notes
+                ? [data.notes]
+                : [];
+
+      setScanWarningsKm(nextWarningsKm);
+      setScanWarningsEn(nextWarningsEn);
       setShowScanBanner(true);
       setScanError(null);
       setErrorMessage(null);
@@ -1239,6 +1282,9 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
 
     setSolvedOps(activeOps);
     setResponse(apiRes.data);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   const parsedSolution = useMemo(() => {
@@ -1246,12 +1292,167 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
     return partitionVectorSolution(response, solvedOps, language);
   }, [response, solvedOps, language]);
 
+  const activeScanWarnings = useMemo(() => {
+    const rawList = language === "km" ? scanWarningsKm : scanWarningsEn;
+    const deduped: string[] = [];
+    for (const item of rawList) {
+      const loc = localizeVectorScanWarning(
+        item,
+        language,
+        t.vecScanWarningFallback
+      );
+      if (loc && !deduped.includes(loc)) {
+        deduped.push(loc);
+      }
+    }
+    return deduped;
+  }, [language, scanWarningsEn, scanWarningsKm, t.vecScanWarningFallback]);
+
+  // -------------------------------------------------------------------------
+  // DEDICATED FULL-SCREEN SOLUTIONS VIEW (Opened ONLY when solve succeeds)
+  // -------------------------------------------------------------------------
+  if (parsedSolution !== null) {
+    return (
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+        {/* Top Bar: ← ត្រឡប់ក្រោយ + subtle ✓ ផ្ទៀងផ្ទាត់ SymPy badge */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] pb-3">
+          <button
+            type="button"
+            onClick={() => setResponse(null)}
+            className="khmer-safe inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-[var(--fh-text)] transition-colors hover:text-[#0075ff] active:scale-95 dark:hover:text-[#ffffff]"
+          >
+            <span aria-hidden="true">←</span>
+            <span>{t.conicBackButton}</span>
+          </button>
+
+          <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>{t.sympyVerified}</span>
+          </span>
+        </div>
+
+        <section className="flex min-w-0 flex-col">
+          {/* Plain-Text Given Points (`គេមាន:`) */}
+          {parsedSolution.givenStep && (
+            <div className="border-b border-[var(--fh-border)] pb-3.5 pt-1">
+              <p className="khmer-safe text-sm font-medium text-[var(--fh-text)]">
+                {language === "en" ? "Given:" : "គេមាន:"}
+              </p>
+              <div className="mt-1 max-w-full overflow-x-auto overflow-y-hidden py-0.5 pl-4 text-sm text-[var(--fh-text)] no-scrollbar">
+                <MathDisplay
+                  latex={parsedSolution.givenStep.formal_latex}
+                  className="inline-block whitespace-nowrap"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Boxless MOF 2026 Textbook Tasks separated by subtle 1px dividers */}
+          <ol className="flex min-w-0 flex-col divide-y divide-[var(--fh-border)]">
+            {parsedSolution.sections.map((section, sIdx) => {
+              const blocks = groupStepsByConnector(section.steps, language);
+              return (
+                <li key={sIdx} className="min-w-0 py-5 first:pt-4">
+                  {/* Plain Bold Step Number + Crisp Accent Triangle Bullet `▸` */}
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
+                      {sIdx + 1}.
+                    </span>
+                    <h2 className="khmer-safe flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-[var(--fh-text)]">
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-xs text-[#0075ff] dark:text-[#ffffff]"
+                      >
+                        ▸
+                      </span>
+                      <span className="min-w-0 break-words">
+                        {section.title}
+                      </span>
+                    </h2>
+                  </div>
+
+                  {/* Classroom Connectors + Vertically Stacked Aligned KaTeX */}
+                  {blocks.length > 0 && (
+                    <div className="mt-3 flex min-w-0 flex-col gap-2.5">
+                      {blocks.map((block, bIdx) => {
+                        const heading = formatConnectorLine(
+                          block.connector,
+                          block.inlineNote
+                        );
+                        const aligned = buildAlignedLatex(block.lines);
+                        return (
+                          <div key={bIdx} className="flex min-w-0 flex-col gap-1">
+                            {heading && (
+                              <p className="khmer-safe text-sm font-medium text-[var(--fh-text)]">
+                                {heading}
+                              </p>
+                            )}
+                            {aligned ? (
+                              <div className="max-w-full overflow-x-auto overflow-y-hidden py-0.5 pl-4 text-sm text-[var(--fh-text)] no-scrollbar">
+                                <MathDisplay
+                                  latex={aligned}
+                                  className="inline-block whitespace-nowrap"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex min-w-0 flex-col gap-1 pl-4">
+                                {block.lines.map((line, lIdx) => (
+                                  <div
+                                    key={lIdx}
+                                    className="max-w-full overflow-x-auto overflow-y-hidden py-0.5 text-sm text-[var(--fh-text)] no-scrollbar"
+                                  >
+                                    <MathDisplay
+                                      latex={line}
+                                      className="inline-block whitespace-nowrap"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Plain-Text `ដូចនេះ:` + Sharp 1px Rectangular Box Framing ONLY the Final Answer */}
+                  {section.conclusionLatex && (
+                    <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                      <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
+                        {t.fsThereforeLabel}:
+                      </span>
+                      <div className="max-w-full overflow-x-auto overflow-y-hidden rounded-[2px] border border-[var(--fh-text)] px-3 py-1.5 text-sm font-bold text-[var(--fh-text)] no-scrollbar">
+                        <MathDisplay
+                          latex={section.conclusionLatex}
+                          className="inline-block whitespace-nowrap"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <>
-      <div className="mx-auto grid w-full max-w-[440px] grid-cols-1 gap-4 lg:max-w-none lg:grid-cols-12 lg:items-start lg:gap-6">
-        {/* Left Column: Inline Entry Toggle + Manual Builder / Scan Panel */}
-        <div className="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-20 lg:col-span-5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 fh-scrollbar">
-          {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
+      <div className="mx-auto flex w-full max-w-[460px] flex-col gap-3.5">
+        {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
           <div
             role="tablist"
             aria-label="Vector input method"
@@ -1527,11 +1728,14 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                     <p className="khmer-safe font-semibold text-[#0075ff] dark:text-[#ffffff]">
                       {t.vecScanSuccessBanner}
                     </p>
-                    {scanNotes && (
-                      <p className="khmer-safe text-[11px] text-[var(--fh-muted)]">
-                        {t.vecScanNotesPrefix}: {scanNotes}
+                    {activeScanWarnings.map((warn, wIdx) => (
+                      <p
+                        key={wIdx}
+                        className="khmer-safe text-[11px] text-[var(--fh-muted)]"
+                      >
+                        {t.vecScanNotesPrefix}: {warn}
                       </p>
-                    )}
+                    ))}
                   </div>
                   <button
                     type="button"
@@ -1737,166 +1941,9 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
               )}
             </>
           )}
-        </div>
-
-        {/* Right Column: Loading Skeleton / MOF 2026 Textbook Solution / Desktop Empty State */}
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-          {isSolving ? (
-            <div className="flex flex-col gap-4 py-2">
-              {[0, 1].map((idx) => (
-                <div
-                  key={idx}
-                  className="animate-pulse border-t border-[var(--fh-border)] pt-4 first:border-t-0 first:pt-0"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="h-4 w-8 rounded bg-[var(--fh-elevated)]" />
-                    <div className="h-4 w-48 rounded bg-[var(--fh-elevated)]" />
-                  </div>
-                  <div className="mt-3 h-12 w-full rounded bg-[var(--fh-elevated)]/70" />
-                  <div className="mt-2.5 h-8 w-1/2 rounded bg-[var(--fh-elevated)]/50" />
-                </div>
-              ))}
-            </div>
-          ) : parsedSolution ? (
-            <section className="flex min-w-0 flex-col">
-              {/* Clean Textbook Section Heading (no pill badges) */}
-              <div className="flex items-baseline justify-between gap-2 border-b border-[var(--fh-border)] pb-2.5">
-                <h2 className="khmer-safe text-base font-bold tracking-tight text-[var(--fh-text)]">
-                  {t.fsSolutionHeading}
-                </h2>
-                <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
-                  <svg
-                    className="h-3.5 w-3.5 shrink-0"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                  <span>{t.sympyVerified}</span>
-                </span>
-              </div>
-
-              {/* Plain-Text Given Points (`គេមាន:`) */}
-              {parsedSolution.givenStep && (
-                <div className="border-b border-[var(--fh-border)] py-3.5">
-                  <p className="khmer-safe text-sm font-medium text-[var(--fh-text)]">
-                    {language === "en" ? "Given:" : "គេមាន:"}
-                  </p>
-                  <div className="mt-1 max-w-full overflow-x-auto overflow-y-hidden py-0.5 pl-4 text-sm text-[var(--fh-text)] no-scrollbar">
-                    <MathDisplay
-                      latex={parsedSolution.givenStep.formal_latex}
-                      className="inline-block whitespace-nowrap"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Boxless MOF 2026 Textbook Tasks separated by subtle 1px dividers */}
-              <ol className="flex min-w-0 flex-col divide-y divide-[var(--fh-border)]">
-                {parsedSolution.sections.map((section, sIdx) => {
-                  const blocks = groupStepsByConnector(section.steps, language);
-                  return (
-                    <li key={sIdx} className="min-w-0 py-5 first:pt-4">
-                      {/* Plain Bold Step Number + Crisp Accent Triangle Bullet `▸` */}
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
-                          {sIdx + 1}.
-                        </span>
-                        <h3 className="khmer-safe flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-[var(--fh-text)]">
-                          <span
-                            aria-hidden="true"
-                            className="shrink-0 text-xs text-[#0075ff] dark:text-[#ffffff]"
-                          >
-                            ▸
-                          </span>
-                          <span className="min-w-0 break-words">
-                            {section.title}
-                          </span>
-                        </h3>
-                      </div>
-
-                      {/* Classroom Connectors + Vertically Stacked Aligned KaTeX */}
-                      {blocks.length > 0 && (
-                        <div className="mt-3 flex min-w-0 flex-col gap-2.5">
-                          {blocks.map((block, bIdx) => {
-                            const heading = formatConnectorLine(
-                              block.connector,
-                              block.inlineNote
-                            );
-                            const aligned = buildAlignedLatex(block.lines);
-                            return (
-                              <div key={bIdx} className="flex min-w-0 flex-col gap-1">
-                                {heading && (
-                                  <p className="khmer-safe text-sm font-medium text-[var(--fh-text)]">
-                                    {heading}
-                                  </p>
-                                )}
-                                {aligned ? (
-                                  <div className="max-w-full overflow-x-auto overflow-y-hidden py-0.5 pl-4 text-sm text-[var(--fh-text)] no-scrollbar">
-                                    <MathDisplay
-                                      latex={aligned}
-                                      className="inline-block whitespace-nowrap"
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className="flex min-w-0 flex-col gap-1 pl-4">
-                                    {block.lines.map((line, lIdx) => (
-                                      <div
-                                        key={lIdx}
-                                        className="max-w-full overflow-x-auto overflow-y-hidden py-0.5 text-sm text-[var(--fh-text)] no-scrollbar"
-                                      >
-                                        <MathDisplay
-                                          latex={line}
-                                          className="inline-block whitespace-nowrap"
-                                        />
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Plain-Text `ដូចនេះ:` + Sharp 1px Rectangular Box Framing ONLY the Final Answer */}
-                      {section.conclusionLatex && (
-                        <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
-                          <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
-                            {t.fsThereforeLabel}:
-                          </span>
-                          <div className="max-w-full overflow-x-auto overflow-y-hidden rounded-[2px] border border-[var(--fh-text)] px-3 py-1.5 text-sm font-bold text-[var(--fh-text)] no-scrollbar">
-                            <MathDisplay
-                              latex={section.conclusionLatex}
-                              className="inline-block whitespace-nowrap"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          ) : (
-            <div className="hidden min-h-[420px] flex-col items-center justify-center rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-8 text-center lg:flex">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] text-base font-bold text-[#0075ff] dark:text-[#ffffff]">
-                <MathDisplay latex="\vec{u}" />
-              </div>
-              <p className="khmer-safe mt-4 text-base font-bold text-[var(--fh-text)]">
-                {t.vecEmptyResultTitle}
-              </p>
-            </div>
-          )}
-        </div>
       </div>
 
-      {/* 60fps 17-Operation Bottom Sheet Picker */}
+      {/* 60fps 21-Operation Bottom Sheet Picker */}
       <VectorOperationSheet
         isOpen={sheetOpen}
         sessionKey={sheetSessionKey}

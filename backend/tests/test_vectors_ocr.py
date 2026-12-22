@@ -703,3 +703,86 @@ def test_vector_ocr_radicals_and_bulk_magnitude_expansion(
     assert sb["verified"] is True
     assert sb["results"]["magnitudes"]["MN"] == r"2 \sqrt{3}"
     assert sb["results"]["magnitudes"]["NP"] == r"2 \sqrt{3}"
+
+
+# ---------------------------------------------------------------------------
+# 7. Bilingual Warning & Note Localization (Zero English Leaks in Khmer Mode)
+# ---------------------------------------------------------------------------
+
+def test_vector_ocr_localizes_english_notes_and_warnings_bilingually(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    When Gemini Vision emits a raw English note (e.g. excluding a Part B conic
+    parabola section), verify:
+      - `notes` is preserved for backward compatibility
+      - `notes_km`, `warnings`, and `warnings_km` contain natural Khmer text
+        (Khmer Unicode `\u1780-\u17FF`, zero raw English sentences)
+      - `notes_en` and `warnings_en` preserve the English message cleanly
+    """
+    english_note = (
+        "Part b is a conic section (parabola) and is correctly excluded "
+        "from the 3D vector points."
+    )
+    mock_json = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "-2", "z": "0"},
+                {"label": "B", "x": "-2", "y": "0", "z": "-1"},
+            ],
+            "tasks": [{"kind": "point_vector", "pairs": [["A", "B"]]}],
+            "unsupported_questions": [],
+            "notes": english_note,
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_json)
+
+    res = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+
+    # Backward-compatible field preserved
+    assert body["notes"] == english_note
+    assert body["notes_en"] == english_note
+    assert body["warnings_en"] == [english_note]
+
+    # Khmer fields contain natural Khmer (zero raw English leakage)
+    assert body["notes_km"] is not None
+    assert "parabola" not in body["notes_km"].lower()
+    assert any("\u1780" <= ch <= "\u17ff" for ch in body["notes_km"])
+    assert len(body["warnings_km"]) == 1
+    assert body["warnings_km"][0] == body["notes_km"]
+    assert body["warnings"] == body["warnings_km"]
+
+    # Explicit bilingual warnings returned by Vision are preserved accurately
+    mock_bilingual = json.dumps(
+        {
+            "status": "ok",
+            "dimension": 3,
+            "points": [
+                {"label": "A", "x": "1", "y": "2", "z": "3"},
+                {"label": "B", "x": "4", "y": "5", "z": "6"},
+            ],
+            "tasks": [{"kind": "point_vector", "pairs": [["A", "B"]]}],
+            "unsupported_questions": [],
+            "notes": None,
+            "warnings_km": ["សញ្ញាដកនៅចំណុច B មិនសូវច្បាស់ សូមពិនិត្យឡើងវិញ។"],
+            "warnings_en": ["Minus sign on point B was faint; please double-check."],
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_bilingual)
+
+    res2 = client.post(
+        "/api/vectors/ocr",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert res2.status_code == 200
+    body2 = res2.json()
+    assert body2["warnings_km"] == ["សញ្ញាដកនៅចំណុច B មិនសូវច្បាស់ សូមពិនិត្យឡើងវិញ។"]
+    assert body2["warnings_en"] == ["Minus sign on point B was faint; please double-check."]
+    assert body2["warnings"] == body2["warnings_km"]

@@ -130,6 +130,60 @@ _QUAD_EXPECTED_VALUES: frozenset[str] = frozenset(
 _POINT_LABEL_RE = re.compile(r"^[A-Z](?:_[0-9]+)?$")
 _PAIR_REF_RE = re.compile(r"^([A-Z](?:_[0-9]+)?)([A-Z](?:_[0-9]+)?)$")
 _GEOM_LABEL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_']{0,9}$")
+_KHMER_CHARS_RE = re.compile(r"[\u1780-\u17FF]")
+
+_NON_VECTOR_EXCLUDE_KW: tuple[str, ...] = (
+    "conic",
+    "parabola",
+    "ellipse",
+    "hyperbola",
+    "complex",
+    "function",
+    "excluded",
+    "ignored",
+    "omitted",
+    "skipped",
+    "part b",
+    "section b",
+)
+
+_BLUR_SIGN_KW: tuple[str, ...] = (
+    "blur",
+    "unclear",
+    "faint",
+    "minus",
+    "sign",
+    "digit",
+    "check",
+    "verify",
+    "hard to read",
+)
+
+
+def _localize_vector_ocr_note(raw_note: str) -> tuple[str, str]:
+    """
+    Ensure OCR notes/warnings NEVER leak raw English sentences into Khmer UI.
+    Returns `(khmer_message, english_message)`.
+    """
+    cleaned = raw_note.strip()[:240]
+    if _KHMER_CHARS_RE.search(cleaned):
+        return cleaned, cleaned
+
+    lowered = cleaned.lower()
+    if any(kw in lowered for kw in _NON_VECTOR_EXCLUDE_KW):
+        return (
+            "ផ្នែកមិនមែនវ៉ិចទ័រ (ដូចជាកោនិក ឬអនុគមន៍) ត្រូវបានដកចេញដោយស្វ័យប្រវត្តិ។ សូមពិនិត្យសញ្ញា (+) / (-) នៃចំណុចមុនដោះស្រាយ។",
+            cleaned,
+        )
+    if any(kw in lowered for kw in _BLUR_SIGN_KW):
+        return (
+            "តួលេខ ឬសញ្ញាខ្លះក្នុងរូបភាពមិនសូវច្បាស់ — សូមពិនិត្យសញ្ញា (+) / (-) នៃចំណុចឡើងវិញមុនដោះស្រាយ។",
+            cleaned,
+        )
+    return (
+        "សូមពិនិត្យសញ្ញា (+) / (-) និងកូអរដោនេចំណុចឡើងវិញមុនដោះស្រាយ។",
+        cleaned,
+    )
 
 # ---------------------------------------------------------------------------
 # Strict Cambodian MoEYS / MOF Vector OCR System Prompt
@@ -151,7 +205,9 @@ CRITICAL RULES:
   ],
   "tasks": [],
   "unsupported_questions": [],
-  "notes": null
+  "notes": null,
+  "warnings_km": [],
+  "warnings_en": []
 }
 4. Points (`points`) & Multi-Part Exam Guard:
    - Extract every given point `A(x, y, z)` / `A(x; y; z)` (3D) or `A(x, y)` / `A(x; y)` (2D) in order (`ចំណុច A(...), B(...), ...`), including origin `O(0, 0, 0)` if a sub-question asks about `O`. Note: Cambodian/French BacII exams often use semicolons `A(5; -5; 2)` — parse them cleanly as `x="5", y="-5", z="2"`.
@@ -223,11 +279,12 @@ CRITICAL RULES:
 6. Unsupported Extra Sub-Questions (`unsupported_questions`):
    - Use ONLY for genuinely unsupported space-geometry sub-questions NOT in the 21 types above (such as intersection line/point of two planes `ប្រសព្វរវាងប្លង់ពីរ`, angle between line and plane `មុំរវាងបន្ទាត់ និងប្លង់`, or parametric locus `សំណុំចំណុច`).
    - NEVER put collinearity / non-collinearity (`រត់មិនត្រង់ជួរទេ`), triangle type (`សម័ង្ស` / `សម្ភ័ធ` / `សមបាត` / `កែងសមបាត`), coplanar (`នៅក្នុងប្លង់តែមួយ`), tetrahedron volume (`មាឌតេត្រាអែត`), quadrilateral proofs (`ចតុកោណកែង` / `ចតុកោណស្មើ` / `ការេ`), plane equations, line equations, point-to-plane distance, or sphere equations into `unsupported_questions` — map them to `tasks`!
-7. Notes (`notes`):
-   - Keep `null` if the photo is clear. Otherwise add a short note if a coordinate sign or digit was slightly blurry.
+7. Notes & Warnings (`notes`, `warnings_km`, `warnings_en`):
+   - Keep `notes: null` and `warnings_km: []`, `warnings_en: []` if the photo is clear and has no excluded sections.
+   - If a coordinate sign/digit was slightly blurry OR a separate non-vector section (like Part B parabola/conics) was excluded, write a concise natural Cambodian MoEYS Khmer note in `warnings_km` (NEVER English in `warnings_km`) and a matching concise English note in `warnings_en`.
 8. Non-vector / unreadable images:
-   - If the photo has no vector points or vector exercise, return `{"status": "no_vector_problem", "dimension": 3, "points": [], "tasks": [], "unsupported_questions": [], "notes": null}`.
-   - If the photo is too blurry/dark to read, return `{"status": "unreadable", "dimension": 3, "points": [], "tasks": [], "unsupported_questions": [], "notes": null}`.
+   - If the photo has no vector points or vector exercise, return `{"status": "no_vector_problem", "dimension": 3, "points": [], "tasks": [], "unsupported_questions": [], "notes": null, "warnings_km": [], "warnings_en": []}`.
+   - If the photo is too blurry/dark to read, return `{"status": "unreadable", "dimension": 3, "points": [], "tasks": [], "unsupported_questions": [], "notes": null, "warnings_km": [], "warnings_en": []}`.
 """
 
 
@@ -1276,6 +1333,82 @@ def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
         else None
     )
 
+    warnings_km: list[str] = []
+    warnings_en: list[str] = []
+
+    def _append_unique(target: list[str], msg: str) -> None:
+        cleaned = msg.strip()[:240]
+        if cleaned and cleaned not in target and len(target) < 6:
+            target.append(cleaned)
+
+    raw_w_km = data.get("warnings_km")
+    if isinstance(raw_w_km, list):
+        for item in raw_w_km[:6]:
+            if isinstance(item, str) and item.strip():
+                km_msg, en_msg = _localize_vector_ocr_note(item)
+                _append_unique(warnings_km, km_msg)
+                if not _KHMER_CHARS_RE.search(item):
+                    _append_unique(warnings_en, en_msg)
+
+    raw_w_en = data.get("warnings_en")
+    if isinstance(raw_w_en, list):
+        for item in raw_w_en[:6]:
+            if isinstance(item, str) and item.strip():
+                _append_unique(warnings_en, item)
+
+    raw_w = data.get("warnings")
+    if isinstance(raw_w, list):
+        for item in raw_w[:6]:
+            if isinstance(item, str) and item.strip():
+                km_msg, en_msg = _localize_vector_ocr_note(item)
+                _append_unique(warnings_km, km_msg)
+                _append_unique(warnings_en, en_msg)
+
+    # Ensure bilingual symmetry if only one side was provided by Vision
+    if warnings_en and not warnings_km:
+        for item in warnings_en:
+            km_msg, _ = _localize_vector_ocr_note(item)
+            _append_unique(warnings_km, km_msg)
+    elif warnings_km and not warnings_en:
+        for item in warnings_km:
+            _append_unique(warnings_en, item)
+
+    raw_notes_km = data.get("notes_km")
+    raw_notes_en = data.get("notes_en")
+    notes_km: Optional[str] = (
+        raw_notes_km.strip()[:240]
+        if isinstance(raw_notes_km, str) and raw_notes_km.strip()
+        else None
+    )
+    notes_en: Optional[str] = (
+        raw_notes_en.strip()[:240]
+        if isinstance(raw_notes_en, str) and raw_notes_en.strip()
+        else None
+    )
+
+    if notes_km and not _KHMER_CHARS_RE.search(notes_km):
+        notes_km, derived_en = _localize_vector_ocr_note(notes_km)
+        if not notes_en:
+            notes_en = derived_en
+
+    if notes:
+        derived_km, derived_en = _localize_vector_ocr_note(notes)
+        if not notes_km:
+            notes_km = derived_km
+        if not notes_en:
+            notes_en = derived_en
+        _append_unique(warnings_km, notes_km)
+        _append_unique(warnings_en, notes_en)
+    elif notes_km or notes_en:
+        if notes_km and not notes_en:
+            notes_en = notes_km
+        elif notes_en and not notes_km:
+            notes_km, _ = _localize_vector_ocr_note(notes_en)
+        if notes_km:
+            _append_unique(warnings_km, notes_km)
+        if notes_en:
+            _append_unique(warnings_en, notes_en)
+
     try:
         return VectorOCRResponse(
             status="ok",
@@ -1284,6 +1417,11 @@ def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
             tasks=tasks,
             unsupported_questions=unsupported[:10],
             notes=notes,
+            notes_km=notes_km,
+            notes_en=notes_en,
+            warnings=warnings_km[:6],
+            warnings_km=warnings_km[:6],
+            warnings_en=warnings_en[:6],
         )
     except ValidationError:
         raise OcrServiceError(

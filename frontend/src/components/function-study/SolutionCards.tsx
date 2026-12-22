@@ -14,6 +14,7 @@ interface SolutionCardsProps {
   results: StudyTaskResult[];
   language: Language;
   hints?: StudyHint[];
+  hideHeader?: boolean;
 }
 
 /**
@@ -308,32 +309,35 @@ export function SolutionCards({
   results,
   language,
   hints = [],
+  hideHeader = false,
 }: SolutionCardsProps) {
   const t = UI_STRINGS[language];
 
   return (
     <section className="flex flex-col">
       {/* Clean Textbook Section Heading (no pill badges) */}
-      <div className="flex items-baseline justify-between gap-2 border-b border-[var(--fh-border)] pb-2.5">
-        <h2 className="khmer-safe text-base font-bold tracking-tight text-[var(--fh-text)]">
-          {t.fsSolutionHeading}
-        </h2>
-        <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
-          <svg
-            className="h-3.5 w-3.5 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
-          <span>{t.sympyVerified}</span>
-        </span>
-      </div>
+      {!hideHeader && (
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--fh-border)] pb-2.5">
+          <h2 className="khmer-safe text-base font-bold tracking-tight text-[var(--fh-text)]">
+            {t.fsSolutionHeading}
+          </h2>
+          <span className="khmer-safe inline-flex items-center gap-1 text-xs font-medium text-[#059669] dark:text-[#10B981]">
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>{t.sympyVerified}</span>
+          </span>
+        </div>
+      )}
 
       {/* Boxless MOF 2026 Textbook Solution Steps separated by subtle 1px dividers */}
       <ol className="flex flex-col divide-y divide-[var(--fh-border)]">

@@ -48,6 +48,11 @@ interface ConicsWorkspaceProps {
 
 type ConicEntryTab = "manual" | "scan";
 
+interface ConicQuestionItem {
+  id: string;
+  questionId: ConicQuestionId;
+}
+
 function getDefaultQuestionsForType(conicType: ConicType): ConicQuestionId[] {
   if (conicType === "parabola") {
     return ["standard_equation", "elements", "directrix_or_asymptotes", "graph"];
@@ -56,6 +61,13 @@ function getDefaultQuestionsForType(conicType: ConicType): ConicQuestionId[] {
     return ["standard_equation", "elements", "eccentricity", "graph"];
   }
   return ["standard_equation", "elements", "directrix_or_asymptotes", "graph"];
+}
+
+function createDefaultQuestionItems(conicType: ConicType): ConicQuestionItem[] {
+  return getDefaultQuestionsForType(conicType).map((questionId, idx) => ({
+    id: `${conicType}-init-${idx}-${questionId}`,
+    questionId,
+  }));
 }
 
 function getSupportedQuestionsForType(
@@ -105,12 +117,17 @@ export const ConicsWorkspace = forwardRef<
   const [equation, setEquation] = useState<string>("");
   const [conditions, setConditions] = useState<ConicConditionsInput | null>(null);
   const [questionsByType, setQuestionsByType] = useState<
-    Record<ConicType, ConicQuestionId[]>
+    Record<ConicType, ConicQuestionItem[]>
   >({
-    parabola: getDefaultQuestionsForType("parabola"),
-    ellipse: getDefaultQuestionsForType("ellipse"),
-    hyperbola: getDefaultQuestionsForType("hyperbola"),
+    parabola: createDefaultQuestionItems("parabola"),
+    ellipse: createDefaultQuestionItems("ellipse"),
+    hyperbola: createDefaultQuestionItems("hyperbola"),
   });
+  const questionItemIdRef = useRef(1);
+  const nextQuestionItemId = useCallback((qid: ConicQuestionId) => {
+    questionItemIdRef.current += 1;
+    return `conic-q-${questionItemIdRef.current}-${qid}`;
+  }, []);
 
   // Existing Khcalc visual math field & smart docked keyboard state
   const mathFieldRef = useRef<VisualMathFieldHandle | null>(null);
@@ -134,10 +151,10 @@ export const ConicsWorkspace = forwardRef<
 
   const activeQuestions = questionsByType[conicType];
   const hasUnknownQueries = Boolean(conditions?.unknown_point_queries?.length);
-  const availableQuestionsToAdd = useMemo(() => {
-    const supported = getSupportedQuestionsForType(conicType, hasUnknownQueries);
-    return supported.filter((qid) => !activeQuestions.includes(qid));
-  }, [activeQuestions, conicType, hasUnknownQueries]);
+  const supportedQuestionsForPicker = useMemo(
+    () => getSupportedQuestionsForType(conicType, hasUnknownQueries),
+    [conicType, hasUnknownQueries]
+  );
 
   useImperativeHandle(ref, () => ({
     insertLatex(latex: string) {
@@ -194,7 +211,10 @@ export const ConicsWorkspace = forwardRef<
 
       setQuestionsByType((prev) => ({
         ...prev,
-        [nextType]: mergedQuestions,
+        [nextType]: mergedQuestions.map((qid) => ({
+          id: nextQuestionItemId(qid),
+          questionId: qid,
+        })),
       }));
 
       if (data.input_mode === "conditions" && data.conditions) {
@@ -214,7 +234,7 @@ export const ConicsWorkspace = forwardRef<
       setSolution(null);
       setEntryTab("manual");
     },
-    [conicType, onConicTypeChange]
+    [conicType, nextQuestionItemId, onConicTypeChange]
   );
 
   const handleScanFile = useCallback(
@@ -279,29 +299,23 @@ export const ConicsWorkspace = forwardRef<
     return () => window.removeEventListener("paste", onPaste);
   }, [entryTab, handleScanFile]);
 
-  function handleRemoveQuestion(qid: ConicQuestionId) {
+  function handleRemoveQuestion(itemId: string) {
     setErrorMessage(null);
     setQuestionsByType((prev) => ({
       ...prev,
-      [conicType]: prev[conicType].filter((item) => item !== qid),
+      [conicType]: prev[conicType].filter((item) => item.id !== itemId),
     }));
   }
 
   function handleAddQuestion(qid: ConicQuestionId) {
     setErrorMessage(null);
-    const remainingCount = availableQuestionsToAdd.filter(
-      (item) => item !== qid
-    ).length;
-    setQuestionsByType((prev) => {
-      if (prev[conicType].includes(qid)) return prev;
-      return {
-        ...prev,
-        [conicType]: [...prev[conicType], qid],
-      };
-    });
-    if (remainingCount === 0) {
-      setIsQuestionPickerOpen(false);
-    }
+    setQuestionsByType((prev) => ({
+      ...prev,
+      [conicType]: [
+        ...prev[conicType],
+        { id: nextQuestionItemId(qid), questionId: qid },
+      ],
+    }));
   }
 
   function handleSwitchBackToEquation() {
@@ -357,13 +371,17 @@ export const ConicsWorkspace = forwardRef<
       return;
     }
 
+    const deduplicatedQuestionIds = Array.from(
+      new Set(activeQuestions.map((item) => item.questionId))
+    );
+
     let payload: ConicSolveRequest;
     if (inputMode === "conditions" && conditions) {
       payload = {
         conic_type: conicType,
         input_mode: "conditions",
         conditions,
-        requested_questions: activeQuestions,
+        requested_questions: deduplicatedQuestionIds,
       };
     } else {
       const trimmed = equation.trim();
@@ -375,7 +393,7 @@ export const ConicsWorkspace = forwardRef<
         conic_type: conicType,
         input_mode: "equation",
         equation: trimmed,
-        requested_questions: activeQuestions,
+        requested_questions: deduplicatedQuestionIds,
       };
     }
 
@@ -390,6 +408,9 @@ export const ConicsWorkspace = forwardRef<
     }
 
     setSolution(apiRes.data);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   const questionTitlesMap = t.conicQuestionTitles[conicType];
@@ -551,7 +572,7 @@ export const ConicsWorkspace = forwardRef<
           })}
 
           {/* Responsive Theme-Aware SVG Graph Block (shown ONLY if graph was active) */}
-          {solution.graph && activeQuestions.includes("graph") && (
+          {solution.graph && activeQuestions.some((item) => item.questionId === "graph") && (
             <li className="min-w-0 py-5">
               <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
@@ -933,9 +954,9 @@ export const ConicsWorkspace = forwardRef<
 
               {activeQuestions.length > 0 ? (
                 <ol className="flex flex-col divide-y divide-[var(--fh-border)] border-y border-[var(--fh-border)]">
-                  {activeQuestions.map((qid, idx) => (
+                  {activeQuestions.map((item, idx) => (
                     <li
-                      key={qid}
+                      key={item.id}
                       className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 py-1"
                     >
                       <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm text-[var(--fh-text)]">
@@ -943,12 +964,12 @@ export const ConicsWorkspace = forwardRef<
                           {idx + 1}.
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium">
-                          {questionTitlesMap[qid]}
+                          {questionTitlesMap[item.questionId]}
                         </span>
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleRemoveQuestion(qid)}
+                        onClick={() => handleRemoveQuestion(item.id)}
                         aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
                         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
                       >
@@ -963,28 +984,23 @@ export const ConicsWorkspace = forwardRef<
                 </p>
               )}
 
-              {/* Full-Width Dashed `+ បន្ថែមសំណួរ` Button (matching VectorWorkspace.tsx) */}
+              {/* Full-Width Dashed `+ បន្ថែមសំណួរ` Button (always unlocked, matching Vector & Complex) */}
               <button
                 type="button"
-                disabled={availableQuestionsToAdd.length === 0}
-                aria-expanded={
-                  isQuestionPickerOpen && availableQuestionsToAdd.length > 0
-                }
+                aria-expanded={isQuestionPickerOpen}
                 onClick={() => {
                   closeKeypad();
                   setIsQuestionPickerOpen((prev) => !prev);
                 }}
-                className="khmer-safe inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-dashed border-[var(--fh-border)] bg-transparent px-4 text-xs font-bold text-[#0075ff] transition-colors hover:border-[#0075ff] hover:bg-[#0075ff]/5 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#ffffff] dark:hover:border-[#ffffff] dark:hover:bg-[#ffffff]/5"
+                className="khmer-safe inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-dashed border-[var(--fh-border)] bg-transparent px-4 text-xs font-bold text-[#0075ff] transition-colors hover:border-[#0075ff] hover:bg-[#0075ff]/5 active:scale-[0.99] dark:text-[#ffffff] dark:hover:border-[#ffffff] dark:hover:bg-[#ffffff]/5"
               >
-                {availableQuestionsToAdd.length === 0
-                  ? t.conicAllQuestionsAdded
-                  : t.vecAddQuestionButton}
+                {t.vecAddQuestionButton}
               </button>
 
-              {/* Inline Hairline Picker for Remaining Supported Conic Questions */}
-              {isQuestionPickerOpen && availableQuestionsToAdd.length > 0 && (
+              {/* Inline Hairline Picker for Supported Conic Questions */}
+              {isQuestionPickerOpen && (
                 <ul className="flex flex-col divide-y divide-[var(--fh-border)] rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
-                  {availableQuestionsToAdd.map((qid) => (
+                  {supportedQuestionsForPicker.map((qid) => (
                     <li key={qid}>
                       <button
                         type="button"
