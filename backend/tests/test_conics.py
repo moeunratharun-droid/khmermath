@@ -446,3 +446,334 @@ def test_conics_scan_mocked_ocr_conditions_and_equation_and_errors(
     )
     assert no_conic.status_code == 400
     assert no_conic.json()["status"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# 6. Grade 12 Conics Upgrade Regression Tests
+#    (Axis Intersections, Eccentricity, Tangents, Scaled Hyperbola, Inverse Construct, Localized OCR)
+# ---------------------------------------------------------------------------
+
+def test_axis_intersections_exact_radicals_and_no_real_ox():
+    # x^2 + 4y^2 - 2x + 16y + 13 = 0
+    # Ox (y = 0): x^2 - 2x + 13 = 0 -> Delta = -48 < 0 (no real Ox intersection)
+    # Oy (x = 0): 4y^2 + 16y + 13 = 0 -> y = -2 ± sqrt(3)/2
+    res1 = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "x^2 + 4y^2 - 2x + 16y + 13 = 0",
+            "requested_questions": ["standard_equation", "axis_intersections", "graph"],
+        },
+    )
+    assert res1.status_code == 200
+    b1 = res1.json()
+    assert b1["status"] == "solved"
+    assert b1["verified"] is True
+    ax1 = b1["parameters"]["axis_intersections"]
+    assert ax1["ox_coords_latex"] == []
+    assert len(ax1["oy_coords_latex"]) == 2
+    assert any(r"\sqrt{3}" in coord for coord in ax1["oy_coords_latex"])
+    assert len(b1["graph"]["axis_intersections"]) == 2
+    ax_block = next(b for b in b1["blocks"] if b["question_id"] == "axis_intersections")
+    assert any(r"\Delta" in s["formal_latex"] for s in ax_block["steps"])
+
+    # 25x^2 + 12y^2 = 300 -> Ox: (±2*sqrt(3), 0), Oy: (0, ±5)
+    res2 = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "25x^2 + 12y^2 = 300",
+            "requested_questions": ["axis_intersections", "graph"],
+        },
+    )
+    assert res2.status_code == 200
+    b2 = res2.json()
+    ax2 = b2["parameters"]["axis_intersections"]
+    assert ax2["ox_coords_latex"] == [r"- 2 \sqrt{3}", r"2 \sqrt{3}"]
+    assert ax2["oy_coords_latex"] == ["-5", "5"]
+    assert len(b2["graph"]["axis_intersections"]) == 4
+
+
+def test_eccentricity_ellipse_hyperbola_and_parabola():
+    # Ellipse x^2/25 + y^2/9 = 1 -> a=5, b=3, c=4, e = 4/5
+    res_e = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": r"\frac{x^2}{25} + \frac{y^2}{9} = 1",
+            "requested_questions": ["eccentricity"],
+        },
+    )
+    assert res_e.status_code == 200
+    be = res_e.json()
+    assert be["parameters"]["eccentricity"] == r"\frac{4}{5}"
+    ecc_blk_e = next(b for b in be["blocks"] if b["question_id"] == "eccentricity")
+    assert ecc_blk_e["final_answer_latex"] == r"e = \frac{4}{5}"
+
+    # Hyperbola x^2/9 - y^2/16 = 1 -> a=3, b=4, c=5, e = 5/3
+    res_h = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": r"\frac{x^2}{9} - \frac{y^2}{16} = 1",
+            "requested_questions": ["eccentricity"],
+        },
+    )
+    assert res_h.status_code == 200
+    bh = res_h.json()
+    assert bh["parameters"]["eccentricity"] == r"\frac{5}{3}"
+    ecc_blk_h = next(b for b in bh["blocks"] if b["question_id"] == "eccentricity")
+    assert ecc_blk_h["final_answer_latex"] == r"e = \frac{5}{3}"
+
+    # Parabola y^2 = 8x -> e = 1
+    res_p = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "y^2 = 8x",
+            "requested_questions": ["eccentricity"],
+        },
+    )
+    assert res_p.status_code == 200
+    assert res_p.json()["parameters"]["eccentricity"] == "1"
+
+
+def test_tangent_ellipse_from_external_point():
+    # 4x^2 + y^2 = 4 through external point (3, 0) -> m = ±sqrt(2)/2
+    res = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "4x^2 + y^2 = 4",
+            "tangent_spec": {
+                "mode": "from_point",
+                "point": {"label": "M", "x": 3, "y": 0},
+            },
+            "requested_questions": ["standard_equation", "tangent", "graph"],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["verified"] is True
+    tan = body["parameters"]["tangents"]
+    assert tan["mode"] == "from_point"
+    assert len(tan["lines_latex"]) == 2
+    assert tan["slopes_latex"] == [r"- \frac{\sqrt{2}}{2}", r"\frac{\sqrt{2}}{2}"]
+    assert len(tan["contact_points_latex"]) == 2
+    assert len(body["graph"]["tangents"]) == 2
+    assert len(body["graph"]["tangent_contacts"]) == 2
+
+
+def test_tangent_parabola_parallel_perpendicular_and_at_point():
+    # 1) y^2 = 16x parallel to 3x - 2y + 6 = 0 -> y = (3/2)x + 8/3
+    res_par = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "y^2 = 16x",
+            "tangent_spec": {
+                "mode": "parallel",
+                "line_equation": "3x - 2y + 6 = 0",
+            },
+            "requested_questions": ["tangent", "graph"],
+        },
+    )
+    assert res_par.status_code == 200
+    b_par = res_par.json()
+    tan_par = b_par["parameters"]["tangents"]
+    assert tan_par["lines_latex"] == [r"y = \frac{3}{2}x + \frac{8}{3}"]
+    assert len(b_par["graph"]["tangents"]) == 1
+
+    # 2) y^2 = 8x perpendicular to 2x + 2y - 3 = 0 -> slope m = 1 -> y = x + 2
+    res_perp = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "y^2 = 8x",
+            "tangent_spec": {
+                "mode": "perpendicular",
+                "line_a": 2,
+                "line_b": 2,
+                "line_c": -3,
+            },
+            "requested_questions": ["tangent"],
+        },
+    )
+    assert res_perp.status_code == 200
+    assert res_perp.json()["parameters"]["tangents"]["lines_latex"] == ["y = x + 2"]
+
+    # 3) y^2 = 8x at point M(2, 4) -> y = x + 2
+    res_at = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "y^2 = 8x",
+            "tangent_spec": {
+                "mode": "at_point",
+                "point": {"label": "M", "x": 2, "y": 4},
+            },
+            "requested_questions": ["tangent"],
+        },
+    )
+    assert res_at.status_code == 200
+    assert res_at.json()["parameters"]["tangents"]["lines_latex"] == ["y = x + 2"]
+
+
+def test_scaled_standard_hyperbola_parses_cleanly():
+    # (y - 1)^2 / 4 - 9(x - 2)^2 / 4 = 1 -> vertical hyperbola h=2, k=1, a=2, b=2/3
+    res = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": r"\frac{(y-1)^2}{4} - \frac{9(x-2)^2}{4} = 1",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["verified"] is True
+    assert body["conic_type"] == "hyperbola"
+    assert body["orientation"] == "vertical"
+    assert body["parameters"]["h"] == "2"
+    assert body["parameters"]["k"] == "1"
+    assert body["parameters"]["a"] == "2"
+    assert body["parameters"]["b"] == r"\frac{2}{3}"
+
+
+def test_inverse_construct_ellipse_foci_sum_and_center_focus_point():
+    # Foci (0, 0), (4, 0) and 2a = 10 -> (x - 2)^2 / 25 + y^2 / 21 = 1
+    res = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "ellipse",
+            "conditions": {
+                "foci": [{"x": 0, "y": 0}, {"x": 4, "y": 0}],
+                "distance_sum": 10,
+            },
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["verified"] is True
+    assert body["standard_equation_latex"] == r"\frac{(x - 2)^2}{25} + \frac{y^2}{21} = 1"
+    assert body["parameters"]["h"] == "2"
+    assert body["parameters"]["k"] == "0"
+    assert body["parameters"]["a"] == "5"
+    assert body["parameters"]["b"] == r"\sqrt{21}"
+
+    # Center (0, 0), focus (3, 0), passing point P(0, 4) -> a=5, b=4, x^2/25 + y^2/16 = 1
+    res_cfp = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "ellipse",
+            "conditions": {
+                "center": {"x": 0, "y": 0},
+                "focus": {"x": 3, "y": 0},
+                "passing_point": {"label": "P", "x": 0, "y": 4},
+            },
+        },
+    )
+    assert res_cfp.status_code == 200
+    assert res_cfp.json()["standard_equation_latex"] == r"\frac{x^2}{25} + \frac{y^2}{16} = 1"
+
+
+def test_inverse_construct_hyperbola_foci_and_asymptotes():
+    # Foci (0, 0), (8, 0) and asymptotes y = ±2(x - 4)
+    # => h=4, k=0, c=4, m=2 => a^2 = 16/5, b^2 = 64/5
+    res = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "hyperbola",
+            "conditions": {
+                "foci": [{"x": 0, "y": 0}, {"x": 8, "y": 0}],
+                "asymptote_equation": r"y = \pm 2(x - 4)",
+            },
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["verified"] is True
+    assert body["conic_type"] == "hyperbola"
+    assert body["orientation"] == "horizontal"
+    assert body["standard_equation_latex"] == r"\frac{(x - 4)^2}{\frac{16}{5}} - \frac{y^2}{\frac{64}{5}} = 1"
+    assert body["parameters"]["h"] == "4"
+    assert body["parameters"]["k"] == "0"
+    assert body["parameters"]["c"] == "4"
+
+
+def test_inverse_construct_parabola_vertex_point_and_focus_directrix():
+    # 1) Vertex V(3, -5), passes through A(5, 3), vertical axis -> (x - 3)^2 = (1/2)(y + 5)
+    res_vp = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "parabola",
+            "conditions": {
+                "orientation": "vertical",
+                "vertex": {"label": "V", "x": 3, "y": -5},
+                "passing_point": {"label": "A", "x": 5, "y": 3},
+            },
+        },
+    )
+    assert res_vp.status_code == 200
+    b_vp = res_vp.json()
+    assert b_vp["status"] == "solved"
+    assert b_vp["verified"] is True
+    assert b_vp["orientation"] == "vertical"
+    assert b_vp["standard_equation_latex"] == r"(x - 3)^2 = \frac{1}{2}(y + 5)"
+    assert b_vp["parameters"]["p"] == r"\frac{1}{8}"
+
+    # 2) Focus F(3, 0) + directrix x = -3 -> vertex (0, 0), p = 3, y^2 = 12x
+    res_fd = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "parabola",
+            "conditions": {
+                "focus": {"label": "F", "x": 3, "y": 0},
+                "directrix": {"axis": "x", "value": -3},
+            },
+        },
+    )
+    assert res_fd.status_code == 200
+    b_fd = res_fd.json()
+    assert b_fd["standard_equation_latex"] == "y^2 = 12x"
+    assert b_fd["parameters"]["p"] == "3"
+
+
+def test_conics_ocr_localized_warnings_and_tangent_extraction(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Raw English note must NEVER leak into warnings_km; Khmer fallback must be localized
+    mock_payload = json.dumps(
+        {
+            "status": "ok",
+            "conic_type": "parabola",
+            "input_mode": "equation",
+            "equation": "y^2 = 16x",
+            "conditions": None,
+            "tangent_spec": {
+                "mode": "parallel",
+                "line_equation": "3x - 2y + 6 = 0",
+            },
+            "requested_questions": ["standard_equation", "tangent", "axis_intersections"],
+            "notes": "Handwritten minus sign on line equation was slightly faint.",
+        }
+    )
+    _patch_gemini_mock(monkeypatch, raw_text=mock_payload)
+
+    res = client.post(
+        "/api/conics/scan",
+        json={"image_base64": _TINY_JPEG_B64, "mime_type": "image/jpeg"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["tangent_spec"]["mode"] == "parallel"
+    assert body["tangent_spec"]["line_equation"] == "3x - 2y + 6 = 0"
+    assert "tangent" in body["requested_questions"]
+    assert "axis_intersections" in body["requested_questions"]
+    assert len(body["warnings_en"]) >= 1
+    assert "faint" in body["warnings_en"][0]
+    assert len(body["warnings_km"]) >= 1
+    assert "faint" not in body["warnings_km"][0]
+    assert any("\u1780" <= ch <= "\u17ff" for ch in body["warnings_km"][0])

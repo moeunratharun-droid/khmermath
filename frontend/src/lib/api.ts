@@ -1156,13 +1156,20 @@ export async function scanVectorProblem(
  * ------------------------------------------------------------------------- */
 
 export type ConicType = "parabola" | "ellipse" | "hyperbola";
-export type ConicInputMode = "equation" | "conditions";
+export type ConicInputMode = "equation" | "conditions" | "construct";
 export type ConicOrientation = "horizontal" | "vertical";
+export type ConicTangentMode =
+  | "at_point"
+  | "from_point"
+  | "parallel"
+  | "perpendicular";
 export type ConicQuestionId =
   | "standard_equation"
   | "elements"
   | "directrix_or_asymptotes"
+  | "axis_intersections"
   | "eccentricity"
+  | "tangent"
   | "unknown_points"
   | "graph";
 
@@ -1184,6 +1191,15 @@ export interface DirectrixInput {
   value: number | string;
 }
 
+export interface ConicTangentSpec {
+  mode: ConicTangentMode;
+  point?: ConicPointInput | null;
+  line_a?: number | string | null;
+  line_b?: number | string | null;
+  line_c?: number | string | null;
+  line_equation?: string | null;
+}
+
 export interface ConicConditionsInput {
   orientation?: ConicOrientation | null;
   vertex?: ConicPointInput | null;
@@ -1192,6 +1208,7 @@ export interface ConicConditionsInput {
   vertices?: ConicPointInput[] | null;
   foci?: ConicPointInput[] | null;
   co_vertex?: ConicPointInput | null;
+  co_vertices?: ConicPointInput[] | null;
   directrix?: DirectrixInput | null;
   passing_point?: ConicPointInput | null;
   passing_points?: ConicPointInput[] | null;
@@ -1202,7 +1219,13 @@ export interface ConicConditionsInput {
   eccentricity?: number | string | null;
   major_axis_length?: number | string | null;
   minor_axis_length?: number | string | null;
+  distance_sum?: number | string | null;
+  distance_diff?: number | string | null;
+  x_intercepts?: Array<number | string> | null;
+  y_intercepts?: Array<number | string> | null;
   asymptote_slope?: number | string | null;
+  asymptote_equation?: string | null;
+  asymptote_equations?: string[] | null;
   unknown_point_queries?: UnknownPointQuery[];
 }
 
@@ -1211,6 +1234,15 @@ export interface ConicSolveRequest {
   input_mode: ConicInputMode;
   equation?: string | null;
   conditions?: ConicConditionsInput | null;
+  tangent_spec?: ConicTangentSpec | null;
+  unknown_point_queries?: UnknownPointQuery[];
+  requested_questions?: ConicQuestionId[] | null;
+}
+
+export interface ConicConstructRequest {
+  conic_type: ConicType;
+  conditions: ConicConditionsInput;
+  tangent_spec?: ConicTangentSpec | null;
   unknown_point_queries?: UnknownPointQuery[];
   requested_questions?: ConicQuestionId[] | null;
 }
@@ -1228,7 +1260,15 @@ export interface ConicGraphPoint {
   x: number;
   y: number;
   latex: string;
-  role: "vertex" | "center" | "focus" | "co_vertex" | "given" | "solved";
+  role:
+    | "vertex"
+    | "center"
+    | "focus"
+    | "co_vertex"
+    | "given"
+    | "solved"
+    | "intercept"
+    | "tangent_contact";
 }
 
 export interface ConicGraphLine {
@@ -1240,6 +1280,14 @@ export interface ConicGraphLine {
 export interface ConicGraphAsymptote {
   slope: number;
   intercept: number;
+  latex: string;
+}
+
+export interface ConicGraphTangent {
+  kind: "sloped" | "vertical";
+  slope?: number | null;
+  intercept?: number | null;
+  x_val?: number | null;
   latex: string;
 }
 
@@ -1265,6 +1313,9 @@ export interface ConicGraphPayload {
   directrix?: ConicGraphLine | null;
   axis_of_symmetry: ConicGraphLine;
   asymptotes: ConicGraphAsymptote[];
+  axis_intersections?: ConicGraphPoint[];
+  tangents?: ConicGraphTangent[];
+  tangent_contacts?: ConicGraphPoint[];
   notable_points: ConicGraphPoint[];
   viewport: ConicGraphViewport;
 }
@@ -1300,8 +1351,14 @@ export interface ConicScanResponse {
   input_mode: ConicInputMode;
   equation?: string | null;
   conditions?: ConicConditionsInput | null;
+  tangent_spec?: ConicTangentSpec | null;
   requested_questions: ConicQuestionId[];
   notes?: string | null;
+  notes_km?: string | null;
+  notes_en?: string | null;
+  warnings?: string[];
+  warnings_km?: string[];
+  warnings_en?: string[];
 }
 
 export type ConicScanApiResult =
@@ -1375,6 +1432,89 @@ export async function solveConics(
         httpStatus: 400,
         messageKm: data.message_km ?? "មិនអាចដោះស្រាយលំហាត់កោនិកនេះបានទេ។",
         messageEn: data.message_en ?? "Could not solve this conic problem.",
+      };
+    }
+
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        messageKm: "ការគណនាកោនិកប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "The conic calculation timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
+      messageEn:
+        "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Call `POST /api/conics/construct` to derive a Grade 12 Conic equation from geometric conditions.
+ */
+export async function constructConic(
+  payload: ConicConstructRequest,
+  timeoutMs: number = 20000
+): Promise<ConicSolveApiResult> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/conics/construct`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      } else if (Array.isArray(errObj.detail) && errObj.detail.length > 0) {
+        const firstMsg = errObj.detail[0]?.msg;
+        if (typeof firstMsg === "string" && firstMsg.trim()) {
+          fallbackDetail = firstMsg;
+        }
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចរកសមីការកោនិកពីលក្ខខណ្ឌនេះបានទេ។ សូមពិនិត្យទិន្នន័យឡើងវិញ។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as ConicSolveResponse;
+    if (data.status === "error") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        messageKm: data.message_km ?? "មិនអាចរកសមីការកោនិកពីលក្ខខណ្ឌនេះបានទេ។",
+        messageEn: data.message_en ?? "Could not construct conic from these conditions.",
       };
     }
 

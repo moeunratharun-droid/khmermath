@@ -43,10 +43,12 @@ from app.core.parser import _preprocess_latex, _replace_fracs, _replace_sqrt
 from app.solvers.conics.schemas import (
     ALL_CONIC_QUESTION_IDS,
     ConicConditionsInput,
+    ConicConstructRequest,
     ConicGraphAsymptote,
     ConicGraphLine,
     ConicGraphPayload,
     ConicGraphPoint,
+    ConicGraphTangent,
     ConicGraphViewport,
     ConicOrientation,
     ConicPointInput,
@@ -54,6 +56,7 @@ from app.solvers.conics.schemas import (
     ConicQuestionId,
     ConicSolveRequest,
     ConicSolveResponse,
+    ConicTangentSpec,
     ConicType,
     ScalarInput,
     UnknownPointQuery,
@@ -414,18 +417,166 @@ def _format_standard_equation(
     return f"{y_part} - {x_part} = 1"
 
 
+def _format_line_from_mq(slope: sp.Expr, intercept: sp.Expr) -> tuple[str, float, float]:
+    """Return `(latex, float_slope, float_intercept)` for `y = m*x + q`."""
+    m = sp.radsimp(sp.simplify(slope))
+    q = sp.radsimp(sp.simplify(intercept))
+    if m == 0:
+        eq_tex = f"y = {_tex(q)}"
+    elif m == 1:
+        eq_tex = f"y = x{_signed_const(q)}"
+    elif m == -1:
+        eq_tex = f"y = -x{_signed_const(q)}"
+    else:
+        eq_tex = f"y = {_tex(m)}x{_signed_const(q)}"
+    return eq_tex, float(sp.N(m, 12)), float(sp.N(q, 12))
+
+
 def _format_line_eq(slope: sp.Expr, h: sp.Expr, k: sp.Expr) -> tuple[str, float, float]:
     """Return `(latex, float_slope, float_intercept)` for `y - k = m(x - h)`."""
     m = sp.radsimp(sp.simplify(slope))
     intercept = sp.radsimp(sp.simplify(k - m * h))
-    if m == 1:
-        mx = "x"
-    elif m == -1:
-        mx = "-x"
+    return _format_line_from_mq(m, intercept)
+
+
+def _format_general_line_eq(a: sp.Expr, b: sp.Expr, c: sp.Expr) -> str:
+    """Format `ax + by + c = 0` cleanly."""
+    coeffs = [sp.simplify(v) for v in (a, b, c)]
+    denoms = [sp.fraction(sp.together(v))[1] for v in coeffs if v != 0]
+    lcm_den = sp.Integer(1)
+    for d in denoms:
+        if d.is_Integer:
+            lcm_den = sp.ilcm(lcm_den, abs(int(d)))
+    coeffs = [sp.simplify(v * lcm_den) for v in coeffs]
+    if all(v.is_Integer for v in coeffs):
+        g = 0
+        for v in coeffs:
+            g = math.gcd(g, abs(int(v)))
+        if g > 1:
+            coeffs = [sp.Integer(int(v) // g) for v in coeffs]
+    for v in coeffs:
+        if v != 0:
+            if v.is_real and v < 0:
+                coeffs = [sp.simplify(-x) for x in coeffs]
+            break
+    a2, b2, c2 = coeffs
+    terms: list[str] = []
+    for coeff, sym_tex in ((a2, "x"), (b2, "y")):
+        if coeff == 0:
+            continue
+        is_neg = bool(coeff.is_real and coeff < 0)
+        mag = sp.simplify(-coeff) if is_neg else coeff
+        mag_str = "" if mag == 1 else _tex(mag)
+        if not terms:
+            terms.append(f"-{mag_str}{sym_tex}" if is_neg else f"{mag_str}{sym_tex}")
+        else:
+            terms.append(f"- {mag_str}{sym_tex}" if is_neg else f"+ {mag_str}{sym_tex}")
+    if c2 != 0:
+        is_neg = bool(c2.is_real and c2 < 0)
+        mag = sp.simplify(-c2) if is_neg else c2
+        if not terms:
+            terms.append(f"-{_tex(mag)}" if is_neg else _tex(mag))
+        else:
+            terms.append(f"- {_tex(mag)}" if is_neg else f"+ {_tex(mag)}")
+    return (" ".join(terms) if terms else "0") + " = 0"
+
+
+def _parse_asymptote_slope_from_text(raw: str) -> sp.Expr:
+    """Safely extract positive asymptote slope `m` from equations like `y = \\pm 2(x - 4)` or `2x - y - 8 = 0`."""
+    cleaned = raw.strip()
+    if not cleaned:
+        raise ConicInputError(
+            "សមីការអាស៊ីមតូតមិនអាចទទេបានទេ។",
+            "Asymptote equation cannot be empty.",
+        )
+    # Strip ± / \pm / +- to parse the positive branch cleanly
+    branch = re.sub(r"(\\pm|±|\+-|\-\+)", "+", cleaned)
+    if "=" not in branch:
+        # Allow a bare scalar slope like "2" or "3/2"
+        m = sp.Abs(parse_exact_scalar(branch))
+        if m == 0:
+            raise ConicInputError(
+                "មេគុណប្រាប់ទិសអាស៊ីមតូតត្រូវតែធំជាង 0 ។",
+                "Asymptote slope must be positive.",
+            )
+        return sp.radsimp(sp.simplify(m))
+
+    parts = branch.split("=")
+    if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        raise ConicInputError(
+            "សមីការអាស៊ីមតូតមិនត្រឹមត្រូវទេ។",
+            "Invalid asymptote equation syntax.",
+        )
+    lhs = _parse_equation_side(parts[0])
+    rhs = _parse_equation_side(parts[1])
+    expr = sp.expand(lhs - rhs)
+    try:
+        p = sp.Poly(expr, _X, _Y)
+    except Exception:
+        raise ConicInputError(
+            "សមីការអាស៊ីមតូតត្រូវតែជាបន្ទាត់ដឺក្រេទី ១ ។",
+            "Asymptote equation must be linear in x and y.",
+        ) from None
+    if p.total_degree() != 1:
+        raise ConicInputError(
+            "សមីការអាស៊ីមតូតត្រូវតែជាបន្ទាត់ដឺក្រេទី ១ ។",
+            "Asymptote equation must be a degree-1 line.",
+        )
+    cx = sp.simplify(p.coeff_monomial(_X))
+    cy = sp.simplify(p.coeff_monomial(_Y))
+    if cx == 0 or cy == 0:
+        raise ConicInputError(
+            "អាស៊ីមតូតនៃអ៊ីពែបូលស្របអ័ក្សមិនអាចជាបន្ទាត់ដេក ឬឈរទេ។",
+            "Hyperbola asymptote cannot be horizontal or vertical.",
+        )
+    return sp.radsimp(sp.simplify(sp.Abs(-cx / cy)))
+
+
+def _parse_reference_line(spec: ConicTangentSpec) -> tuple[sp.Expr, sp.Expr, sp.Expr, str]:
+    """Parse reference line `ax + by + c = 0` from `spec` into exact `(a, b, c, display_tex)`."""
+    if spec.line_equation and spec.line_equation.strip():
+        eq_str = spec.line_equation.strip()
+        if "=" in eq_str:
+            parts = eq_str.split("=")
+            if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+                raise ConicInputError(
+                    "សមីការបន្ទាត់យោងមិនត្រឹមត្រូវទេ (ឧ. 3x - 2y + 6 = 0)។",
+                    "Invalid reference line equation (e.g. 3x - 2y + 6 = 0).",
+                )
+            expr = sp.expand(_parse_equation_side(parts[0]) - _parse_equation_side(parts[1]))
+        else:
+            expr = sp.expand(_parse_equation_side(eq_str))
+        try:
+            p = sp.Poly(expr, _X, _Y)
+        except Exception:
+            raise ConicInputError(
+                "បន្ទាត់យោងត្រូវតែជាសមីការដឺក្រេទី ១ ។",
+                "Reference line must be a degree-1 equation in x and y.",
+            ) from None
+        if p.total_degree() != 1:
+            raise ConicInputError(
+                "បន្ទាត់យោងត្រូវតែជាសមីការដឺក្រេទី ១ ។",
+                "Reference line must be linear (degree 1).",
+            )
+        la = sp.radsimp(sp.simplify(p.coeff_monomial(_X)))
+        lb = sp.radsimp(sp.simplify(p.coeff_monomial(_Y)))
+        lc = sp.radsimp(sp.simplify(p.coeff_monomial(1)))
+    elif spec.line_a is not None or spec.line_b is not None:
+        la = parse_exact_scalar(spec.line_a) if spec.line_a is not None else sp.Integer(0)
+        lb = parse_exact_scalar(spec.line_b) if spec.line_b is not None else sp.Integer(0)
+        lc = parse_exact_scalar(spec.line_c) if spec.line_c is not None else sp.Integer(0)
     else:
-        mx = f"{_tex(m)}x"
-    eq_tex = f"y = {mx}{_signed_const(intercept)}"
-    return eq_tex, float(sp.N(m, 12)), float(sp.N(intercept, 12))
+        raise ConicInputError(
+            "សូមបញ្ចូលសមីការបន្ទាត់យោង ax + by + c = 0 ។",
+            "Please provide a reference line equation ax + by + c = 0.",
+        )
+
+    if la == 0 and lb == 0:
+        raise ConicInputError(
+            "មេគុណ a និង b នៃបន្ទាត់យោងមិនអាចស្មើ 0 ព្រមគ្នាបានទេ។",
+            "Reference line coefficients a and b cannot both be zero.",
+        )
+    return la, lb, lc, _format_general_line_eq(la, lb, lc)
 
 
 # ---------------------------------------------------------------------------
@@ -1141,9 +1292,44 @@ def _derive_central_conic_from_conditions(
     orientation: Optional[ConicOrientation] = cond.orientation
 
     if cond.major_axis_length is not None and a_val is None:
-        a_val = sp.radsimp(sp.simplify(parse_exact_scalar(cond.major_axis_length) / 2))
+        two_a = parse_exact_scalar(cond.major_axis_length)
+        a_val = sp.radsimp(sp.simplify(two_a / 2))
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"2a = {_tex(two_a)} \Rightarrow a = {_tex(a_val)}",
+                connector_km="គេមាន",
+                explanation_km="ទាញយកតម្លៃ a ពីប្រវែងអ័ក្សធំ 2a ។",
+                explanation_en="Extract a from major/transverse axis length 2a.",
+            )
+        )
+    if cond.distance_sum is not None and a_val is None:
+        two_a = parse_exact_scalar(cond.distance_sum)
+        a_val = sp.radsimp(sp.simplify(two_a / 2))
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"2a = {_tex(two_a)} \Rightarrow a = {_tex(a_val)}",
+                connector_km="គេមាន",
+                explanation_km="ផលបូកចម្ងាយពីចំណុចលើអេលីបទៅកំណុំទាំងពីរស្មើ 2a ។",
+                explanation_en="The constant distance sum to the two foci equals 2a.",
+            )
+        )
+    if cond.distance_diff is not None and a_val is None:
+        two_a = parse_exact_scalar(cond.distance_diff)
+        a_val = sp.radsimp(sp.simplify(two_a / 2))
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"2a = {_tex(two_a)} \Rightarrow a = {_tex(a_val)}",
+                connector_km="គេមាន",
+                explanation_km="ផលដកចម្ងាយពីចំណុចលើអ៊ីពែបូលទៅកំណុំទាំងពីរស្មើ 2a ។",
+                explanation_en="The constant distance difference to the two foci equals 2a.",
+            )
+        )
     if cond.minor_axis_length is not None and b_val is None:
-        b_val = sp.radsimp(sp.simplify(parse_exact_scalar(cond.minor_axis_length) / 2))
+        two_b = parse_exact_scalar(cond.minor_axis_length)
+        b_val = sp.radsimp(sp.simplify(two_b / 2))
 
     if cond.center is not None:
         h, k = _parse_point(cond.center)
@@ -1203,6 +1389,73 @@ def _derive_central_conic_from_conditions(
         elif sp.simplify(f1x - f2x) == 0 and sp.simplify(f1y - f2y) != 0:
             orientation = orientation or "vertical"
             c_val = sp.radsimp(sp.simplify(sp.Abs(f1y - f2y) / 2))
+
+    # Infer center / b from pair of co-vertices
+    if cond.co_vertices and len(cond.co_vertices) == 2:
+        b1x, b1y = _parse_point(cond.co_vertices[0])
+        b2x, b2y = _parse_point(cond.co_vertices[1])
+        if h is None or k is None:
+            h = sp.radsimp(sp.simplify((b1x + b2x) / 2))
+            k = sp.radsimp(sp.simplify((b1y + b2y) / 2))
+        if sp.simplify(b1y - b2y) == 0 and sp.simplify(b1x - b2x) != 0:
+            b_val = b_val or sp.radsimp(sp.simplify(sp.Abs(b1x - b2x) / 2))
+            orientation = orientation or "vertical"
+        elif sp.simplify(b1x - b2x) == 0 and sp.simplify(b1y - b2y) != 0:
+            b_val = b_val or sp.radsimp(sp.simplify(sp.Abs(b1y - b2y) / 2))
+            orientation = orientation or "horizontal"
+
+    # Infer semi-axes from x_intercepts & y_intercepts (Ellipse center + axis intercepts)
+    if cond.x_intercepts and cond.y_intercepts:
+        xs_int = [parse_exact_scalar(v) for v in cond.x_intercepts]
+        ys_int = [parse_exact_scalar(v) for v in cond.y_intercepts]
+        if h is None or k is None:
+            h = sp.radsimp(sp.simplify((xs_int[0] + xs_int[1]) / 2)) if len(xs_int) == 2 else sp.Integer(0)
+            k = sp.radsimp(sp.simplify((ys_int[0] + ys_int[1]) / 2)) if len(ys_int) == 2 else sp.Integer(0)
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"I\left({_tex(h)},\; {_tex(k)}\right) \Rightarrow h = {_tex(h)},\; k = {_tex(k)}",
+                    connector_km="គេបាន",
+                    explanation_km="កំណត់ផ្ចិត I(h, k) ពីចំណុចប្រសព្វអ័ក្ស។",
+                    explanation_en="Determine center I(h, k) from the axis intercepts.",
+                )
+            )
+        rx = (
+            sp.radsimp(sp.simplify(sp.Abs(xs_int[1] - xs_int[0]) / 2))
+            if len(xs_int) == 2
+            else sp.radsimp(sp.simplify(sp.Abs(xs_int[0] - h)))
+        )
+        ry = (
+            sp.radsimp(sp.simplify(sp.Abs(ys_int[1] - ys_int[0]) / 2))
+            if len(ys_int) == 2
+            else sp.radsimp(sp.simplify(sp.Abs(ys_int[0] - k)))
+        )
+        if rx <= 0 or ry <= 0:
+            raise ConicInputError(
+                "តម្លៃចំណុចប្រសព្វអ័ក្សមិនត្រឹមត្រូវទេ។",
+                "Axis intercepts must define positive semi-axes.",
+            )
+        if conic_type == "ellipse":
+            if sp.simplify(rx - ry) == 0:
+                raise ConicInputError(
+                    "កន្លះអ័ក្សទាំងពីរស្មើគ្នា (រង្វង់) មិនមែនអេលីបទេ។",
+                    "Equal semi-axes define a circle, not an ellipse.",
+                )
+            if rx > ry:
+                orientation = "horizontal"
+                a_val, b_val = rx, ry
+            else:
+                orientation = "vertical"
+                a_val, b_val = ry, rx
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"a = {_tex(a_val)},\; b = {_tex(b_val)}",
+                    connector_km="គេបាន",
+                    explanation_km="ទាញយកកន្លះអ័ក្សធំ a និងកន្លះអ័ក្សតូច b ពីចំណុចប្រសព្វអ័ក្ស។",
+                    explanation_en="Read semi-major axis a and semi-minor axis b from the intercepts.",
+                )
+            )
 
     if h is None or k is None:
         raise ConicInputError(
@@ -1269,10 +1522,18 @@ def _derive_central_conic_from_conditions(
         elif c_val is not None and a_val is None:
             a_val = sp.radsimp(sp.simplify(c_val / e_val))
 
-    # Hyperbola asymptote slope
-    if conic_type == "hyperbola" and cond.asymptote_slope is not None:
-        m = sp.Abs(parse_exact_scalar(cond.asymptote_slope))
-        if m == 0:
+    # Hyperbola asymptote slope or equation (supports vertices+asymptotes AND foci+asymptotes)
+    asym_m: Optional[sp.Expr] = None
+    if conic_type == "hyperbola":
+        if cond.asymptote_slope is not None:
+            asym_m = sp.Abs(parse_exact_scalar(cond.asymptote_slope))
+        elif cond.asymptote_equation and cond.asymptote_equation.strip():
+            asym_m = _parse_asymptote_slope_from_text(cond.asymptote_equation)
+        elif cond.asymptote_equations and len(cond.asymptote_equations) >= 1:
+            asym_m = _parse_asymptote_slope_from_text(cond.asymptote_equations[0])
+
+    if conic_type == "hyperbola" and asym_m is not None:
+        if asym_m == 0:
             raise ConicInputError(
                 "មេគុណប្រាប់ទិសអាស៊ីមតូតត្រូវតែធំជាង 0 ។",
                 "Asymptote slope must be positive.",
@@ -1280,22 +1541,107 @@ def _derive_central_conic_from_conditions(
         # horizontal: m = b/a; vertical: m = a/b
         if orientation == "horizontal":
             if a_val is not None and b_val is None:
-                b_val = sp.radsimp(sp.simplify(m * a_val))
+                b_val = sp.radsimp(sp.simplify(asym_m * a_val))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{b}}{{a}} = {_tex(asym_m)} \Rightarrow b = {_tex(asym_m)} \cdot {_tex(a_val)} = {_tex(b_val)}",
+                        connector_km="គេបាន",
+                        explanation_km="ប្រើមេគុណប្រាប់ទិសអាស៊ីមតូត m = b/a ដើម្បីរក b ។",
+                        explanation_en="Use asymptote slope m = b/a to find b.",
+                    )
+                )
             elif b_val is not None and a_val is None:
-                a_val = sp.radsimp(sp.simplify(b_val / m))
+                a_val = sp.radsimp(sp.simplify(b_val / asym_m))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{b}}{{a}} = {_tex(asym_m)} \Rightarrow a = \frac{{{_tex(b_val)}}}{{{_tex(asym_m)}}} = {_tex(a_val)}",
+                        connector_km="គេបាន",
+                        explanation_km="ប្រើមេគុណប្រាប់ទិសអាស៊ីមតូត m = b/a ដើម្បីរក a ។",
+                        explanation_en="Use asymptote slope m = b/a to find a.",
+                    )
+                )
+            elif c_val is not None and a_val is None and b_val is None:
+                # b = m*a and a^2 + b^2 = c^2 => a^2(1 + m^2) = c^2
+                a_sq_sol = sp.radsimp(sp.simplify(c_val**2 / (1 + asym_m**2)))
+                b_sq_sol = sp.radsimp(sp.simplify(asym_m**2 * a_sq_sol))
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(a_sq_sol)))
+                b_val = sp.radsimp(sp.simplify(sp.sqrt(b_sq_sol)))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{b}}{{a}} = {_tex(asym_m)} \Rightarrow b = {_tex(asym_m)}a,\;\; c = {_tex(c_val)}",
+                        connector_km="គេមាន",
+                        explanation_km="ទំនាក់ទំនងមេគុណប្រាប់ទិសអាស៊ីមតូតនៃអ៊ីពែបូលដេក m = b/a ។",
+                        explanation_en="Horizontal hyperbola asymptote slope satisfies m = b/a.",
+                    )
+                )
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"a^2 + b^2 = c^2 \Leftrightarrow a^2\left(1 + {_tex(sp.simplify(asym_m**2))}\right) = {_tex(sp.simplify(c_val**2))} \Rightarrow a^2 = {_tex(a_sq_sol)},\; b^2 = {_tex(b_sq_sol)}",
+                        connector_km="គេបាន",
+                        explanation_km="ជំនួស b = ma ទៅក្នុង a² + b² = c² ដើម្បីរក a² និង b² ។",
+                        explanation_en="Substitute b = ma into a² + b² = c² to solve for exact a² and b².",
+                    )
+                )
         else:
             if a_val is not None and b_val is None:
-                b_val = sp.radsimp(sp.simplify(a_val / m))
+                b_val = sp.radsimp(sp.simplify(a_val / asym_m))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{a}}{{b}} = {_tex(asym_m)} \Rightarrow b = \frac{{{_tex(a_val)}}}{{{_tex(asym_m)}}} = {_tex(b_val)}",
+                        connector_km="គេបាន",
+                        explanation_km="ប្រើមេគុណប្រាប់ទិសអាស៊ីមតូត m = a/b ដើម្បីរក b ។",
+                        explanation_en="Use vertical asymptote slope m = a/b to find b.",
+                    )
+                )
             elif b_val is not None and a_val is None:
-                a_val = sp.radsimp(sp.simplify(m * b_val))
+                a_val = sp.radsimp(sp.simplify(asym_m * b_val))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{a}}{{b}} = {_tex(asym_m)} \Rightarrow a = {_tex(asym_m)} \cdot {_tex(b_val)} = {_tex(a_val)}",
+                        connector_km="គេបាន",
+                        explanation_km="ប្រើមេគុណប្រាប់ទិសអាស៊ីមតូត m = a/b ដើម្បីរក a ។",
+                        explanation_en="Use vertical asymptote slope m = a/b to find a.",
+                    )
+                )
+            elif c_val is not None and a_val is None and b_val is None:
+                # a = m*b and a^2 + b^2 = c^2 => b^2(m^2 + 1) = c^2
+                b_sq_sol = sp.radsimp(sp.simplify(c_val**2 / (1 + asym_m**2)))
+                a_sq_sol = sp.radsimp(sp.simplify(asym_m**2 * b_sq_sol))
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(a_sq_sol)))
+                b_val = sp.radsimp(sp.simplify(sp.sqrt(b_sq_sol)))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{a}}{{b}} = {_tex(asym_m)} \Rightarrow a = {_tex(asym_m)}b,\;\; c = {_tex(c_val)}",
+                        connector_km="គេមាន",
+                        explanation_km="ទំនាក់ទំនងមេគុណប្រាប់ទិសអាស៊ីមតូតនៃអ៊ីពែបូលឈរ m = a/b ។",
+                        explanation_en="Vertical hyperbola asymptote slope satisfies m = a/b.",
+                    )
+                )
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"a^2 + b^2 = c^2 \Leftrightarrow b^2\left({_tex(sp.simplify(asym_m**2))} + 1\right) = {_tex(sp.simplify(c_val**2))} \Rightarrow a^2 = {_tex(a_sq_sol)},\; b^2 = {_tex(b_sq_sol)}",
+                        connector_km="គេបាន",
+                        explanation_km="ជំនួស a = mb ទៅក្នុង a² + b² = c² ដើម្បីរក a² និង b² ។",
+                        explanation_en="Substitute a = mb into a² + b² = c² to solve for exact a² and b².",
+                    )
+                )
 
-    # Passing point solves remaining parameter (b when a known, or a when b known)
+    # Passing point solves remaining parameter (b when a known, a when b known, OR a,b when c known!)
     if (a_val is None or b_val is None) and (
         cond.passing_point is not None or (cond.passing_points and len(cond.passing_points) >= 1)
     ):
         pt_obj = cond.passing_point or cond.passing_points[0]  # type: ignore[index]
         px, py = _parse_point(pt_obj)
-        given_pts.append((pt_obj.label or "A", px, py))
+        pt_lbl = pt_obj.label or "P"
+        given_pts.append((pt_lbl, px, py))
         dx_sq = sp.simplify((px - h) ** 2)
         dy_sq = sp.simplify((py - k) ** 2)
         u_sq = dx_sq if orientation == "horizontal" else dy_sq
@@ -1318,6 +1664,97 @@ def _derive_central_conic_from_conditions(
                         "Passing point is incompatible with the given hyperbola semi-transverse axis.",
                     )
                 b_val = sp.radsimp(sp.simplify(sp.sqrt(v_sq / rem)))
+        elif b_val is not None and a_val is None:
+            if conic_type == "ellipse":
+                rem = sp.simplify(1 - v_sq / b_val**2)
+                if rem <= 0 or u_sq <= 0:
+                    raise ConicInputError(
+                        "ចំណុចកាត់តាមមិនត្រូវគ្នានឹងអេលីបទេ។",
+                        "Passing point is incompatible with the given ellipse semi-minor axis.",
+                    )
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(u_sq / rem)))
+            else:
+                rem = sp.simplify(1 + v_sq / b_val**2)
+                if rem <= 0 or u_sq <= 0:
+                    raise ConicInputError(
+                        "ចំណុចកាត់តាមមិនត្រូវគ្នានឹងអ៊ីពែបូលទេ។",
+                        "Passing point is incompatible with the given hyperbola conjugate axis.",
+                    )
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(u_sq / rem)))
+        elif c_val is not None and a_val is None and b_val is None:
+            # Center I(h, k) + focus F (gives c) + passing point P(px, py)
+            t_sym = sp.Symbol("t", positive=True)
+            c_sq = sp.simplify(c_val**2)
+            if conic_type == "ellipse":
+                # u^2/t + v^2/(t - c^2) = 1 with t = a^2 > c^2
+                poly_t = sp.expand(t_sym * (t_sym - c_sq) - u_sq * (t_sym - c_sq) - v_sq * t_sym)
+                roots_t = [
+                    sp.radsimp(sp.simplify(r))
+                    for r in sp.solve(poly_t, t_sym)
+                    if r.is_real and sp.simplify(r - c_sq) > 0
+                ]
+                if not roots_t:
+                    raise ConicInputError(
+                        "ចំណុចកាត់តាមមិនអាចបង្កើតជាអេលីបជាមួយកំណុំដែលបានឱ្យទេ។",
+                        "Passing point does not form a valid ellipse with the given focus.",
+                    )
+                a_sq_sol = roots_t[0]
+                b_sq_sol = sp.radsimp(sp.simplify(a_sq_sol - c_sq))
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(a_sq_sol)))
+                b_val = sp.radsimp(sp.simplify(sp.sqrt(b_sq_sol)))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\text{{ដោយ }} {pt_lbl}\left({_tex(px)},\; {_tex(py)}\right) \in (E),\; b^2 = a^2 - c^2 = a^2 - {_tex(c_sq)}",
+                        connector_km="គេមាន",
+                        explanation_km=f"ជំនួសចំណុច {pt_lbl} និង b² = a² - c² ទៅក្នុងសមីការអេលីប។",
+                        explanation_en=f"Substitute point {pt_lbl} and b² = a² - c² into the ellipse equation.",
+                    )
+                )
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{{_tex(u_sq)}}}{{a^2}} + \frac{{{_tex(v_sq)}}}{{a^2 - {_tex(c_sq)}}} = 1 \Rightarrow a^2 = {_tex(a_sq_sol)},\; b^2 = {_tex(b_sq_sol)}",
+                        connector_km="គេបាន",
+                        explanation_km="ដោះស្រាយរកតម្លៃពិតនៃ a² > c² និង b² = a² - c² ។",
+                        explanation_en="Solve for the unique root a² > c² and compute b² = a² - c².",
+                    )
+                )
+            else:
+                # Hyperbola: u^2/t - v^2/(c^2 - t) = 1 with 0 < t = a^2 < c^2
+                poly_t = sp.expand(u_sq * (c_sq - t_sym) - v_sq * t_sym - t_sym * (c_sq - t_sym))
+                roots_t = [
+                    sp.radsimp(sp.simplify(r))
+                    for r in sp.solve(poly_t, t_sym)
+                    if r.is_real and sp.simplify(r) > 0 and sp.simplify(c_sq - r) > 0
+                ]
+                if not roots_t:
+                    raise ConicInputError(
+                        "ចំណុចកាត់តាមមិនអាចបង្កើតជាអ៊ីពែបូលជាមួយកំណុំដែលបានឱ្យទេ។",
+                        "Passing point does not form a valid hyperbola with the given focus.",
+                    )
+                a_sq_sol = roots_t[0]
+                b_sq_sol = sp.radsimp(sp.simplify(c_sq - a_sq_sol))
+                a_val = sp.radsimp(sp.simplify(sp.sqrt(a_sq_sol)))
+                b_val = sp.radsimp(sp.simplify(sp.sqrt(b_sq_sol)))
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\text{{ដោយ }} {pt_lbl}\left({_tex(px)},\; {_tex(py)}\right) \in (H),\; b^2 = c^2 - a^2 = {_tex(c_sq)} - a^2",
+                        connector_km="គេមាន",
+                        explanation_km=f"ជំនួសចំណុច {pt_lbl} និង b² = c² - a² ទៅក្នុងសមីការអ៊ីពែបូល។",
+                        explanation_en=f"Substitute point {pt_lbl} and b² = c² - a² into the hyperbola equation.",
+                    )
+                )
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\frac{{{_tex(u_sq)}}}{{a^2}} - \frac{{{_tex(v_sq)}}}{{{_tex(c_sq)} - a^2}} = 1 \Rightarrow a^2 = {_tex(a_sq_sol)},\; b^2 = {_tex(b_sq_sol)}",
+                        connector_km="គេបាន",
+                        explanation_km="ដោះស្រាយរកតម្លៃពិតនៃ 0 < a² < c² និង b² = c² - a² ។",
+                        explanation_en="Solve for 0 < a² < c² and compute b² = c² - a².",
+                    )
+                )
 
     # Complete (a, b, c) via exact relation
     if conic_type == "ellipse":
@@ -1369,6 +1806,12 @@ def _derive_central_conic_from_conditions(
     b_sq = sp.radsimp(sp.simplify(b_val**2))
     std_tex = _format_standard_equation(conic_type, orientation, h, k, a_sq=a_sq, b_sq=b_sq)
     poly_eq, gen_tex = _build_poly_eq(conic_type, orientation, h, k, a_sq=a_sq, b_sq=b_sq)
+    for _, gx, gy in given_pts:
+        if sp.simplify(poly_eq.subs({_X: gx, _Y: gy})) != 0:
+            raise ConicInputError(
+                "ការផ្ទៀងផ្ទាត់ចំណុចកាត់តាមកោនិកបរាជ័យ។",
+                "Verification failed: passing point does not satisfy derived conic.",
+            )
 
     rel_tex = (
         rf"b^2 = a^2 - c^2 = {_tex(a_sq)} - {_tex(sp.simplify(c_val**2))} = {_tex(b_sq)}"
@@ -1570,6 +2013,605 @@ def _solve_unknown_point_queries(
 
 
 # ---------------------------------------------------------------------------
+# Axis Intersections Solver (`axis_intersections` — Ox and Oy)
+# ---------------------------------------------------------------------------
+
+def _normalize_1d_poly_expr(expr: sp.Expr, var: sp.Symbol) -> sp.Expr:
+    """Clear denominators, divide by integer GCD, and orient leading coefficient positive."""
+    expanded = sp.expand(expr)
+    if expanded == 0:
+        return sp.Integer(0)
+    p = sp.Poly(expanded, var)
+    coeffs = [sp.simplify(c) for c in p.all_coeffs()]
+    denoms = [sp.fraction(sp.together(c))[1] for c in coeffs if c != 0]
+    lcm_den = sp.Integer(1)
+    for d in denoms:
+        if d.is_Integer:
+            lcm_den = sp.ilcm(lcm_den, abs(int(d)))
+    coeffs = [sp.simplify(c * lcm_den) for c in coeffs]
+    if all(c.is_Integer for c in coeffs):
+        g = 0
+        for c in coeffs:
+            g = math.gcd(g, abs(int(c)))
+        if g > 1:
+            coeffs = [sp.Integer(int(c) // g) for c in coeffs]
+    if coeffs and coeffs[0].is_real and coeffs[0] < 0:
+        coeffs = [sp.simplify(-c) for c in coeffs]
+    deg = p.degree()
+    return sum(c * var ** (deg - idx) for idx, c in enumerate(coeffs))
+
+
+def _dedupe_sorted_reals(vals: list[sp.Expr]) -> list[sp.Expr]:
+    cleaned: list[sp.Expr] = []
+    for v in vals:
+        if not v.is_real:
+            continue
+        sv = sp.radsimp(sp.simplify(v))
+        if not any(sp.simplify(sv - ex) == 0 for ex in cleaned):
+            cleaned.append(sv)
+    cleaned.sort(key=lambda r: float(sp.N(r, 12)))
+    return cleaned
+
+
+def _solve_axis_intersections(
+    solved: _SolvedConic,
+) -> tuple[ConicQuestionBlock, dict[str, Any], list[ConicGraphPoint]]:
+    """Solve exact intersections of the conic with Ox (y = 0) and Oy (x = 0)."""
+    steps: list[SolutionStep] = [
+        _step(
+            1,
+            solved.general_latex,
+            connector_km="គេមាន",
+            explanation_km="ប្រើសមីការកោនិកដើម្បីរកចំណុចប្រសព្វជាមួយអ័ក្ស Ox (y = 0) និង Oy (x = 0) ។",
+            explanation_en="Use the conic equation to find intersections with Ox (y = 0) and Oy (x = 0).",
+        )
+    ]
+
+    ox_pts: list[tuple[sp.Expr, sp.Expr]] = []
+    oy_pts: list[tuple[sp.Expr, sp.Expr]] = []
+    graph_pts: list[ConicGraphPoint] = []
+    ox_tex_list: list[str] = []
+    oy_tex_list: list[str] = []
+
+    def _solve_one_axis(
+        axis_name: str,
+        zero_var_tex: str,
+        solve_var: sp.Symbol,
+        sub_expr: sp.Expr,
+        point_prefix: str,
+    ) -> tuple[list[sp.Expr], str]:
+        norm_expr = _normalize_1d_poly_expr(sub_expr, solve_var)
+        if not norm_expr.has(solve_var):
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"{zero_var_tex} = 0 \Rightarrow {sp.latex(norm_expr)} = 0 \;\; (\text{{មិនពិត}}) \Rightarrow \text{{គ្មានចំណុចប្រសព្វជាមួយអ័ក្ស }} {axis_name}",
+                    connector_km="គេបាន",
+                    explanation_km=f"ជំនួស {zero_var_tex} = 0 ទទួលបានសមីការគ្មានឫសពិត ដូច្នេះក្រាបមិនកាត់អ័ក្ស {axis_name} ទេ។",
+                    explanation_en=f"Substituting {zero_var_tex} = 0 gives an impossible equation, so there is no {axis_name}-intercept.",
+                )
+            )
+            return [], rf"{axis_name}:\; \varnothing"
+
+        poly1 = sp.Poly(norm_expr, solve_var)
+        deg = poly1.degree()
+        roots = _dedupe_sorted_reals(sp.solve(norm_expr, solve_var))
+
+        if deg == 2:
+            a_q = sp.simplify(poly1.nth(2))
+            b_q = sp.simplify(poly1.nth(1))
+            c_q = sp.simplify(poly1.nth(0))
+            delta = sp.radsimp(sp.simplify(b_q**2 - 4 * a_q * c_q))
+            if not roots or (delta.is_real and delta < 0):
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"{zero_var_tex} = 0 \Rightarrow {sp.latex(norm_expr)} = 0,\;\; \Delta = {_tex(delta)} < 0 \Rightarrow \text{{គ្មានចំណុចប្រសព្វជាមួយអ័ក្ស }} {axis_name}",
+                        connector_km="គេបាន",
+                        explanation_km=f"ជំនួស {zero_var_tex} = 0 បានសមីការដឺក្រេទី ២ ដែលមាន Δ < 0 ដូច្នេះគ្មានចំណុចប្រសព្វពិតជាមួយ {axis_name} ទេ។",
+                        explanation_en=f"Setting {zero_var_tex} = 0 yields a quadratic with Δ < 0, so there is no real {axis_name}-intercept.",
+                    )
+                )
+                return [], rf"{axis_name}:\; \varnothing"
+
+            var_name = str(solve_var)
+            if len(roots) == 1:
+                root_tex = f"{var_name} = {_tex(roots[0])}"
+            else:
+                root_tex = rf"{var_name}_1 = {_tex(roots[0])},\; {var_name}_2 = {_tex(roots[1])}"
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"{zero_var_tex} = 0 \Rightarrow {sp.latex(norm_expr)} = 0 \Leftrightarrow {root_tex}",
+                    connector_km="គេបាន",
+                    explanation_km=f"ជំនួស {zero_var_tex} = 0 ទៅក្នុងសមីការ រួចដោះស្រាយរកឫសពិតលើអ័ក្ស {axis_name} ។",
+                    explanation_en=f"Substitute {zero_var_tex} = 0 and solve for the exact real {axis_name}-intercept(s).",
+                )
+            )
+        else:
+            var_name = str(solve_var)
+            root_tex = f"{var_name} = {_tex(roots[0])}"
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"{zero_var_tex} = 0 \Rightarrow {sp.latex(norm_expr)} = 0 \Leftrightarrow {root_tex}",
+                    connector_km="គេបាន",
+                    explanation_km=f"ជំនួស {zero_var_tex} = 0 ទៅក្នុងសមីការ រួចដោះស្រាយរកចំណុចប្រសព្វលើអ័ក្ស {axis_name} ។",
+                    explanation_en=f"Substitute {zero_var_tex} = 0 and solve for the exact {axis_name}-intercept.",
+                )
+            )
+
+        # Independent SymPy verification for every intercept
+        pts_tex: list[str] = []
+        for idx, r in enumerate(roots):
+            px, py = (r, sp.Integer(0)) if solve_var == _X else (sp.Integer(0), r)
+            if sp.simplify(solved.poly_eq.subs({_X: px, _Y: py})) != 0:
+                raise ConicInputError(
+                    "ការផ្ទៀងផ្ទាត់ចំណុចប្រសព្វអ័ក្សបរាជ័យ។",
+                    "Symbolic verification of axis intersection failed.",
+                )
+            lbl = point_prefix if len(roots) == 1 else f"{point_prefix}_{idx + 1}"
+            pts_tex.append(_pt_tex(px, py, lbl))
+            if solve_var == _X:
+                ox_pts.append((px, py))
+                ox_tex_list.append(_pt_tex(px, py))
+            else:
+                oy_pts.append((px, py))
+                oy_tex_list.append(_pt_tex(px, py))
+            graph_pts.append(
+                ConicGraphPoint(
+                    label=lbl,
+                    x=float(sp.N(px, 12)),
+                    y=float(sp.N(py, 12)),
+                    latex=_pt_tex(px, py, lbl),
+                    role="intercept",
+                )
+            )
+        return roots, rf"{axis_name}:\; " + r",\; ".join(pts_tex)
+
+    ox_roots, ox_summary = _solve_one_axis("Ox", "y", _X, solved.poly_eq.subs(_Y, 0), "M")
+    oy_roots, oy_summary = _solve_one_axis("Oy", "x", _Y, solved.poly_eq.subs(_X, 0), "N")
+
+    final_tex = rf"{ox_summary};\;\; {oy_summary}"
+    steps.append(
+        _step(
+            len(steps) + 1,
+            rf"\boxed{{{final_tex}}}",
+            connector_km="ដូច្នេះ",
+            explanation_km="ចំណុចប្រសព្វពិតនៃកោនិកជាមួយអ័ក្សកូអរដោនេ Ox និង Oy ។",
+            explanation_en="Exact real intersections of the conic with the Ox and Oy axes.",
+        )
+    )
+
+    block = ConicQuestionBlock(
+        question_id="axis_intersections",
+        title_km="ចំណុចប្រសព្វជាមួយអ័ក្សកូអរដោនេ",
+        title_en="Axis Intersections (Ox, Oy)",
+        steps=steps,
+        final_answer_latex=final_tex,
+    )
+    res_dict = {
+        "ox_coords_latex": [_tex(r) for r in ox_roots],
+        "oy_coords_latex": [_tex(r) for r in oy_roots],
+        "ox_points_latex": ox_tex_list,
+        "oy_points_latex": oy_tex_list,
+    }
+    return block, res_dict, graph_pts
+
+
+# ---------------------------------------------------------------------------
+# Tangent Lines Solver (`tangent` — at_point / from_point / parallel / perpendicular)
+# ---------------------------------------------------------------------------
+
+def _solve_tangents(
+    solved: _SolvedConic,
+    spec: ConicTangentSpec,
+) -> tuple[ConicQuestionBlock, dict[str, Any], list[ConicGraphTangent], list[ConicGraphPoint], list[ConicGraphPoint]]:
+    """
+    SymPy-verified MoEYS Grade 12 tangent line solver supporting:
+      - `at_point`: M(x_0, y_0) on the conic (MoEYS splitting / implicit derivative)
+      - `from_point`: M(x_0, y_0) outside the conic (Δ = 0 + vertical check)
+      - `parallel` / `perpendicular`: to reference line ax + by + c = 0
+    Returns: (block, params_dict, graph_tangents, contact_points, extra_given_points)
+    """
+    F = sp.expand(solved.poly_eq)
+    Fx = sp.diff(F, _X)
+    Fy = sp.diff(F, _Y)
+    p_xy = sp.Poly(F, _X, _Y)
+    A = sp.simplify(p_xy.coeff_monomial(_X**2))
+    C = sp.simplify(p_xy.coeff_monomial(_Y**2))
+    D = sp.simplify(p_xy.coeff_monomial(_X))
+    E = sp.simplify(p_xy.coeff_monomial(_Y))
+    F0 = sp.simplify(p_xy.coeff_monomial(1))
+
+    steps: list[SolutionStep] = [
+        _step(
+            1,
+            solved.general_latex,
+            connector_km="គេមាន",
+            explanation_km="សមីការទូទៅនៃកោនិកសម្រាប់រកសមីការបន្ទាត់ប៉ះ។",
+            explanation_en="Start with the conic equation to derive the tangent line(s).",
+        )
+    ]
+
+    graph_tangents: list[ConicGraphTangent] = []
+    contact_pts: list[ConicGraphPoint] = []
+    extra_given_pts: list[ConicGraphPoint] = []
+    lines_latex: list[str] = []
+    slopes_latex: list[str] = []
+    contacts_latex: list[str] = []
+
+    def _add_sloped_tangent(m_val: sp.Expr, q_val: sp.Expr, xc: sp.Expr, yc: sp.Expr, idx: int) -> None:
+        # Independent SymPy verification: contact point on conic AND tangent normal condition
+        if sp.simplify(F.subs({_X: xc, _Y: yc})) != 0:
+            raise ConicInputError(
+                "ការផ្ទៀងផ្ទាត់ចំណុចប៉ះបរាជ័យ។",
+                "Verification failed: tangent contact point does not lie on the conic.",
+            )
+        if sp.simplify(Fx.subs({_X: xc, _Y: yc}) + m_val * Fy.subs({_X: xc, _Y: yc})) != 0:
+            raise ConicInputError(
+                "ការផ្ទៀងផ្ទាត់មេគុណប្រាប់ទិសបន្ទាត់ប៉ះបរាជ័យ។",
+                "Verification failed: tangent slope does not match implicit derivative.",
+            )
+        eq_tex, mf, qf = _format_line_from_mq(m_val, q_val)
+        lines_latex.append(eq_tex)
+        slopes_latex.append(_tex(m_val))
+        lbl = f"T_{idx}"
+        contacts_latex.append(_pt_tex(xc, yc, lbl))
+        graph_tangents.append(
+            ConicGraphTangent(kind="sloped", slope=mf, intercept=qf, latex=eq_tex)
+        )
+        contact_pts.append(
+            ConicGraphPoint(
+                label=lbl,
+                x=float(sp.N(xc, 12)),
+                y=float(sp.N(yc, 12)),
+                latex=_pt_tex(xc, yc, lbl),
+                role="tangent_contact",
+            )
+        )
+
+    def _add_vertical_tangent(x_val: sp.Expr, yc: sp.Expr, idx: int) -> None:
+        if sp.simplify(F.subs({_X: x_val, _Y: yc})) != 0 or sp.simplify(Fy.subs({_X: x_val, _Y: yc})) != 0:
+            raise ConicInputError(
+                "ការផ្ទៀងផ្ទាត់បន្ទាត់ប៉ះឈរបរាជ័យ។",
+                "Verification failed for vertical tangent line.",
+            )
+        eq_tex = f"x = {_tex(x_val)}"
+        lines_latex.append(eq_tex)
+        slopes_latex.append(r"\infty")
+        lbl = f"T_{idx}"
+        contacts_latex.append(_pt_tex(x_val, yc, lbl))
+        graph_tangents.append(
+            ConicGraphTangent(kind="vertical", x_val=float(sp.N(x_val, 12)), latex=eq_tex)
+        )
+        contact_pts.append(
+            ConicGraphPoint(
+                label=lbl,
+                x=float(sp.N(x_val, 12)),
+                y=float(sp.N(yc, 12)),
+                latex=_pt_tex(x_val, yc, lbl),
+                role="tangent_contact",
+            )
+        )
+
+    def _solve_at_point_inner(x0: sp.Expr, y0: sp.Expr, lbl: str) -> None:
+        fx0 = sp.radsimp(sp.simplify(Fx.subs({_X: x0, _Y: y0})))
+        fy0 = sp.radsimp(sp.simplify(Fy.subs({_X: x0, _Y: y0})))
+        if fx0 == 0 and fy0 == 0:
+            raise ConicInputError(
+                "ចំណុចនេះមិនមានបន្ទាត់ប៉ះកំណត់ទេ។",
+                "Singular point: tangent line is undefined.",
+            )
+        split_expr = sp.expand(
+            A * x0 * _X + C * y0 * _Y + D * (_X + x0) / 2 + E * (_Y + y0) / 2 + F0
+        )
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"\text{{ដោយ }} {lbl}\left({_tex(x0)},\; {_tex(y0)}\right) \in (C)",
+                connector_km="គេមាន",
+                explanation_km=f"ផ្ទៀងផ្ទាត់ថា {lbl} ស្ថិតនៅលើកោនិក រួចប្រើរូបមន្តបំបែកសមីការបន្ទាត់ប៉ះ។",
+                explanation_en=f"Verify {lbl} lies on the conic and apply the MoEYS splitting tangent formula.",
+            )
+        )
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"{sp.latex(split_expr)} = 0",
+                connector_km="តាមរូបមន្ត",
+                explanation_km="ជំនួស x² → x₀x, y² → y₀y, x → (x + x₀)/2, y → (y + y₀)/2 ។",
+                explanation_en="Apply x² → x₀x, y² → y₀y, x → (x + x₀)/2, y → (y + y₀)/2.",
+            )
+        )
+        if fy0 == 0:
+            _add_vertical_tangent(x0, y0, 1)
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"\Leftrightarrow x = {_tex(x0)}",
+                    is_continuation=True,
+                    explanation_km="បង្រួមសមីការបន្ទាត់ប៉ះឈរ។",
+                    explanation_en="Simplify to the vertical tangent line.",
+                )
+            )
+        else:
+            m_val = sp.radsimp(sp.simplify(-fx0 / fy0))
+            q_val = sp.radsimp(sp.simplify(y0 - m_val * x0))
+            _add_sloped_tangent(m_val, q_val, x0, y0, 1)
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"\Leftrightarrow {lines_latex[-1]}",
+                    is_continuation=True,
+                    explanation_km="បង្រួមសមីការបន្ទាត់ប៉ះជាទម្រង់ y = mx + q ។",
+                    explanation_en="Simplify the tangent equation to slope-intercept form.",
+                )
+            )
+
+    if spec.mode == "at_point":
+        if spec.point is None:
+            raise ConicInputError(
+                "សូមបញ្ចូលកូអរដោនេចំណុចប៉ះ M(x₀, y₀) ។",
+                "Please provide the tangency point M(x₀, y₀).",
+            )
+        x0, y0 = _parse_point(spec.point)
+        lbl = spec.point.label or "M"
+        if sp.simplify(F.subs({_X: x0, _Y: y0})) != 0:
+            raise ConicInputError(
+                f"ចំណុច {lbl}({_tex(x0)}, {_tex(y0)}) មិនស្ថិតនៅលើកោនិកទេ។ សូមជ្រើស «កាត់តាម» សម្រាប់ចំណុចខាងក្រៅកោនិក។",
+                f"Point {lbl}({x0}, {y0}) does not lie on the conic. Use 'from_point' for an external point.",
+            )
+        _solve_at_point_inner(x0, y0, lbl)
+
+    elif spec.mode == "from_point":
+        if spec.point is None:
+            raise ConicInputError(
+                "សូមបញ្ចូលកូអរដោនេចំណុច M(x₀, y₀) ដែលបន្ទាត់ប៉ះកាត់តាម។",
+                "Please provide external point M(x₀, y₀).",
+            )
+        x0, y0 = _parse_point(spec.point)
+        lbl = spec.point.label or "M"
+        if sp.simplify(F.subs({_X: x0, _Y: y0})) == 0:
+            _solve_at_point_inner(x0, y0, lbl)
+        else:
+            extra_given_pts.append(
+                ConicGraphPoint(
+                    label=lbl,
+                    x=float(sp.N(x0, 12)),
+                    y=float(sp.N(y0, 12)),
+                    latex=_pt_tex(x0, y0, lbl),
+                    role="given",
+                )
+            )
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"(d):\; y - {_tex(y0)} = m\left(x - {_tex(x0)}\right) \Leftrightarrow y = mx{_signed_const(sp.simplify(y0 - sp.Integer(0)))}" if x0 == 0 else rf"(d):\; y - {_tex(y0)} = m\left(x - {_tex(x0)}\right)",
+                    connector_km="តាង",
+                    explanation_km=f"តាងសមីការបន្ទាត់ (d) កាត់តាម {lbl} មានមេគុណប្រាប់ទិស m ។",
+                    explanation_en=f"Let line (d) through {lbl} have slope m.",
+                )
+            )
+            # 1) Check vertical tangent x = x0
+            sub_v = sp.expand(F.subs(_X, x0))
+            if sub_v.has(_Y):
+                pv = sp.Poly(sub_v, _Y)
+                if pv.degree() == 2:
+                    av, bv, cv = sp.simplify(pv.nth(2)), sp.simplify(pv.nth(1)), sp.simplify(pv.nth(0))
+                    if sp.simplify(bv**2 - 4 * av * cv) == 0:
+                        yc_v = sp.radsimp(sp.simplify(-bv / (2 * av)))
+                        _add_vertical_tangent(x0, yc_v, len(lines_latex) + 1)
+                        steps.append(
+                            _step(
+                                len(steps) + 1,
+                                rf"x = {_tex(x0)} \Rightarrow \Delta_y = 0 \Rightarrow (d_v):\; x = {_tex(x0)}",
+                                connector_km="គេបាន",
+                                explanation_km=f"ពិនិត្យបន្ទាត់ឈរ x = {_tex(x0)} ឃើញថាប៉ះកោនិកត្រង់ {_pt_tex(x0, yc_v)} ។",
+                                explanation_en=f"Vertical line x = {_tex(x0)} is tangent at {_pt_tex(x0, yc_v)}.",
+                            )
+                        )
+
+            # 2) Check sloped tangents y = m(x - x0) + y0
+            m_sym = sp.Symbol("m", real=True)
+            sub_x = sp.expand(F.subs(_Y, m_sym * (_X - x0) + y0))
+            px_poly = sp.Poly(sub_x, _X)
+            if px_poly.degree() == 2:
+                alpha = sp.simplify(px_poly.nth(2))
+                beta = sp.simplify(px_poly.nth(1))
+                gamma = sp.simplify(px_poly.nth(0))
+                disc_m = sp.expand(beta**2 - 4 * alpha * gamma)
+                raw_m_roots = _dedupe_sorted_reals(sp.solve(disc_m, m_sym))
+                valid_ms = [r for r in raw_m_roots if sp.simplify(alpha.subs(m_sym, r)) != 0]
+
+                steps.append(
+                    _step(
+                        len(steps) + 1,
+                        rf"\left({sp.latex(alpha)}\right)x^2 + \left({sp.latex(beta)}\right)x + \left({sp.latex(gamma)}\right) = 0",
+                        connector_km="គេបាន",
+                        explanation_km="ជំនួស y = m(x - x₀) + y₀ ទៅក្នុងសមីការកោនិក រួចរៀបតាម x ។",
+                        explanation_en="Substitute y = m(x - x₀) + y₀ into the conic and collect terms in x.",
+                    )
+                )
+                if valid_ms:
+                    m_sol_tex = r",\; ".join(f"m = {_tex(r)}" for r in valid_ms)
+                    steps.append(
+                        _step(
+                            len(steps) + 1,
+                            rf"\Delta = 0 \Leftrightarrow {sp.latex(sp.factor(disc_m))} = 0 \Leftrightarrow {m_sol_tex}",
+                            is_continuation=True,
+                            explanation_km="លក្ខខណ្ឌប៉ះ Δ = 0 ឱ្យតម្លៃពិតនៃមេគុណប្រាប់ទិស m ។",
+                            explanation_en="Tangency condition Δ = 0 yields the exact real slope(s) m.",
+                        )
+                    )
+                    for r in valid_ms:
+                        xc = sp.radsimp(
+                            sp.simplify(-beta.subs(m_sym, r) / (2 * alpha.subs(m_sym, r)))
+                        )
+                        yc = sp.radsimp(sp.simplify(r * (xc - x0) + y0))
+                        q_val = sp.radsimp(sp.simplify(y0 - r * x0))
+                        _add_sloped_tangent(r, q_val, xc, yc, len(lines_latex) + 1)
+                else:
+                    steps.append(
+                        _step(
+                            len(steps) + 1,
+                            rf"\Delta = 0 \Leftrightarrow {sp.latex(sp.factor(disc_m))} = 0 \;\; (\text{{គ្មានឫសពិត }} m)",
+                            is_continuation=True,
+                            explanation_km="សមីការ Δ = 0 គ្មានឫសពិត m ។",
+                            explanation_en="Equation Δ = 0 has no real slope m.",
+                        )
+                    )
+
+    else:
+        # parallel or perpendicular to reference line a0*x + b0*y + c0 = 0
+        la, lb, lc, ref_tex = _parse_reference_line(spec)
+        is_parallel = spec.mode == "parallel"
+        rel_sym = r"\parallel" if is_parallel else r"\perp"
+        steps.append(
+            _step(
+                len(steps) + 1,
+                rf"(d_0):\; {ref_tex},\;\; (d) {rel_sym} (d_0)",
+                connector_km="គេមាន",
+                explanation_km="សរសេរសមីការបន្ទាត់យោង និងលក្ខខណ្ឌស្រប ឬកែង។",
+                explanation_en="State the reference line and parallel/perpendicular condition.",
+            )
+        )
+
+        is_vertical_target = (is_parallel and lb == 0) or ((not is_parallel) and la == 0)
+        if is_vertical_target:
+            k_sym = sp.Symbol("k_t", real=True)
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    r"(d):\; x = k",
+                    connector_km="តាង",
+                    explanation_km="បន្ទាត់ប៉ះត្រូវតែជាបន្ទាត់ឈរ x = k ។",
+                    explanation_en="The target tangent line is vertical: x = k.",
+                )
+            )
+            sub_y = sp.expand(F.subs(_X, k_sym))
+            if sub_y.has(_Y):
+                py_poly = sp.Poly(sub_y, _Y)
+                if py_poly.degree() == 2:
+                    ay, by, cy = sp.simplify(py_poly.nth(2)), sp.simplify(py_poly.nth(1)), sp.simplify(py_poly.nth(0))
+                    disc_k = sp.expand(by**2 - 4 * ay * cy)
+                    k_roots = _dedupe_sorted_reals(sp.solve(disc_k, k_sym))
+                    if k_roots:
+                        k_tex = r",\; ".join(f"k = {_tex(kv)}" for kv in k_roots)
+                        steps.append(
+                            _step(
+                                len(steps) + 1,
+                                rf"\Delta_y = 0 \Leftrightarrow {k_tex}",
+                                connector_km="គេបាន",
+                                explanation_km="ដោះស្រាយលក្ខខណ្ឌប៉ះ Δ = 0 ដើម្បីរក k ។",
+                                explanation_en="Solve Δ = 0 for exact vertical tangent position(s) k.",
+                            )
+                        )
+                        for kv in k_roots:
+                            yc = sp.radsimp(sp.simplify(-by.subs(k_sym, kv) / (2 * ay)))
+                            _add_vertical_tangent(kv, yc, len(lines_latex) + 1)
+        else:
+            m_target = (
+                sp.radsimp(sp.simplify(-la / lb))
+                if is_parallel
+                else sp.radsimp(sp.simplify(lb / la))
+            )
+            m0_note = (
+                rf"m = -\frac{{{_tex(la)}}}{{{_tex(lb)}}} = {_tex(m_target)}"
+                if is_parallel
+                else rf"m = \frac{{{_tex(lb)}}}{{{_tex(la)}}} = {_tex(m_target)}"
+            )
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    rf"{m0_note} \Rightarrow (d):\; y = {_tex(m_target)}x + q",
+                    connector_km="តាង",
+                    explanation_km="គណនាមេគុណប្រាប់ទិស m នៃបន្ទាត់ប៉ះ ហើយតាង (d): y = mx + q ។",
+                    explanation_en="Compute the target slope m and write (d): y = mx + q.",
+                )
+            )
+            q_sym = sp.Symbol("q", real=True)
+            sub_x = sp.expand(F.subs(_Y, m_target * _X + q_sym))
+            px_poly = sp.Poly(sub_x, _X)
+            if px_poly.degree() == 2:
+                alpha = sp.simplify(px_poly.nth(2))
+                beta = sp.simplify(px_poly.nth(1))
+                gamma = sp.simplify(px_poly.nth(0))
+                if alpha != 0:
+                    disc_q = sp.expand(beta**2 - 4 * alpha * gamma)
+                    q_roots = _dedupe_sorted_reals(sp.solve(disc_q, q_sym))
+                    steps.append(
+                        _step(
+                            len(steps) + 1,
+                            rf"\left({sp.latex(alpha)}\right)x^2 + \left({sp.latex(beta)}\right)x + \left({sp.latex(gamma)}\right) = 0",
+                            connector_km="គេបាន",
+                            explanation_km="ជំនួស y = mx + q ទៅក្នុងសមីការកោនិក។",
+                            explanation_en="Substitute y = mx + q into the conic equation.",
+                        )
+                    )
+                    if q_roots:
+                        q_sol_tex = r",\; ".join(f"q = {_tex(qv)}" for qv in q_roots)
+                        steps.append(
+                            _step(
+                                len(steps) + 1,
+                                rf"\Delta = 0 \Leftrightarrow {sp.latex(sp.factor(disc_q))} = 0 \Leftrightarrow {q_sol_tex}",
+                                is_continuation=True,
+                                explanation_km="ដោះស្រាយលក្ខខណ្ឌប៉ះ Δ = 0 ដើម្បីរក q ។",
+                                explanation_en="Solve tangency condition Δ = 0 for exact intercept(s) q.",
+                            )
+                        )
+                        for qv in q_roots:
+                            xc = sp.radsimp(sp.simplify(-beta.subs(q_sym, qv) / (2 * alpha)))
+                            yc = sp.radsimp(sp.simplify(m_target * xc + qv))
+                            _add_sloped_tangent(m_target, qv, xc, yc, len(lines_latex) + 1)
+
+    if lines_latex:
+        if len(lines_latex) == 1:
+            final_tex = rf"(d):\; {lines_latex[0]}"
+        else:
+            final_tex = r";\;\; ".join(
+                rf"(d_{i + 1}):\; {eq}" for i, eq in enumerate(lines_latex)
+            )
+        if contacts_latex:
+            steps.append(
+                _step(
+                    len(steps) + 1,
+                    r"\text{ចំណុចប៉ះ: }\; " + r",\; ".join(contacts_latex),
+                    connector_km="គេបាន",
+                    explanation_km="កូអរដោនេចំណុចប៉ះពិតលើកោនិក។",
+                    explanation_en="Exact tangency contact point(s) on the conic.",
+                )
+            )
+    else:
+        final_tex = r"\text{គ្មានបន្ទាត់ប៉ះពិត}"
+
+    steps.append(
+        _step(
+            len(steps) + 1,
+            rf"\boxed{{{final_tex}}}",
+            connector_km="ដូច្នេះ",
+            explanation_km="សមីការបន្ទាត់ប៉ះកោនិកតាមលក្ខខណ្ឌដែលបានឱ្យ។",
+            explanation_en="Exact tangent line equation(s) satisfying the given condition.",
+        )
+    )
+
+    block = ConicQuestionBlock(
+        question_id="tangent",
+        title_km="សមីការបន្ទាត់ប៉ះកោនិក",
+        title_en="Tangent Line(s) to Conic",
+        steps=steps,
+        final_answer_latex=final_tex,
+    )
+    res_dict = {
+        "mode": spec.mode,
+        "lines_latex": lines_latex,
+        "slopes_latex": slopes_latex,
+        "contact_points_latex": contacts_latex,
+    }
+    return block, res_dict, graph_tangents, contact_pts, extra_given_pts
+
+
+# ---------------------------------------------------------------------------
 # Assemble Elements, Directrix/Asymptotes, Eccentricity & Graph Payload
 # ---------------------------------------------------------------------------
 
@@ -1577,6 +2619,7 @@ def _build_full_response(
     solved: _SolvedConic,
     unknown_queries: list[UnknownPointQuery],
     requested_questions: Optional[list[ConicQuestionId]],
+    tangent_spec: Optional[ConicTangentSpec] = None,
 ) -> ConicSolveResponse:
     h, k = solved.h, solved.k
     hf, kf = float(sp.N(h, 12)), float(sp.N(k, 12))
@@ -1707,16 +2750,23 @@ def _build_full_response(
         # Block 4: Eccentricity
         blocks_by_id["eccentricity"] = ConicQuestionBlock(
             question_id="eccentricity",
-            title_km="អ៊ិចសង់ទ្រីស៊ីតេ e",
+            title_km="អិចសង់ទ្រីស៊ីតេ e",
             title_en="Eccentricity e",
             steps=[
                 _step(
                     1,
+                    r"e = 1",
+                    connector_km="តាមរូបមន្ត",
+                    explanation_km="គ្រប់ប៉ារ៉ាបូលទាំងអស់មានអិចសង់ទ្រីស៊ីតេ e = 1 ជានិច្ច។",
+                    explanation_en="By definition, every parabola has eccentricity e = 1.",
+                ),
+                _step(
+                    2,
                     r"\boxed{e = 1}",
                     connector_km="ដូច្នេះ",
-                    explanation_km="គ្រប់ប៉ារ៉ាបូលទាំងអស់មានអ៊ិចសង់ទ្រីស៊ីតេ e = 1 ជានិច្ច។",
-                    explanation_en="Every parabola has eccentricity e = 1.",
-                )
+                    explanation_km="តម្លៃអិចសង់ទ្រីស៊ីតេនៃប៉ារ៉ាបូល។",
+                    explanation_en="Eccentricity of the parabola.",
+                ),
             ],
             final_answer_latex="e = 1",
         )
@@ -1876,24 +2926,37 @@ def _build_full_response(
             )
 
         # Eccentricity block
+        ecc_c_formula = (
+            rf"c = \sqrt{{a^2 - b^2}} = \sqrt{{{_tex(sp.simplify(a**2))} - {_tex(sp.simplify(b**2))}}} = {_tex(c)}"
+            if solved.conic_type == "ellipse"
+            else rf"c = \sqrt{{a^2 + b^2}} = \sqrt{{{_tex(sp.simplify(a**2))} + {_tex(sp.simplify(b**2))}}} = {_tex(c)}"
+        )
+        ecc_range_note = r"(0 < e < 1)" if solved.conic_type == "ellipse" else r"(e > 1)"
         blocks_by_id["eccentricity"] = ConicQuestionBlock(
             question_id="eccentricity",
-            title_km="អ៊ិចសង់ទ្រីស៊ីតេ e",
+            title_km="អិចសង់ទ្រីស៊ីតេ e",
             title_en="Eccentricity e",
             steps=[
                 _step(
                     1,
-                    rf"e = \frac{{c}}{{a}} = \frac{{{_tex(c)}}}{{{_tex(a)}}} = {_tex(e_val)}",
-                    connector_km="គេបាន",
-                    explanation_km="គណនាអ៊ិចសង់ទ្រីស៊ីតេតាមរូបមន្ត e = c / a ។",
-                    explanation_en="Compute eccentricity using e = c / a.",
+                    rf"a = {_tex(a)},\; b = {_tex(b)} \Rightarrow {ecc_c_formula}",
+                    connector_km="គេមាន",
+                    explanation_km="ប្រើតម្លៃពិតនៃ a និង b ដើម្បីកំណត់ c ។",
+                    explanation_en="Use exact semi-axes a and b to compute focal distance c.",
                 ),
                 _step(
                     2,
+                    rf"e = \frac{{c}}{{a}} = \frac{{{_tex(c)}}}{{{_tex(a)}}} = {_tex(e_val)} \;\; {ecc_range_note}",
+                    connector_km="តាមរូបមន្ត",
+                    explanation_km="គណនាអិចសង់ទ្រីស៊ីតេតាមរូបមន្ត e = c / a និងសម្រួលរ៉ាឌីកាល់។",
+                    explanation_en="Compute eccentricity via e = c / a and simplify radicals.",
+                ),
+                _step(
+                    3,
                     rf"\boxed{{e = {_tex(e_val)}}}",
                     connector_km="ដូច្នេះ",
-                    explanation_km="តម្លៃអ៊ិចសង់ទ្រីស៊ីតេ។",
-                    explanation_en="Exact eccentricity value.",
+                    explanation_km="តម្លៃអិចសង់ទ្រីស៊ីតេពិតប្រាកដ។",
+                    explanation_en="Exact symbolic eccentricity value.",
                 ),
             ],
             final_answer_latex=f"e = {_tex(e_val)}",
@@ -1910,6 +2973,41 @@ def _build_full_response(
     if unk_block is not None:
         blocks_by_id["unknown_points"] = unk_block
         params["unknown_points"] = unk_results
+
+    # Axis intersections block (computed when requested or when requested_questions is None)
+    axis_intersections_g: list[ConicGraphPoint] = []
+    want_axis_intersections = (
+        requested_questions is not None and "axis_intersections" in requested_questions
+    )
+    if want_axis_intersections:
+        axis_block, axis_res, axis_pts_g = _solve_axis_intersections(solved)
+        blocks_by_id["axis_intersections"] = axis_block
+        params["axis_intersections"] = axis_res
+        axis_intersections_g.extend(axis_pts_g)
+        notable_pts.extend(axis_pts_g)
+
+    # Tangent lines block (computed when tangent_spec is given or "tangent" is requested)
+    tangents_g: list[ConicGraphTangent] = []
+    tangent_contacts_g: list[ConicGraphPoint] = []
+    want_tangent = (
+        tangent_spec is not None
+        or (requested_questions is not None and "tangent" in requested_questions)
+    )
+    if want_tangent:
+        if tangent_spec is None:
+            raise ConicInputError(
+                "សូមបញ្ចូលលក្ខខណ្ឌបន្ទាត់ប៉ះ (ចំណុចប៉ះ ចំណុចខាងក្រៅ ឬបន្ទាត់ស្រប/កែង) ជាមុនសិន។",
+                "Please provide tangent_spec (point or parallel/perpendicular line) for tangent lines.",
+            )
+        tan_block, tan_res, tan_lines_g, tan_contacts_g, tan_given_g = _solve_tangents(
+            solved, tangent_spec
+        )
+        blocks_by_id["tangent"] = tan_block
+        params["tangents"] = tan_res
+        tangents_g.extend(tan_lines_g)
+        tangent_contacts_g.extend(tan_contacts_g)
+        notable_pts.extend(tan_contacts_g)
+        notable_pts.extend(tan_given_g)
 
     # Add given passing points and solved unknown points to graph notable_points
     for lbl, gx, gy in solved.given_points:
@@ -1976,6 +3074,9 @@ def _build_full_response(
         directrix=directrix_g,
         axis_of_symmetry=axis_sym_g,
         asymptotes=asymptotes_g,
+        axis_intersections=axis_intersections_g,
+        tangents=tangents_g,
+        tangent_contacts=tangent_contacts_g,
         notable_points=notable_pts,
         viewport=viewport,
     )
@@ -1986,6 +3087,8 @@ def _build_full_response(
         if requested_questions is not None and len(requested_questions) > 0
         else [qid for qid in ALL_CONIC_QUESTION_IDS if qid in blocks_by_id]
     )
+    if tangent_spec is not None and "tangent" not in active_ids and requested_questions is None:
+        active_ids.append("tangent")
     filtered_blocks = [blocks_by_id[qid] for qid in active_ids if qid in blocks_by_id]
     include_graph = requested_questions is None or len(requested_questions) == 0 or ("graph" in active_ids)
 
@@ -2003,11 +3106,11 @@ def _build_full_response(
 
 
 # ---------------------------------------------------------------------------
-# Public Entry Point (`POST /api/conics/solve`)
+# Public Entry Points (`POST /api/conics/solve` & `POST /api/conics/construct`)
 # ---------------------------------------------------------------------------
 
 def solve_conics_request(request: ConicSolveRequest) -> ConicSolveResponse:
-    """Solve a Grade 12 Conics request in Equation Mode or Conditions Mode with SymPy."""
+    """Solve a Grade 12 Conics request in Equation Mode or Conditions/Construct Mode with SymPy."""
     merged_queries: list[UnknownPointQuery] = list(request.unknown_point_queries)
     if request.conditions and request.conditions.unknown_point_queries:
         for q in request.conditions.unknown_point_queries:
@@ -2021,21 +3124,33 @@ def solve_conics_request(request: ConicSolveRequest) -> ConicSolveResponse:
                 "Equation is required when input_mode is 'equation'.",
             )
         solved = _solve_from_equation(request.equation.strip(), request.conic_type)
-        return _build_full_response(solved, merged_queries, request.requested_questions)
+        return _build_full_response(
+            solved,
+            merged_queries,
+            request.requested_questions,
+            tangent_spec=request.tangent_spec,
+        )
 
-    # Conditions Mode
+    # Conditions / Construct Mode
     if request.conditions is None:
         raise ConicInputError(
             "សូមបញ្ចូលទិន្នន័យលក្ខខណ្ឌនៃកោនិក។",
-            "Conditions object is required when input_mode is 'conditions'.",
+            "Conditions object is required when input_mode is 'conditions' or 'construct'.",
         )
     ctype = request.conic_type
     if ctype is None:
-        # Infer parabola if directrix or p is provided; else require conic_type
+        # Infer parabola if directrix or p is provided; hyperbola if asymptote/distance_diff provided
         if request.conditions.directrix is not None or request.conditions.p is not None:
             ctype = "parabola"
-        elif request.conditions.asymptote_slope is not None:
+        elif (
+            request.conditions.asymptote_slope is not None
+            or request.conditions.asymptote_equation is not None
+            or request.conditions.asymptote_equations is not None
+            or request.conditions.distance_diff is not None
+        ):
             ctype = "hyperbola"
+        elif request.conditions.distance_sum is not None:
+            ctype = "ellipse"
         else:
             raise ConicInputError(
                 "សូមជ្រើសរើសប្រភេទកោនិក (ប៉ារ៉ាបូល អេលីប ឬអ៊ីពែបូល)។",
@@ -2047,4 +3162,22 @@ def solve_conics_request(request: ConicSolveRequest) -> ConicSolveResponse:
     else:
         solved = _derive_central_conic_from_conditions(ctype, request.conditions)
 
-    return _build_full_response(solved, merged_queries, request.requested_questions)
+    return _build_full_response(
+        solved,
+        merged_queries,
+        request.requested_questions,
+        tangent_spec=request.tangent_spec,
+    )
+
+
+def construct_conic_request(request: ConicConstructRequest) -> ConicSolveResponse:
+    """Dedicated SymPy-verified inverse conic builder (`POST /api/conics/construct`)."""
+    solve_req = ConicSolveRequest(
+        conic_type=request.conic_type,
+        input_mode="construct",
+        conditions=request.conditions,
+        tangent_spec=request.tangent_spec,
+        unknown_point_queries=request.unknown_point_queries,
+        requested_questions=request.requested_questions,
+    )
+    return solve_conics_request(solve_req)

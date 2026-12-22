@@ -30,14 +30,18 @@ function formatTickLabel(val: number): string {
 }
 
 function formatPointDisplayLabel(pt: ConicGraphPoint): string {
-  // Format F_1 / F_2 / A_1 / A_2 / B_1 / B_2 cleanly as F, F′, A₁, A₂
+  // Format F_1 / F_2 / A_1 / A_2 / B_1 / B_2 / M_1 / N_1 / T_1 cleanly
   if (pt.label === "F_1") return "F′";
   if (pt.label === "F_2") return "F";
   if (pt.label === "A_1") return "A′";
   if (pt.label === "A_2") return "A";
   if (pt.label === "B_1") return "B′";
   if (pt.label === "B_2") return "B";
-  return pt.label;
+  return pt.label
+    .replace(/_1$/, "₁")
+    .replace(/_2$/, "₂")
+    .replace(/_3$/, "₃")
+    .replace(/_4$/, "₄");
 }
 
 /**
@@ -57,6 +61,7 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
     yTicks,
     curvePaths,
     asymptoteLines,
+    tangentLines,
     directrixCoords,
     axisSymCoords,
   } = useMemo(() => {
@@ -216,6 +221,35 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
       latex: item.latex,
     }));
 
+    // Tangent lines clipped to viewport
+    const tangents = (graph.tangents ?? [])
+      .map((item) => {
+        if (item.kind === "vertical" && typeof item.x_val === "number") {
+          const sx = mapX(item.x_val);
+          return {
+            x1: sx,
+            y1: PAD,
+            x2: sx,
+            y2: SVG_H - PAD,
+            latex: item.latex,
+          };
+        }
+        if (
+          typeof item.slope === "number" &&
+          typeof item.intercept === "number"
+        ) {
+          return {
+            x1: mapX(xLo),
+            y1: mapY(item.slope * xLo + item.intercept),
+            x2: mapX(xHi),
+            y2: mapY(item.slope * xHi + item.intercept),
+            latex: item.latex,
+          };
+        }
+        return null;
+      })
+      .filter((v): v is NonNullable<typeof v> => v !== null);
+
     // Directrix line
     const dirLine = graph.directrix
       ? graph.directrix.axis === "x"
@@ -268,6 +302,7 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
       yTicks: yt,
       curvePaths: paths,
       asymptoteLines: asym,
+      tangentLines: tangents,
       directrixCoords: dirLine,
       axisSymCoords: symLine,
     };
@@ -277,20 +312,25 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
   const yAxisX = Math.min(Math.max(toSvgX(0), PAD), SVG_W - PAD);
   const showOriginZero = xMin < 0 && xMax > 0 && yMin < 0 && yMax > 0;
 
-  // Deduplicate notable points that share exact coordinates (keep first / higher-priority label)
+  // Deduplicate notable points (including axis intersections & tangent contacts)
   const dedupedPoints = useMemo(() => {
+    const merged: ConicGraphPoint[] = [
+      ...graph.notable_points,
+      ...(graph.axis_intersections ?? []),
+      ...(graph.tangent_contacts ?? []),
+    ];
     const out: ConicGraphPoint[] = [];
-    for (const pt of graph.notable_points) {
+    for (const pt of merged) {
       const dup = out.find(
         (existing) =>
           Math.abs(existing.x - pt.x) < 1e-4 &&
           Math.abs(existing.y - pt.y) < 1e-4 &&
-          existing.label === pt.label
+          (existing.label === pt.label || existing.role === pt.role)
       );
       if (!dup) out.push(pt);
     }
     return out;
-  }, [graph.notable_points]);
+  }, [graph.axis_intersections, graph.notable_points, graph.tangent_contacts]);
 
   return (
     <div className="w-full overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
@@ -505,9 +545,23 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
               strokeLinejoin="round"
             />
           ))}
+
+          {/* Computed Tangent Lines (Light emerald accent / Dark crisp monochrome) */}
+          {tangentLines.map((tl, idx) => (
+            <line
+              key={`tan-${idx}`}
+              x1={tl.x1}
+              y1={tl.y1}
+              x2={tl.x2}
+              y2={tl.y2}
+              className="stroke-[#059669] dark:stroke-[#d4d4d8]"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          ))}
         </g>
 
-        {/* Notable Labeled Points (S/I, F, F′, A, B, etc.) */}
+        {/* Notable Labeled Points (S/I, F, F′, A, B, M₁, N₁, T₁, etc.) */}
         <g>
           {dedupedPoints.map((pt, idx) => {
             const sx = toSvgX(pt.x);
@@ -519,7 +573,10 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
               pt.role === "vertex" ||
               pt.role === "focus" ||
               pt.role === "given" ||
-              pt.role === "solved";
+              pt.role === "solved" ||
+              pt.role === "tangent_contact";
+            const isTangentContact = pt.role === "tangent_contact";
+            const isIntercept = pt.role === "intercept";
             const dx = sx > SVG_W - PAD - 36 ? -10 : 8;
             const dy = sy < PAD + 22 ? 14 : -8;
             const anchor = dx < 0 ? "end" : "start";
@@ -528,13 +585,22 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
                 <circle
                   cx={sx}
                   cy={sy}
-                  r={isPrimary ? 4 : 3.2}
-                  fill={
-                    pt.role === "focus" || pt.role === "solved"
-                      ? "currentColor"
-                      : "var(--fh-surface)"
+                  r={isPrimary ? 4 : 3.3}
+                  className={
+                    isTangentContact
+                      ? "fill-[#059669] stroke-[#059669] dark:fill-[#ffffff] dark:stroke-[#ffffff]"
+                      : isIntercept
+                        ? "fill-[var(--fh-surface)] stroke-[#0075ff] dark:stroke-[#d4d4d8]"
+                        : undefined
                   }
-                  stroke="currentColor"
+                  fill={
+                    isTangentContact || isIntercept
+                      ? undefined
+                      : pt.role === "focus" || pt.role === "solved"
+                        ? "currentColor"
+                        : "var(--fh-surface)"
+                  }
+                  stroke={isTangentContact || isIntercept ? undefined : "currentColor"}
                   strokeWidth="2"
                 />
                 <text

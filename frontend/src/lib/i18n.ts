@@ -103,12 +103,50 @@ export interface UiStrings {
   conicConditionsHeading: string;
   conicSwitchToEquationButton: string;
   conicAllQuestionsAdded: string;
+  conicModeAnalyze: string;
+  conicModeConstruct: string;
+  conicTangentAtPoint: string;
+  conicTangentFromPoint: string;
+  conicTangentParallel: string;
+  conicTangentPerp: string;
+  conicTangentPointLabel: string;
+  conicTangentLineLabel: string;
+  conicTangentMissingError: string;
+  conicConstructPresetLabel: string;
+  conicConstructAxisLabel: string;
+  conicAxisHorizontal: string;
+  conicAxisVertical: string;
+  conicConstructMissingError: string;
+  conicConstructUseIntercepts: string;
+  conicConstructUseSemiAxes: string;
+  conicConstructPresets: {
+    parabola: {
+      focus_directrix: string;
+      vertex_focus: string;
+      vertex_point: string;
+    };
+    ellipse: {
+      foci_sum: string;
+      foci_vertices: string;
+      center_axes: string;
+      center_focus_point: string;
+    };
+    hyperbola: {
+      foci_diff: string;
+      foci_vertices: string;
+      vertices_asymptotes: string;
+      foci_asymptotes: string;
+      center_vertex_focus: string;
+    };
+  };
   conicQuestionTitles: {
     parabola: {
       standard_equation: string;
       elements: string;
       directrix_or_asymptotes: string;
+      axis_intersections: string;
       eccentricity: string;
+      tangent: string;
       unknown_points: string;
       graph: string;
     };
@@ -116,7 +154,9 @@ export interface UiStrings {
       standard_equation: string;
       elements: string;
       directrix_or_asymptotes: string;
+      axis_intersections: string;
       eccentricity: string;
+      tangent: string;
       unknown_points: string;
       graph: string;
     };
@@ -124,7 +164,9 @@ export interface UiStrings {
       standard_equation: string;
       elements: string;
       directrix_or_asymptotes: string;
+      axis_intersections: string;
       eccentricity: string;
+      tangent: string;
       unknown_points: string;
       graph: string;
     };
@@ -456,12 +498,50 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     conicConditionsHeading: "ទិន្នន័យដែលបានស្កេន",
     conicSwitchToEquationButton: "បញ្ចូលសមីការវិញ",
     conicAllQuestionsAdded: "បានបន្ថែមសំណួរទាំងអស់ហើយ",
+    conicModeAnalyze: "សិក្សាសមីការ",
+    conicModeConstruct: "រកសមីការ",
+    conicTangentAtPoint: "ប៉ះត្រង់",
+    conicTangentFromPoint: "កាត់តាម",
+    conicTangentParallel: "ស្រប",
+    conicTangentPerp: "កែង",
+    conicTangentPointLabel: "ចំណុច M(x₀, y₀)",
+    conicTangentLineLabel: "បន្ទាត់ ax + by + c = 0",
+    conicTangentMissingError: "សូមបំពេញទិន្នន័យលក្ខខណ្ឌបន្ទាត់ប៉ះជាមុនសិន។",
+    conicConstructPresetLabel: "លក្ខខណ្ឌដែលគេឱ្យ",
+    conicConstructAxisLabel: "ទិសអ័ក្សឆ្លុះ",
+    conicAxisHorizontal: "ដេក (Ox)",
+    conicAxisVertical: "ឈរ (Oy)",
+    conicConstructMissingError: "សូមបំពេញទិន្នន័យលក្ខខណ្ឌទាំងអស់ជាមុនសិន។",
+    conicConstructUseIntercepts: "ចំណុចកាត់អ័ក្ស",
+    conicConstructUseSemiAxes: "កន្លះអ័ក្ស a, b",
+    conicConstructPresets: {
+      parabola: {
+        focus_directrix: "កំណុំ F + បន្ទាត់ប្រាប់ទិស D",
+        vertex_focus: "កំពូល S + កំណុំ F",
+        vertex_point: "កំពូល S + ចំណុច A + ទិសអ័ក្ស",
+      },
+      ellipse: {
+        foci_sum: "កំណុំ F₁, F₂ + ផលបូកចម្ងាយ 2a",
+        foci_vertices: "កំណុំ F₁, F₂ + កំពូល V₁, V₂",
+        center_axes: "ផ្ចិត I + កន្លះអ័ក្ស / ចំណុចកាត់អ័ក្ស",
+        center_focus_point: "ផ្ចិត I + កំណុំ F + ចំណុច P",
+      },
+      hyperbola: {
+        foci_diff: "កំណុំ F₁, F₂ + ផលដកចម្ងាយ 2a",
+        foci_vertices: "កំណុំ F₁, F₂ + កំពូល V₁, V₂",
+        vertices_asymptotes: "កំពូល V₁, V₂ + អាស៊ីមតូត",
+        foci_asymptotes: "កំណុំ F₁, F₂ + អាស៊ីមតូត",
+        center_vertex_focus: "ផ្ចិត I + កំពូល V + កំណុំ F",
+      },
+    },
     conicQuestionTitles: {
       parabola: {
         standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
         elements: "កំពូល កំណុំ និងអ័ក្សឆ្លុះ",
         directrix_or_asymptotes: "បន្ទាត់ដេរិកទ្រីស",
-        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        axis_intersections: "ចំណុចប្រសព្វអ័ក្ស",
+        eccentricity: "អិចសង់ទ្រីស៊ីតេ",
+        tangent: "បន្ទាត់ប៉ះ",
         unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
         graph: "ក្រាហ្វប៉ារ៉ាបូល",
       },
@@ -469,7 +549,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
         standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
         elements: "ផ្ចិត កំពូល និងកំណុំ",
         directrix_or_asymptotes: "បន្ទាត់ដេរិកទ្រីស",
-        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        axis_intersections: "ចំណុចប្រសព្វអ័ក្ស",
+        eccentricity: "អិចសង់ទ្រីស៊ីតេ",
+        tangent: "បន្ទាត់ប៉ះ",
         unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
         graph: "ក្រាហ្វអេលីប",
       },
@@ -477,7 +559,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
         standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
         elements: "ផ្ចិត កំពូល និងកំណុំ",
         directrix_or_asymptotes: "សមីការអាស៊ីមតូត",
-        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        axis_intersections: "ចំណុចប្រសព្វអ័ក្ស",
+        eccentricity: "អិចសង់ទ្រីស៊ីតេ",
+        tangent: "បន្ទាត់ប៉ះ",
         unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
         graph: "ក្រាហ្វអ៊ីពែបូល",
       },
@@ -810,12 +894,50 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     conicConditionsHeading: "Extracted Givens",
     conicSwitchToEquationButton: "Switch to equation",
     conicAllQuestionsAdded: "All questions added",
+    conicModeAnalyze: "Analyze",
+    conicModeConstruct: "Construct",
+    conicTangentAtPoint: "At point",
+    conicTangentFromPoint: "From point",
+    conicTangentParallel: "Parallel",
+    conicTangentPerp: "Perp.",
+    conicTangentPointLabel: "Point M(x₀, y₀)",
+    conicTangentLineLabel: "Line ax + by + c = 0",
+    conicTangentMissingError: "Please fill in the tangent condition fields first.",
+    conicConstructPresetLabel: "Given Condition",
+    conicConstructAxisLabel: "Axis Direction",
+    conicAxisHorizontal: "Horizontal (Ox)",
+    conicAxisVertical: "Vertical (Oy)",
+    conicConstructMissingError: "Please fill in all required condition fields.",
+    conicConstructUseIntercepts: "Axis intercepts",
+    conicConstructUseSemiAxes: "Semi-axes a, b",
+    conicConstructPresets: {
+      parabola: {
+        focus_directrix: "Focus F + Directrix D",
+        vertex_focus: "Vertex S + Focus F",
+        vertex_point: "Vertex S + Point A + Axis",
+      },
+      ellipse: {
+        foci_sum: "Foci F₁, F₂ + Distance sum 2a",
+        foci_vertices: "Foci F₁, F₂ + Vertices V₁, V₂",
+        center_axes: "Center I + Semi-axes / Intercepts",
+        center_focus_point: "Center I + Focus F + Point P",
+      },
+      hyperbola: {
+        foci_diff: "Foci F₁, F₂ + Distance diff 2a",
+        foci_vertices: "Foci F₁, F₂ + Vertices V₁, V₂",
+        vertices_asymptotes: "Vertices V₁, V₂ + Asymptotes",
+        foci_asymptotes: "Foci F₁, F₂ + Asymptotes",
+        center_vertex_focus: "Center I + Vertex V + Focus F",
+      },
+    },
     conicQuestionTitles: {
       parabola: {
         standard_equation: "Convert to standard equation",
         elements: "Vertex, focus & axis of symmetry",
         directrix_or_asymptotes: "Directrix",
+        axis_intersections: "Axis intersections",
         eccentricity: "Eccentricity",
+        tangent: "Tangent line",
         unknown_points: "Find unknown point coordinate",
         graph: "Parabola graph",
       },
@@ -823,7 +945,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
         standard_equation: "Convert to standard equation",
         elements: "Center, vertices & foci",
         directrix_or_asymptotes: "Directrices",
+        axis_intersections: "Axis intersections",
         eccentricity: "Eccentricity",
+        tangent: "Tangent line",
         unknown_points: "Find unknown point coordinate",
         graph: "Ellipse graph",
       },
@@ -831,7 +955,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
         standard_equation: "Convert to standard equation",
         elements: "Center, vertices & foci",
         directrix_or_asymptotes: "Asymptotes",
+        axis_intersections: "Axis intersections",
         eccentricity: "Eccentricity",
+        tangent: "Tangent line",
         unknown_points: "Find unknown point coordinate",
         graph: "Hyperbola graph",
       },

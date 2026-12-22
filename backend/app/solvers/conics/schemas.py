@@ -20,14 +20,17 @@ from app.core.models import SolutionStep
 ScalarInput = Union[int, float, str]
 
 ConicType = Literal["parabola", "ellipse", "hyperbola"]
-ConicInputMode = Literal["equation", "conditions"]
+ConicInputMode = Literal["equation", "conditions", "construct"]
 ConicOrientation = Literal["horizontal", "vertical"]
+ConicTangentMode = Literal["at_point", "from_point", "parallel", "perpendicular"]
 
 ConicQuestionId = Literal[
     "standard_equation",
     "elements",
     "directrix_or_asymptotes",
+    "axis_intersections",
     "eccentricity",
+    "tangent",
     "unknown_points",
     "graph",
 ]
@@ -36,7 +39,9 @@ ALL_CONIC_QUESTION_IDS: tuple[ConicQuestionId, ...] = (
     "standard_equation",
     "elements",
     "directrix_or_asymptotes",
+    "axis_intersections",
     "eccentricity",
+    "tangent",
     "unknown_points",
     "graph",
 )
@@ -50,6 +55,13 @@ _QUESTION_ID_ALIASES: dict[str, ConicQuestionId] = {
     "vertices_foci": "elements",
     "directrix": "directrix_or_asymptotes",
     "asymptotes": "directrix_or_asymptotes",
+    "intersections": "axis_intersections",
+    "intercepts": "axis_intersections",
+    "axis_intercepts": "axis_intersections",
+    "ox_oy": "axis_intersections",
+    "tangents": "tangent",
+    "tangent_line": "tangent",
+    "tangent_lines": "tangent",
     "points": "unknown_points",
     "unknown_point": "unknown_points",
     "find_point": "unknown_points",
@@ -92,8 +104,19 @@ class DirectrixInput(BaseModel):
     value: ScalarInput
 
 
+class ConicTangentSpec(BaseModel):
+    """Specification for finding tangent line(s) to a conic section."""
+
+    mode: ConicTangentMode
+    point: Optional[ConicPointInput] = None
+    line_a: Optional[ScalarInput] = None
+    line_b: Optional[ScalarInput] = None
+    line_c: Optional[ScalarInput] = None
+    line_equation: Optional[str] = Field(default=None, max_length=160)
+
+
 class ConicConditionsInput(BaseModel):
-    """Structured BacII exam givens for Conditions Mode."""
+    """Structured BacII exam givens for Conditions / Construct Mode."""
 
     orientation: Optional[ConicOrientation] = None
     vertex: Optional[ConicPointInput] = None
@@ -102,6 +125,7 @@ class ConicConditionsInput(BaseModel):
     vertices: Optional[list[ConicPointInput]] = Field(default=None, max_length=2)
     foci: Optional[list[ConicPointInput]] = Field(default=None, max_length=2)
     co_vertex: Optional[ConicPointInput] = None
+    co_vertices: Optional[list[ConicPointInput]] = Field(default=None, max_length=2)
     directrix: Optional[DirectrixInput] = None
     passing_point: Optional[ConicPointInput] = None
     passing_points: Optional[list[ConicPointInput]] = Field(default=None, max_length=4)
@@ -112,7 +136,13 @@ class ConicConditionsInput(BaseModel):
     eccentricity: Optional[ScalarInput] = None
     major_axis_length: Optional[ScalarInput] = None
     minor_axis_length: Optional[ScalarInput] = None
+    distance_sum: Optional[ScalarInput] = None
+    distance_diff: Optional[ScalarInput] = None
+    x_intercepts: Optional[list[ScalarInput]] = Field(default=None, max_length=2)
+    y_intercepts: Optional[list[ScalarInput]] = Field(default=None, max_length=2)
     asymptote_slope: Optional[ScalarInput] = None
+    asymptote_equation: Optional[str] = Field(default=None, max_length=160)
+    asymptote_equations: Optional[list[str]] = Field(default=None, max_length=2)
     unknown_point_queries: list[UnknownPointQuery] = Field(
         default_factory=list, max_length=8
     )
@@ -125,6 +155,33 @@ class ConicSolveRequest(BaseModel):
     input_mode: ConicInputMode = "equation"
     equation: Optional[str] = Field(default=None, max_length=320)
     conditions: Optional[ConicConditionsInput] = None
+    tangent_spec: Optional[ConicTangentSpec] = None
+    unknown_point_queries: list[UnknownPointQuery] = Field(
+        default_factory=list, max_length=8
+    )
+    requested_questions: Optional[list[ConicQuestionId]] = None
+
+    @field_validator("requested_questions", mode="before")
+    @classmethod
+    def _normalize_requested_questions(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return value
+        normalized: list[str] = []
+        for item in value:
+            qid = normalize_question_id(item)
+            if qid and qid not in normalized:
+                normalized.append(qid)
+        return normalized
+
+
+class ConicConstructRequest(BaseModel):
+    """Additive request payload for `POST /api/conics/construct` (inverse conic builder)."""
+
+    conic_type: ConicType
+    conditions: ConicConditionsInput
+    tangent_spec: Optional[ConicTangentSpec] = None
     unknown_point_queries: list[UnknownPointQuery] = Field(
         default_factory=list, max_length=8
     )
@@ -160,7 +217,16 @@ class ConicGraphPoint(BaseModel):
     x: float
     y: float
     latex: str
-    role: Literal["vertex", "center", "focus", "co_vertex", "given", "solved"]
+    role: Literal[
+        "vertex",
+        "center",
+        "focus",
+        "co_vertex",
+        "given",
+        "solved",
+        "intercept",
+        "tangent_contact",
+    ]
 
 
 class ConicGraphLine(BaseModel):
@@ -172,6 +238,14 @@ class ConicGraphLine(BaseModel):
 class ConicGraphAsymptote(BaseModel):
     slope: float
     intercept: float
+    latex: str
+
+
+class ConicGraphTangent(BaseModel):
+    kind: Literal["sloped", "vertical"] = "sloped"
+    slope: Optional[float] = None
+    intercept: Optional[float] = None
+    x_val: Optional[float] = None
     latex: str
 
 
@@ -199,6 +273,9 @@ class ConicGraphPayload(BaseModel):
     directrix: Optional[ConicGraphLine] = None
     axis_of_symmetry: ConicGraphLine
     asymptotes: list[ConicGraphAsymptote] = Field(default_factory=list)
+    axis_intersections: list[ConicGraphPoint] = Field(default_factory=list)
+    tangents: list[ConicGraphTangent] = Field(default_factory=list)
+    tangent_contacts: list[ConicGraphPoint] = Field(default_factory=list)
     notable_points: list[ConicGraphPoint] = Field(default_factory=list)
     viewport: ConicGraphViewport
 
@@ -240,5 +317,11 @@ class ConicScanResponse(BaseModel):
     input_mode: ConicInputMode
     equation: Optional[str] = None
     conditions: Optional[ConicConditionsInput] = None
+    tangent_spec: Optional[ConicTangentSpec] = None
     requested_questions: list[ConicQuestionId] = Field(default_factory=list)
     notes: Optional[str] = None
+    notes_km: Optional[str] = None
+    notes_en: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
+    warnings_km: list[str] = Field(default_factory=list)
+    warnings_en: list[str] = Field(default_factory=list)
