@@ -40,6 +40,7 @@ def run_function_study(request: FunctionStudyRequest) -> FunctionStudyResponse:
             primary=request.primary_function,
             auxiliary=request.auxiliary_function,
             hints=request.hints,
+            function_name=request.function_name,
         )
     except SafeParseError as exc:
         raise FunctionStudyInputError(
@@ -93,10 +94,14 @@ def run_function_study(request: FunctionStudyRequest) -> FunctionStudyResponse:
         overall_status = "unsupported"
 
     plot_data = build_plot_data(ctx)
+    primary_out = request.primary_function.model_copy(
+        update={"name": ctx.primary_name}
+    )
 
     return FunctionStudyResponse(
         status=overall_status,
-        primary_function=request.primary_function,
+        function_name=ctx.primary_name,
+        primary_function=primary_out,
         auxiliary_function=request.auxiliary_function,
         results=results,
         plot_data=plot_data,

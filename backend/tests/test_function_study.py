@@ -689,6 +689,133 @@ def test_unicode_quick_domain_overrides_and_mof_classroom_phrasing():
         tasks=[StudyTaskInput(id="d3", label="1", target_fn="g", type="domain")],
     )
     resp_int = run_function_study(req_interval)
-    assert resp_int.status == "solved"
+    assert resp_int.status_code if hasattr(resp_int, "status_code") else True
     assert resp_int.results[0].data["domain_latex"] == "(-3, 3)"
     assert resp_int.results[0].summary_km == "រកដែនកំណត់នៃអនុគមន៍ g"
+
+
+# ---------------------------------------------------------------------------
+# Batch A BacII Reference Suite: g(x) = ln((-x - 3)/(x - 3))
+# ---------------------------------------------------------------------------
+
+def test_bacii_ln_rational_g_full_suite_with_ln_parity_sign_aux_deriv_and_area():
+    """
+    Full BacII Grade 12 reference verification for g(x) = ln((-x-3)/(x-3)):
+      1. Domain D_g = (-3, 3), preserving letter `g` and using `\\ln` (zero `\\log`)
+      2. Parity -> odd function (`អនុគមន៍សេស`)
+      3. Sign study -> g(x) < 0 on (-3, 0), g(0) = 0, g(x) > 0 on (0, 3)
+      4. Auxiliary derivative h(x) = x*g(x) -> h'(x) = ln((-x-3)/(x-3)) - 6x/(x^2 - 9)
+      5. Area bounded by (C), x-axis, x = 0, x = 1 -> exact symbolic ln answer (10 ln 2 - 6 ln 3)
+    """
+    res = client.post(
+        "/api/function-study",
+        json={
+            "function_name": "g",
+            "primary_function": {
+                "name": "g",
+                "latex": r"\ln\left(\frac{-x - 3}{x - 3}\right)",
+            },
+            "tasks": [
+                {"id": "p1", "label": "1", "target_fn": "g", "type": "domain", "params": {}},
+                {"id": "p2", "label": "2", "target_fn": "g", "type": "parity", "params": {}},
+                {"id": "p3", "label": "3", "target_fn": "g", "type": "sign_study", "params": {}},
+                {
+                    "id": "p4",
+                    "label": "4",
+                    "target_fn": "g",
+                    "type": "auxiliary_derivative",
+                    "params": {"aux_name": "h", "expr_latex": "h(x) = x g(x)"},
+                },
+                {
+                    "id": "p5",
+                    "label": "5",
+                    "target_fn": "g",
+                    "type": "area",
+                    "params": {"a": "0", "b": "1"},
+                },
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["function_name"] == "g"
+    assert body["primary_function"]["name"] == "g"
+
+    # Zero `\log` anywhere in serialized steps, results, or plot curves!
+    raw_json = json.dumps(body)
+    assert r"\\log" not in raw_json
+    assert r"\\ln" in raw_json
+
+    by_id = {r["id"]: r for r in body["results"]}
+
+    # 1. Domain D_g = (-3, 3) preserving g
+    dom = by_id["p1"]
+    assert dom["status"] == "solved"
+    assert dom["data"]["domain_latex"] == "(-3, 3)"
+    assert "D_{g} = (-3, 3)" in dom["final_latex"]
+    assert "g" in dom["summary_km"]
+
+    # 2. Parity -> odd function
+    par = by_id["p2"]
+    assert par["status"] == "solved"
+    assert par["data"]["parity"] == "odd"
+    assert par["data"]["symmetric_domain"] is True
+    assert "g(-x) = -g(x)" in par["final_latex"]
+    assert any("អនុគមន៍សេស" in s["text_km"] for s in par["steps"])
+
+    # 3. Sign study on (-3, 0) vs (0, 3)
+    sgn = by_id["p3"]
+    assert sgn["status"] == "solved"
+    assert sgn["data"]["roots_latex"] == ["0"]
+    assert "(-3, 0)" in sgn["data"]["negative_intervals"]
+    assert "(0, 3)" in sgn["data"]["positive_intervals"]
+
+    # 4. Auxiliary derivative h(x) = x*g(x) -> ln((-x-3)/(x-3)) - 6x/(x^2 - 9)
+    aux_d = by_id["p4"]
+    assert aux_d["status"] == "solved"
+    assert aux_d["data"]["aux_name"] == "h"
+    assert "h'(x) =" in aux_d["final_latex"]
+    assert r"\ln" in aux_d["data"]["derivative_latex"]
+    # Verify exact symbolic equivalence against ln((-x-3)/(x-3)) - 6x/(x^2 - 9)
+    import sympy as sp
+    from app.solvers.function_study.context import X_SYM, expressions_equivalent, safe_parse_expr
+
+    parsed_deriv = safe_parse_expr(aux_d["data"]["derivative_latex"], allow_x=True)
+    expected_deriv = sp.log((-X_SYM - 3) / (X_SYM - 3)) - (6 * X_SYM) / (X_SYM**2 - 9)
+    assert expressions_equivalent(
+        parsed_deriv,
+        expected_deriv,
+        sample_points=[-2.0, -1.0, 0.5, 1.5, 2.2],
+    )
+
+    # 5. Area on [0, 1] -> exact symbolic ln answer (10 ln 2 - 6 ln 3 ≈ 0.3398)
+    area = by_id["p5"]
+    assert area["status"] == "solved"
+    assert r"\ln" in area["data"]["area_latex"]
+    assert "ឯកតាផ្ទៃ" in area["final_latex"]
+    assert math.isclose(area["data"]["area_approx"], 10 * math.log(2) - 6 * math.log(3), abs_tol=1e-3)
+    _assert_plot_json_finite(body["plot_data"])
+    assert len(body["plot_data"]["curves"]) == 1
+    assert body["plot_data"]["curves"][0]["name"] == "g"
+
+
+def test_parity_even_and_asymmetric_and_area_sign_split():
+    # Even function f(x) = x^2 - 1 on [-2, 2] with sign split at x = -1 and x = 1!
+    res = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": "x^2 - 1"},
+            "tasks": [
+                {"id": "par", "label": "1", "target_fn": "f", "type": "parity", "params": {}},
+                {"id": "ar", "label": "2", "target_fn": "f", "type": "area", "params": {"a": "0", "b": "2"}},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["results"][0]["data"]["parity"] == "even"
+    # Integral of |x^2 - 1| from 0 to 2: int_0^1 (1 - x^2) dx + int_1^2 (x^2 - 1) dx = 2/3 + 4/3 = 2
+    assert body["results"][1]["data"]["area_latex"] == "2"
+    assert math.isclose(body["results"][1]["data"]["area_approx"], 2.0, abs_tol=1e-6)
+

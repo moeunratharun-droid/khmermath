@@ -148,6 +148,11 @@ class SafeParseError(ValueError):
     """Raised when an expression fails strict safety or syntax validation."""
 
 
+def fs_latex(expr: sp.Expr) -> str:
+    """Render SymPy expression using authentic MoEYS natural-log `\\ln` notation."""
+    return sp.latex(expr, ln_notation=True)
+
+
 def _replace_braced_exponents(expr_str: str) -> str:
     """Convert `^{...}` to `**(...)` cleanly for nested braces."""
     result = expr_str
@@ -169,7 +174,8 @@ def _replace_exp_latex(expr_str: str) -> str:
     if s.count("|") >= 2 and s.count("|") % 2 == 0:
         s = re.sub(r"\|([^|]+)\|", r"Abs(\1)", s)
 
-    # Convert \ln(u) -> log(u), \ln u -> log(u)
+    # Convert \ln{\left(...\right)} -> \ln(...), \ln(u) -> log(u), \ln u -> log(u)
+    s = re.sub(r"\\ln\s*\{\s*\(([^}]*)\)\s*\}", r"log(\1)", s)
     s = re.sub(r"\\ln\s*\(", "log(", s)
     s = re.sub(
         r"\\ln\s+([0-9]*[a-zA-Z](?:\*\*?\(?[+-]?[0-9a-zA-Z]+\)?)?|[0-9]+)",
@@ -287,8 +293,8 @@ def safe_parse_expr(raw_latex: str, *, allow_x: bool = True, strip_fn_lhs: bool 
 
     s = _preprocess_latex(s)
     if strip_fn_lhs:
-        # Strip leading `f(x) = `, `g(x) = `, `y = `, `f'(x) = `, `g'(x) = `
-        s = re.sub(r"^(?:[fg]\s*'?'\s*\(\s*x\s*\)|[fg]\s*'?\s*\(\s*x\s*\)|y)\s*=\s*", "", s)
+        # Strip leading `f(x) = `, `g(x) = `, `h(x) = `, `y = `, `f'(x) = `, `g'(x) = `, etc.
+        s = re.sub(r"^(?:[f-z]\s*'?'\s*\(\s*x\s*\)|[f-z]\s*'?\s*\(\s*x\s*\)|y)\s*=\s*", "", s)
 
     if "=" in s:
         raise SafeParseError("Unexpected '=' inside expression.")
@@ -314,7 +320,7 @@ def safe_parse_expr(raw_latex: str, *, allow_x: bool = True, strip_fn_lhs: bool 
         uneval = parse_expr(
             s,
             local_dict=_SAFE_LOCALS,
-            global_dict=_SAFE_GLOBALS,
+            global_dict=dict(_SAFE_GLOBALS),
             transformations=_SAFE_TRANSFORMATIONS,
             evaluate=False,
         )
@@ -380,8 +386,109 @@ def safe_parse_line(line_latex: str) -> tuple[sp.Expr, sp.Expr, str]:
         raise
     except Exception as exc:
         raise SafeParseError("Line must be linear in x.") from exc
-    line_tex = f"y = {sp.latex(sp.simplify(a * X_SYM + b))}"
+    line_tex = f"y = {fs_latex(sp.simplify(a * X_SYM + b))}"
     return a, b, line_tex
+
+
+def safe_parse_aux_expr_with_fn(
+    raw_latex: str,
+    fn_map: dict[str, sp.Expr],
+) -> tuple[sp.Expr, str, dict[sp.Symbol, tuple[str, sp.Expr]]]:
+    """
+    Safely parse an auxiliary function expression that may reference known functions
+    such as `h(x) = x g(x)` or `x^2 f(x) + 1`.
+
+    Returns `(symbolic_template_expr, aux_fn_name, placeholder_map)` where
+    `placeholder_map` maps each placeholder Symbol to `(fn_name, fn_expr)`.
+    Never calls raw `eval()` or unsafe `sympify()`.
+    """
+    if not isinstance(raw_latex, str):
+        raise SafeParseError("Auxiliary expression must be a string.")
+    s = raw_latex.strip()
+    if not s or len(s) > MAX_LATEX_LENGTH:
+        raise SafeParseError("Auxiliary expression is empty or too long.")
+    if _FORBIDDEN_INPUT_RE.search(s):
+        raise SafeParseError("Auxiliary expression contains forbidden tokens.")
+
+    for cmd in re.findall(r"\\([a-zA-Z]+)", s):
+        if cmd not in _ALLOWED_LATEX_CMDS:
+            raise SafeParseError(f"Unsupported LaTeX command '\\{cmd}'.")
+
+    s = _preprocess_latex(s)
+    aux_name = "h"
+    m_lhs = re.match(r"^([f-z])\s*\(\s*x\s*\)\s*=\s*", s)
+    if m_lhs:
+        aux_name = m_lhs.group(1)
+        s = s[m_lhs.end() :].strip()
+    else:
+        s = re.sub(r"^y\s*=\s*", "", s).strip()
+
+    if not s or "=" in s:
+        raise SafeParseError("Auxiliary expression has invalid '=' syntax.")
+
+    s = _replace_fracs(s)
+    s = _replace_sqrt(s)
+    s = _replace_logs(s)
+    s = _replace_exp_latex(s)
+    s = _replace_braced_exponents(s)
+    s = s.replace("{", "(").replace("}", ")")
+
+    placeholder_map: dict[sp.Symbol, tuple[str, sp.Expr]] = {}
+    local_dict = dict(_SAFE_LOCALS)
+    allowed_syms: set[sp.Symbol] = {X_SYM}
+
+    # Replace references like `g(x)`, `f(x)` with safe whitelisted placeholder symbols
+    for idx, (fname, fexpr) in enumerate(fn_map.items()):
+        pat = rf"(?<![A-Za-z_]){re.escape(fname)}\s*\(\s*x\s*\)"
+        if re.search(pat, s):
+            tok = f"FNREF{idx}"
+            sym = sp.Symbol(tok, real=True)
+            placeholder_map[sym] = (fname, fexpr)
+            local_dict[tok] = sym
+            allowed_syms.add(sym)
+            s = re.sub(pat, f"({tok})", s)
+
+    s = _split_identifier_glues(s)
+    s = re.sub(r"([0-9xE\)])\s*\(FNREF(\d+)\)", r"\1*(FNREF\2)", s)
+    s = re.sub(r"\(FNREF(\d+)\)\s*([0-9xE\(])", r"(FNREF\1)*\2", s)
+    s = re.sub(r"(?<![A-Za-z0-9_])(\d+\.\d+)(?![A-Za-z0-9_])", r"Rational('\1')", s)
+
+    if not re.fullmatch(r"[A-Za-z0-9_+\-*/^().,'\s]+", s):
+        raise SafeParseError("Auxiliary expression contains disallowed characters.")
+
+    try:
+        uneval = parse_expr(
+            s,
+            local_dict=local_dict,
+            global_dict=dict(_SAFE_GLOBALS),
+            transformations=_SAFE_TRANSFORMATIONS,
+            evaluate=False,
+        )
+    except Exception as exc:
+        raise SafeParseError(f"Could not parse auxiliary expression: {raw_latex}") from exc
+
+    # AST safety check allowing X_SYM + function reference placeholders
+    node_count = 0
+    for _ in sp.preorder_traversal(uneval):
+        node_count += 1
+        if node_count > _MAX_AST_NODES:
+            raise SafeParseError("Auxiliary expression is too complex.")
+    for sym in uneval.free_symbols:
+        if sym not in allowed_syms:
+            raise SafeParseError(f"Unsupported symbol '{sym}' in auxiliary expression.")
+    for num in uneval.atoms(sp.Integer):
+        if abs(int(num)) > _MAX_LITERAL_ABS:
+            raise SafeParseError("Numeric literal exceeds safe limit.")
+
+    try:
+        template_expr = uneval.doit()
+    except Exception as exc:
+        raise SafeParseError("Could not evaluate auxiliary expression.") from exc
+
+    if template_expr.has(sp.zoo, sp.nan, sp.I):
+        raise SafeParseError("Auxiliary expression evaluated to undefined/complex value.")
+
+    return template_expr, aux_name, placeholder_map
 
 
 # ---------------------------------------------------------------------------
@@ -738,8 +845,8 @@ class DomainInfo:
 def format_interval_latex(a: sp.Expr, b: sp.Expr, a_open: bool = True, b_open: bool = True) -> str:
     left_br = "(" if a_open else "["
     right_br = ")" if b_open else "]"
-    a_tex = r"-\infty" if a == -sp.oo else (r"+\infty" if a is sp.oo else sp.latex(sp.simplify(a)))
-    b_tex = r"-\infty" if b == -sp.oo else (r"+\infty" if b is sp.oo else sp.latex(sp.simplify(b)))
+    a_tex = r"-\infty" if a == -sp.oo else (r"+\infty" if a is sp.oo else fs_latex(sp.simplify(a)))
+    b_tex = r"-\infty" if b == -sp.oo else (r"+\infty" if b is sp.oo else fs_latex(sp.simplify(b)))
     return f"{left_br}{a_tex}, {b_tex}{right_br}"
 
 
@@ -781,7 +888,7 @@ def _build_domain_intervals(
         format_interval_latex(a, b, ao, bo) for a, b, ao, bo in intervals
     )
     if lower == -sp.oo and upper is sp.oo:
-        excl_tex = ", ".join(sp.latex(p) for p in in_range_excl)
+        excl_tex = ", ".join(fs_latex(p) for p in in_range_excl)
         dom_tex = rf"\mathbb{{R}} \setminus \{{{excl_tex}\}} = {union_tex}"
     else:
         dom_tex = union_tex
@@ -817,7 +924,7 @@ def extract_domain(
     for den in den_candidates:
         roots, _ = find_real_roots(den, positive_exprs=pos_list)
         if roots:
-            c_tex = rf"{sp.latex(sp.simplify(den))} \neq 0"
+            c_tex = rf"{fs_latex(sp.simplify(den))} \neq 0"
             if c_tex not in seen_conds:
                 seen_conds.add(c_tex)
                 conditions.append(c_tex)
@@ -828,7 +935,7 @@ def extract_domain(
         arg = sp.simplify(log_atom.args[0])
         if not arg.has(X_SYM):
             continue
-        c_tex = rf"{sp.latex(arg)} > 0"
+        c_tex = rf"{fs_latex(arg)} > 0"
         if c_tex not in seen_conds:
             seen_conds.add(c_tex)
             conditions.append(c_tex)
@@ -859,7 +966,7 @@ def extract_domain(
         base, exp = p.args
         if exp == sp.Rational(1, 2) and base.has(X_SYM):
             arg = sp.simplify(base)
-            c_tex = rf"{sp.latex(arg)} \ge 0"
+            c_tex = rf"{fs_latex(arg)} \ge 0"
             if c_tex not in seen_conds:
                 seen_conds.add(c_tex)
                 conditions.append(c_tex)
@@ -1078,13 +1185,13 @@ def analyze_sign_on_domain(
 class FunctionRecord:
     """Parsed function state stored inside `StudyContext`."""
 
-    name: Literal["f", "g"]
+    name: str
     raw_latex: str
     expr: sp.Expr
     domain: DomainInfo
     derivative_expr: Optional[sp.Expr] = None
     proven_sign: Optional[Literal[1, -1]] = None
-    deriv_linked_fn: Optional[Literal["f", "g"]] = None
+    deriv_linked_fn: Optional[str] = None
 
 
 @dataclass
@@ -1113,12 +1220,23 @@ class StudyContext:
         primary: FunctionDef,
         auxiliary: Optional[FunctionDef],
         hints: list[StudyHint],
+        function_name: Optional[str] = None,
     ) -> None:
         self.raw_hints: list[StudyHint] = hints
         self.positive_exprs: list[sp.Expr] = []
         self.approx_hints: list[ApproxHint] = []
         self.limit_hints: list[LimitHint] = []
-        self.functions: dict[Literal["f", "g"], FunctionRecord] = {}
+        self.functions: dict[str, FunctionRecord] = {}
+
+        # Resolve display letter for the primary function (`f`, `g`, `h`, ...)
+        self.primary_name: str = (
+            function_name.strip().lower()
+            if isinstance(function_name, str) and function_name.strip()
+            else (primary.name or "f")
+        )
+        self.auxiliary_name: Optional[str] = (
+            (auxiliary.name or "g") if auxiliary is not None else None
+        )
 
         # Verified plot artifacts collected by tasks for `plotter.py`
         self.plot_asymptotes: list[PlotLine] = []
@@ -1165,37 +1283,45 @@ class StudyContext:
             positive_exprs=self.positive_exprs,
             domain_override=primary.domain_override,
         )
-        self.functions["f"] = FunctionRecord(
-            name="f",
+        primary_rec = FunctionRecord(
+            name=self.primary_name,
             raw_latex=primary.latex,
             expr=f_expr,
             domain=f_dom,
         )
+        # Register under canonical "f" slot AND its display name (`g`, `h`, ...)
+        self.functions["f"] = primary_rec
+        self.functions[self.primary_name] = primary_rec
 
         if auxiliary is not None:
+            aux_nm = auxiliary.name or ("h" if self.primary_name == "g" else "g")
+            self.auxiliary_name = aux_nm
             g_expr = safe_parse_expr(auxiliary.latex, allow_x=True, strip_fn_lhs=True)
             g_dom = extract_domain(
                 g_expr,
                 positive_exprs=self.positive_exprs,
                 domain_override=auxiliary.domain_override,
             )
-            self.functions["g"] = FunctionRecord(
-                name="g",
+            aux_rec = FunctionRecord(
+                name=aux_nm,
                 raw_latex=auxiliary.latex,
                 expr=g_expr,
                 domain=g_dom,
             )
+            self.functions[aux_nm] = aux_rec
+            if aux_nm != self.primary_name and "g" not in self.functions:
+                self.functions["g"] = aux_rec
 
-    def get_fn(self, name: Literal["f", "g"]) -> Optional[FunctionRecord]:
+    def get_fn(self, name: str) -> Optional[FunctionRecord]:
         return self.functions.get(name)
 
-    def get_derivative(self, name: Literal["f", "g"]) -> sp.Expr:
+    def get_derivative(self, name: str) -> sp.Expr:
         rec = self.functions[name]
         if rec.derivative_expr is None:
             rec.derivative_expr = sp.simplify(sp.together(sp.diff(rec.expr, X_SYM)))
         return rec.derivative_expr
 
-    def record_proven_sign(self, name: Literal["f", "g"], sign: Literal[1, -1]) -> None:
+    def record_proven_sign(self, name: str, sign: Literal[1, -1]) -> None:
         rec = self.functions.get(name)
         if rec is None:
             return
@@ -1203,7 +1329,7 @@ class StudyContext:
         pos_expr = rec.expr if sign == 1 else -rec.expr
         self.positive_exprs.append(pos_expr)
 
-    def link_derivative_to_fn(self, target: Literal["f", "g"], ref_fn: Literal["f", "g"]) -> None:
+    def link_derivative_to_fn(self, target: str, ref_fn: str) -> None:
         rec = self.functions.get(target)
         if rec is not None:
             rec.deriv_linked_fn = ref_fn

@@ -349,10 +349,11 @@ export function SolutionCards({
             t.fsContinuationShort
           );
 
-          const summaryTitle =
+          const rawSummary =
             language === "km"
               ? res.summary_km || res.summary_en
               : res.summary_en || res.summary_km;
+          const summaryTitle = rawSummary.replace(/^[•·▸▪\-]\s*/, "").trim();
 
           const conclusionLines = splitEquationLines(res.final_latex);
           const hasNonEmptyConclusion =
@@ -403,21 +404,13 @@ export function SolutionCards({
 
           return (
             <li key={`${res.id}-${idx}`} className="py-5 first:pt-4">
-              {/* Plain Bold Step Number + Crisp Accent Triangle Bullet Sub-part Heading */}
+              {/* Plain Bold Step Number + Clean Sub-part Heading (no duplicate bullet dot) */}
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">
                   {stepNumberLabel}
                 </span>
-                <h3 className="khmer-safe flex min-w-0 items-baseline gap-1.5 text-sm font-bold text-[var(--fh-text)]">
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 text-xs text-[#0075ff] dark:text-[#FAFAFA]"
-                  >
-                    ▸
-                  </span>
-                  <span className="min-w-0 break-words">
-                    {summaryTitle || res.type}
-                  </span>
+                <h3 className="khmer-safe min-w-0 flex-1 break-words text-sm font-bold text-[var(--fh-text)]">
+                  {summaryTitle || res.type}
                 </h3>
               </div>
 

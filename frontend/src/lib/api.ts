@@ -635,11 +635,14 @@ export async function solveFunctionStudy(
 interface ApiFunctionStudyOcrRaw {
   status?: string;
   confidence?: string;
+  function_name?: string;
   primary_function?: FunctionDef | null;
   auxiliary_function?: FunctionDef | null;
   hints?: StudyHint[];
   tasks?: StudyTaskInput[];
   warnings?: string[];
+  warnings_km?: string[];
+  warnings_en?: string[];
   message_km?: string;
   message_en?: string;
   detail?: string;
@@ -701,6 +704,12 @@ export async function scanFunctionStudyExercise(
     const warnings = Array.isArray(raw.warnings)
       ? raw.warnings.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
       : [];
+    const warningsKm = Array.isArray(raw.warnings_km)
+      ? raw.warnings_km.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+      : [];
+    const warningsEn = Array.isArray(raw.warnings_en)
+      ? raw.warnings_en.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+      : warnings;
 
     if (
       raw.status === "ok" &&
@@ -708,14 +717,24 @@ export async function scanFunctionStudyExercise(
       typeof raw.primary_function.latex === "string" &&
       raw.primary_function.latex.trim().length > 0
     ) {
+      const fnName =
+        typeof raw.function_name === "string" && /^[f-z]$/i.test(raw.function_name.trim())
+          ? raw.function_name.trim().toLowerCase()
+          : raw.primary_function.name || "f";
       return {
         status: "ok",
         confidence,
-        primary_function: raw.primary_function,
+        function_name: fnName,
+        primary_function: {
+          ...raw.primary_function,
+          name: fnName,
+        },
         auxiliary_function: raw.auxiliary_function ?? null,
         hints: Array.isArray(raw.hints) ? raw.hints : [],
         tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
         warnings,
+        warningsKm,
+        warningsEn,
       };
     }
 

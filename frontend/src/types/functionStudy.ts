@@ -10,7 +10,7 @@ export type AppMode =
   | "conics"
   | "complex";
 
-export type FunctionName = "f" | "g";
+export type FunctionName = string;
 
 export interface FunctionDef {
   name: FunctionName;
@@ -42,7 +42,11 @@ export type CanonicalTaskType =
   | "variation_table"
   | "tangent_line"
   | "ivt_root"
-  | "evaluate_points";
+  | "evaluate_points"
+  | "parity"
+  | "sign_study"
+  | "auxiliary_derivative"
+  | "area";
 
 export interface StudyTaskInput {
   id: string;
@@ -53,6 +57,7 @@ export interface StudyTaskInput {
 }
 
 export interface FunctionStudyRequest {
+  function_name?: string;
   primary_function: FunctionDef;
   auxiliary_function?: FunctionDef | null;
   hints: StudyHint[];
@@ -171,6 +176,7 @@ export interface PlotData {
 
 export interface FunctionStudyResponse {
   status: "solved" | "partial" | "unsupported";
+  function_name?: string;
   primary_function: FunctionDef;
   auxiliary_function?: FunctionDef | null;
   results: StudyTaskResult[];
@@ -193,11 +199,14 @@ export type FunctionStudyOcrResponse =
   | {
       status: "ok";
       confidence: FunctionStudyOcrConfidence;
+      function_name?: string;
       primary_function: FunctionDef;
       auxiliary_function?: FunctionDef | null;
       hints: StudyHint[];
       tasks: StudyTaskInput[];
       warnings: string[];
+      warningsKm?: string[];
+      warningsEn?: string[];
     }
   | {
       status: "no_function_study" | "unreadable";

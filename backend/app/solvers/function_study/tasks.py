@@ -18,12 +18,15 @@ from app.solvers.function_study.context import (
     SafeParseError,
     StudyContext,
     X_SYM,
+    _bound_float,
+    _pick_midpoint,
     _safe_float,
     analyze_sign_on_domain,
     expressions_equivalent,
     find_real_roots,
     format_interval_latex,
     prove_global_sign,
+    safe_parse_aux_expr_with_fn,
     safe_parse_expr,
     safe_parse_line,
     safe_parse_number,
@@ -83,7 +86,7 @@ def _simplify_nice(expr: sp.Expr) -> sp.Expr:
                         c_sum = sp.Add(*num_terms)
                         arg = sp.simplify(sp.together(inner_arg * sp.exp(c_sum)))
                         cand = sp.log(arg)
-                        if len(sp.latex(cand)) <= len(sp.latex(simp)):
+                        if len(_tex(cand)) <= len(_tex(simp)):
                             return cand
         except Exception:
             pass
@@ -104,9 +107,9 @@ def _parse_limit_target(raw: str) -> tuple[sp.Expr, str, str]:
     if m_side and m_side.group(1):
         pt = safe_parse_number(m_side.group(1))
         d = m_side.group(2)
-        return pt, d, rf"{sp.latex(pt)}^{{{d}}}"
+        return pt, d, rf"{_tex(pt)}^{{{d}}}"
     pt = safe_parse_number(s)
-    return pt, "+-", sp.latex(pt)
+    return pt, "+-", _tex(pt)
 
 
 def _compute_limit_safe(
@@ -171,7 +174,7 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"{fn}(x) = {sp.latex(rec.expr)}",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}",
         )
     ]
 
@@ -186,8 +189,37 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
                 latex=cond_tex,
             )
         )
-        if dom.excluded_points:
-            excl_tex = ", \\; ".join(rf"x \neq {sp.latex(p)}" for p in dom.excluded_points)
+        has_finite_bound = dom.lower_bound != -sp.oo or dom.upper_bound is not sp.oo
+        lo_f = -math.inf if dom.lower_bound == -sp.oo else _bound_float(dom.lower_bound, -math.inf)
+        hi_f = math.inf if dom.upper_bound is sp.oo else _bound_float(dom.upper_bound, math.inf)
+        interior_excl = [
+            p for p in dom.excluded_points
+            if (pf := _safe_float(p)) is not None and lo_f < pf < hi_f
+        ]
+
+        if has_finite_bound:
+            ineq_parts: list[str] = []
+            if dom.lower_bound != -sp.oo and dom.upper_bound is not sp.oo:
+                l_op = "<" if dom.lower_open else r"\le"
+                r_op = "<" if dom.upper_open else r"\le"
+                ineq_parts.append(rf"{_tex(dom.lower_bound)} {l_op} x {r_op} {_tex(dom.upper_bound)}")
+            elif dom.lower_bound != -sp.oo:
+                l_op = ">" if dom.lower_open else r"\ge"
+                ineq_parts.append(rf"x {l_op} {_tex(dom.lower_bound)}")
+            else:
+                r_op = "<" if dom.upper_open else r"\le"
+                ineq_parts.append(rf"x {r_op} {_tex(dom.upper_bound)}")
+            for p in interior_excl:
+                ineq_parts.append(rf"x \neq {_tex(p)}")
+            steps.append(
+                StudyStep(
+                    connector_km="គេបាន",
+                    connector_en="We get",
+                    latex=r", \; ".join(ineq_parts),
+                )
+            )
+        elif dom.excluded_points:
+            excl_tex = ", \\; ".join(rf"x \neq {_tex(p)}" for p in dom.excluded_points)
             steps.append(
                 StudyStep(
                     connector_km="គេបាន",
@@ -238,7 +270,7 @@ def handle_domain(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         steps=steps,
         data={
             "domain_latex": dom.domain_latex,
-            "excluded_points": [sp.latex(p) for p in dom.excluded_points],
+            "excluded_points": [_tex(p) for p in dom.excluded_points],
             "conditions_latex": dom.conditions_latex,
         },
     )
@@ -333,7 +365,7 @@ def handle_limits(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         if rec.domain.lower_bound == -sp.oo:
             raw_targets.append("-oo")
         else:
-            raw_targets.append(f"{sp.latex(rec.domain.lower_bound)}+")
+            raw_targets.append(f"{_tex(rec.domain.lower_bound)}+")
         for ex in rec.domain.excluded_points:
             ex_s = str(ex)
             raw_targets.append(f"{ex_s}-")
@@ -341,13 +373,13 @@ def handle_limits(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         if rec.domain.upper_bound is sp.oo:
             raw_targets.append("+oo")
         else:
-            raw_targets.append(f"{sp.latex(rec.domain.upper_bound)}-")
+            raw_targets.append(f"{_tex(rec.domain.upper_bound)}-")
 
     steps: list[StudyStep] = [
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"{fn}(x) = {sp.latex(rec.expr)}",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}",
         )
     ]
     limit_records: list[dict[str, str]] = []
@@ -380,7 +412,7 @@ def handle_limits(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         used_hint_note = ""
         for lh in ctx.limit_hints:
             if lh.target.replace(" ", "") in (raw_t.replace(" ", ""), target_tex.replace(" ", "")):
-                used_hint_note = rf"\lim_{{x \to {target_tex}}} {sp.latex(lh.expr)} = {sp.latex(lh.value)}"
+                used_hint_note = rf"\lim_{{x \to {target_tex}}} {_tex(lh.expr)} = {_tex(lh.value)}"
                 break
 
         steps.append(
@@ -409,8 +441,8 @@ def handle_limits(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
                 ctx.add_asymptote(
                     PlotLine(
                         kind="vertical_asymptote",
-                        label=f"x = {sp.latex(pt)}",
-                        latex=rf"x = {sp.latex(pt)}",
+                        label=f"x = {_tex(pt)}",
+                        latex=rf"x = {_tex(pt)}",
                         x_const=pf,
                     )
                 )
@@ -482,7 +514,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             StudyStep(
                 connector_km="គេមាន",
                 connector_en="Given",
-                latex=rf"{fn}(x) - ({sp.latex(rhs_line)}) = {sp.latex(diff_expr)}",
+                latex=rf"{fn}(x) - ({_tex(rhs_line)}) = {_tex(diff_expr)}",
             )
         ]
 
@@ -494,7 +526,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                     StudyStep(
                         connector_km="គេបាន",
                         connector_en="We get",
-                        latex=rf"\lim_{{x \to {pt_tex}}} \left[{fn}(x) - ({sp.latex(rhs_line)})\right] = 0",
+                        latex=rf"\lim_{{x \to {pt_tex}}} \left[{fn}(x) - ({_tex(rhs_line)})\right] = 0",
                     )
                 )
 
@@ -559,8 +591,8 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
         lim_l = _compute_limit_safe(rec.expr, ex, "-")
         lim_r = _compute_limit_safe(rec.expr, ex, "+")
         if lim_l in (sp.oo, -sp.oo) or lim_r in (sp.oo, -sp.oo):
-            va_tex = rf"x = {sp.latex(ex)}"
-            found.append({"kind": "vertical", "latex": va_tex, "side": sp.latex(ex)})
+            va_tex = rf"x = {_tex(ex)}"
+            found.append({"kind": "vertical", "latex": va_tex, "side": _tex(ex)})
             steps.append(
                 StudyStep(
                     connector_km="ដោយ",
@@ -589,7 +621,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             continue
         lim_inf = _compute_limit_safe(rec.expr, pt, "+" if pt == -sp.oo else "-")
         if lim_inf is not None and lim_inf not in (sp.oo, -sp.oo):
-            ha_tex = rf"y = {sp.latex(lim_inf)}"
+            ha_tex = rf"y = {_tex(lim_inf)}"
             found.append({"kind": "horizontal", "latex": ha_tex, "side": pt_tex})
             steps.append(
                 StudyStep(
@@ -597,7 +629,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                     connector_en="Since",
                     text_km="មានអាស៊ីមតូតដេកត្រង់",
                     text_en="Horizontal asymptote at",
-                    latex=rf"\lim_{{x \to {pt_tex}}} {fn}(x) = {sp.latex(lim_inf)} \Rightarrow {ha_tex}",
+                    latex=rf"\lim_{{x \to {pt_tex}}} {fn}(x) = {_tex(lim_inf)} \Rightarrow {ha_tex}",
                 )
             )
             bf = _safe_float(lim_inf)
@@ -617,7 +649,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             if a_val is not None and a_val not in (sp.oo, -sp.oo) and sp.simplify(a_val) != 0:
                 b_val = _compute_limit_safe(rec.expr - a_val * X_SYM, pt, "+" if pt == -sp.oo else "-")
                 if b_val is not None and b_val not in (sp.oo, -sp.oo):
-                    oa_tex = rf"y = {sp.latex(sp.simplify(a_val * X_SYM + b_val))}"
+                    oa_tex = rf"y = {_tex(sp.simplify(a_val * X_SYM + b_val))}"
                     found.append({"kind": "oblique", "latex": oa_tex, "side": pt_tex})
                     steps.append(
                         StudyStep(
@@ -715,7 +747,7 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
                 str(exc),
             )
         rhs_expr = sp.simplify(a * X_SYM + b)
-        rhs_label = sp.latex(rhs_expr)
+        rhs_label = _tex(rhs_expr)
         rhs_curve_name = f"({clean_line})"
     else:
         return _unsupported_task(
@@ -754,19 +786,19 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         ry_f = _safe_float(yr)
         intersections.append(
             {
-                "x_latex": sp.latex(r),
-                "y_latex": sp.latex(yr),
+                "x_latex": _tex(r),
+                "y_latex": _tex(yr),
             }
         )
         if rx_f is not None and ry_f is not None:
             ctx.add_marker(
                 PlotMarker(
                     kind="intersection",
-                    label=f"({sp.latex(r)}, {sp.latex(yr)})",
+                    label=f"({_tex(r)}, {_tex(yr)})",
                     x=rx_f,
                     y=ry_f,
-                    x_latex=sp.latex(r),
-                    y_latex=sp.latex(yr),
+                    x_latex=_tex(r),
+                    y_latex=_tex(yr),
                 )
             )
 
@@ -774,12 +806,12 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"h(x) = {fn}(x) - \left({rhs_label}\right) = {sp.latex(diff_expr)}",
+            latex=rf"h(x) = {fn}(x) - \left({rhs_label}\right) = {_tex(diff_expr)}",
         )
     ]
 
     if roots:
-        roots_tex = r" \text{ ឬ } ".join(rf"x = {sp.latex(r)}" for r in roots)
+        roots_tex = r" \text{ ឬ } ".join(rf"x = {_tex(r)}" for r in roots)
         steps.append(
             StudyStep(
                 connector_km="គេបាន",
@@ -852,7 +884,7 @@ def handle_relative_position(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         final_latex=r", \quad ".join(conclusion_parts),
         steps=steps,
         data={
-            "diff_latex": sp.latex(diff_expr),
+            "diff_latex": _tex(diff_expr),
             "above_intervals": above_intervals,
             "below_intervals": below_intervals,
             "intersections": intersections,
@@ -882,7 +914,7 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"{fn}(x) = {sp.latex(rec.expr)}",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}",
         )
     ]
 
@@ -906,7 +938,7 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             StudyStep(
                 connector_km="គេបាន",
                 connector_en="We get",
-                latex=rf"{fn}'(x) = {sp.latex(deriv)} = {ref_rec.name}(x)",
+                latex=rf"{fn}'(x) = {_tex(deriv)} = {ref_rec.name}(x)",
             )
         )
         if ref_rec.proven_sign in (1, -1):
@@ -932,7 +964,7 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             final_latex=final_tex,
             steps=steps,
             data={
-                "derivative_latex": sp.latex(deriv),
+                "derivative_latex": _tex(deriv),
                 "linked_fn": ref_rec.name,
                 "linked_sign": ref_rec.proven_sign,
             },
@@ -954,12 +986,12 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
                 "ដេរីវេដែលបានគណនាមិនស្មើនឹងកន្សោមគោលដៅទេ។",
                 "Computed derivative does not match the target expression.",
             )
-        final_tex = rf"{fn}'(x) = {sp.latex(target_expr)}"
+        final_tex = rf"{fn}'(x) = {_tex(target_expr)}"
         steps.append(
             StudyStep(
                 connector_km="គេបាន",
                 connector_en="We get",
-                latex=rf"{fn}'(x) = {sp.latex(deriv)} = {sp.latex(target_expr)}",
+                latex=rf"{fn}'(x) = {_tex(deriv)} = {_tex(target_expr)}",
             )
         )
         steps.append(StudyStep(connector_km="ដូចនេះ", connector_en="Therefore", latex=final_tex))
@@ -974,11 +1006,11 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             summary_en=f"Compute and verify {fn}'(x)",
             final_latex=final_tex,
             steps=steps,
-            data={"derivative_latex": sp.latex(target_expr)},
+            data={"derivative_latex": _tex(target_expr)},
         )
 
     # Case 3: Compute derivative directly
-    final_tex = rf"{fn}'(x) = {sp.latex(deriv)}"
+    final_tex = rf"{fn}'(x) = {_tex(deriv)}"
     steps.append(StudyStep(connector_km="គេបាន", connector_en="We get", latex=final_tex))
     steps.append(StudyStep(connector_km="ដូចនេះ", connector_en="Therefore", latex=final_tex))
     return StudyTaskResult(
@@ -992,7 +1024,7 @@ def handle_derivative_verify(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
         summary_en=f"Compute derivative of {fn}",
         final_latex=final_tex,
         steps=steps,
-        data={"derivative_latex": sp.latex(deriv)},
+        data={"derivative_latex": _tex(deriv)},
     )
 
 
@@ -1102,7 +1134,7 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
             f_values_flat.append(f"{fl_tex} || {fr_tex}".strip())
         else:
             y_exact = _simplify_nice(rec.expr.subs(X_SYM, node_x))
-            y_tex = sp.latex(y_exact)
+            y_tex = _tex(y_exact)
             x_nodes.append(
                 VariationNode(
                     x_latex=_fmt_x_node(node_x),
@@ -1168,8 +1200,8 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         extrema.append(
             ExtremumPoint(
                 kind=kind_ex,
-                x_latex=sp.latex(cut_x),
-                y_latex=sp.latex(y_exact),
+                x_latex=_tex(cut_x),
+                y_latex=_tex(y_exact),
                 y_approx=y_approx,
                 label_km=lbl_km,
                 label_en=lbl_en,
@@ -1180,11 +1212,11 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
             ctx.add_marker(
                 PlotMarker(
                     kind="extremum",
-                    label=f"({sp.latex(cut_x)}, {sp.latex(y_exact)})",
+                    label=f"({_tex(cut_x)}, {_tex(y_exact)})",
                     x=cf,
                     y=yf,
-                    x_latex=sp.latex(cut_x),
-                    y_latex=sp.latex(y_exact),
+                    x_latex=_tex(cut_x),
+                    y_latex=_tex(y_exact),
                 )
             )
 
@@ -1210,7 +1242,7 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         StudyStep(
             connector_km="គេមាន",
             connector_en="Given",
-            latex=rf"{fn}'(x) = {sp.latex(deriv)}",
+            latex=rf"{fn}'(x) = {_tex(deriv)}",
         )
     ]
 
@@ -1233,7 +1265,7 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
             )
         )
     elif roots:
-        roots_tex = r" \text{ ឬ } ".join(rf"x = {sp.latex(r)}" for r in roots)
+        roots_tex = r" \text{ ឬ } ".join(rf"x = {_tex(r)}" for r in roots)
         steps.append(
             StudyStep(
                 connector_km="បើ",
@@ -1309,7 +1341,7 @@ def handle_variation_table(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         steps=steps,
         variation_table=vt,
         data={
-            "roots_latex": [sp.latex(r) for r in roots],
+            "roots_latex": [_tex(r) for r in roots],
             "deduced_global_sign": deduced_sign,
         },
     )
@@ -1389,7 +1421,7 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
                 connector_en="Since",
                 text_km="បន្ទាត់ប៉ះស្របនឹងបន្ទាត់ដែលមានមេគុណប្រាប់ទិស",
                 text_en="Tangent is parallel to line with slope",
-                latex=rf"{fn}'(x_A) = {sp.latex(target_slope)}",
+                latex=rf"{fn}'(x_A) = {_tex(target_slope)}",
             )
         )
         roots, complete = find_real_roots(deriv - target_slope, positive_exprs=ctx.positive_exprs)
@@ -1405,12 +1437,12 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
                 "No tangency point found with the requested slope.",
             )
         tangency_xs = valid_roots
-        roots_tex = r" \text{ ឬ } ".join(rf"x_A = {sp.latex(r)}" for r in tangency_xs)
+        roots_tex = r" \text{ ឬ } ".join(rf"x_A = {_tex(r)}" for r in tangency_xs)
         steps.append(
             StudyStep(
                 connector_km="គេបាន",
                 connector_en="We get",
-                latex=rf"{sp.latex(deriv)} = {sp.latex(target_slope)} \iff {roots_tex}",
+                latex=rf"{_tex(deriv)} = {_tex(target_slope)} \iff {roots_tex}",
             )
         )
     else:
@@ -1480,11 +1512,11 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
             ctx.add_marker(
                 PlotMarker(
                     kind="tangent_point",
-                    label=f"A({sp.latex(x_a)}, {sp.latex(y_a)})",
+                    label=f"A({_tex(x_a)}, {_tex(y_a)})",
                     x=xaf,
                     y=yaf,
-                    x_latex=sp.latex(x_a),
-                    y_latex=sp.latex(y_a),
+                    x_latex=_tex(x_a),
+                    y_latex=_tex(y_a),
                 )
             )
 
@@ -1653,8 +1685,8 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
 
     closed_int = format_interval_latex(a, b, False, False)
     open_int = format_interval_latex(a, b, True, True)
-    fa_disp = rf"{fn}({sp.latex(a)}) = {sp.latex(fa)}" + (rf" \approx {fa_approx}" if fa_approx is not None and not fa.is_Rational else "")
-    fb_disp = rf"{fn}({sp.latex(b)}) = {sp.latex(fb)}" + (rf" \approx {fb_approx}" if fb_approx is not None and not fb.is_Rational else "")
+    fa_disp = rf"{fn}({_tex(a)}) = {_tex(fa)}" + (rf" \approx {fa_approx}" if fa_approx is not None and not fa.is_Rational else "")
+    fb_disp = rf"{fn}({_tex(b)}) = {_tex(fb)}" + (rf" \approx {fb_approx}" if fb_approx is not None and not fb.is_Rational else "")
 
     steps = [
         StudyStep(
@@ -1680,7 +1712,7 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         StudyStep(
             connector_km="នោះ",
             connector_en="Hence",
-            latex=rf"{fn}({sp.latex(a)}) \cdot {fn}({sp.latex(b)}) < 0",
+            latex=rf"{fn}({_tex(a)}) \cdot {fn}({_tex(b)}) < 0",
         ),
         StudyStep(
             connector_km="ដូចនេះ",
@@ -1719,8 +1751,8 @@ def handle_ivt_root(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
         final_latex=final_tex,
         steps=steps,
         data={
-            "fa_latex": sp.latex(fa),
-            "fb_latex": sp.latex(fb),
+            "fa_latex": _tex(fa),
+            "fb_latex": _tex(fb),
             "fa_approx": fa_approx,
             "fb_approx": fb_approx,
             "unique": is_strictly_monotone,
@@ -1780,7 +1812,7 @@ def handle_evaluate_points(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
                 f"Function is undefined at {raw_p}.",
             )
 
-        eq_tex = rf"{fn}({sp.latex(x_pt)}) = {sp.latex(y_exact)}"
+        eq_tex = rf"{fn}({_tex(x_pt)}) = {_tex(y_exact)}"
         if y_approx is not None and not y_exact.is_Rational:
             eq_tex += rf" \approx {y_approx}"
 
@@ -1797,8 +1829,8 @@ def handle_evaluate_points(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         final_parts.append(eq_tex)
         evaluated.append(
             {
-                "x_latex": sp.latex(x_pt),
-                "y_latex": sp.latex(y_exact),
+                "x_latex": _tex(x_pt),
+                "y_latex": _tex(y_exact),
                 "y_approx": y_approx,
                 "used_hint": used_hint,
             }
@@ -1806,11 +1838,11 @@ def handle_evaluate_points(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
         ctx.add_marker(
             PlotMarker(
                 kind="point",
-                label=f"({sp.latex(x_pt)}, {y_approx if y_approx is not None else sp.latex(y_exact)})",
+                label=f"({_tex(x_pt)}, {y_approx if y_approx is not None else _tex(y_exact)})",
                 x=xf,
                 y=yf,
-                x_latex=sp.latex(x_pt),
-                y_latex=sp.latex(y_exact),
+                x_latex=_tex(x_pt),
+                y_latex=_tex(y_exact),
             )
         )
 
@@ -1832,6 +1864,854 @@ def handle_evaluate_points(ctx: StudyContext, task: StudyTaskInput) -> StudyTask
     )
 
 
+# ---------------------------------------------------------------------------
+# 11. Parity (`parity` — សិក្សាភាពគូ ឬសេស)
+# ---------------------------------------------------------------------------
+
+
+def _sample_interior_points_in_domain(dom: Any, count: int = 5) -> list[float]:
+    """Pick clean finite interior test points inside the domain for numeric spot-checks."""
+    pts: list[float] = []
+    for a, b, _, _ in dom.intervals:
+        mid = _pick_midpoint(a, b)
+        pts.append(mid)
+        af = -math.inf if a == -sp.oo else _bound_float(a, -math.inf)
+        bf = math.inf if b is sp.oo else _bound_float(b, math.inf)
+        if math.isfinite(af) and math.isfinite(bf):
+            span = bf - af
+            for frac in (0.2, 0.35, 0.65, 0.8):
+                pts.append(af + frac * span)
+        elif math.isfinite(af):
+            for offset in (0.5, 1.5, 2.5):
+                pts.append(af + offset)
+        elif math.isfinite(bf):
+            for offset in (0.5, 1.5, 2.5):
+                pts.append(bf - offset)
+        else:
+            pts.extend([-1.7, -0.6, 0.4, 1.3, 2.1])
+    # Deduplicate and keep finite
+    uniq: list[float] = []
+    for v in pts:
+        if math.isfinite(v) and all(abs(v - u) > 1e-4 for u in uniq):
+            uniq.append(v)
+        if len(uniq) >= count:
+            break
+    return uniq
+
+
+def _is_domain_symmetric_about_zero(dom: Any) -> bool:
+    """Return True iff `∀ x ∈ D, -x ∈ D`."""
+    if dom.lower_open != dom.upper_open:
+        return False
+    if dom.lower_bound == -sp.oo and dom.upper_bound is sp.oo:
+        pass
+    elif dom.lower_bound == -sp.oo or dom.upper_bound is sp.oo:
+        return False
+    else:
+        if sp.simplify(dom.lower_bound + dom.upper_bound) != 0:
+            return False
+
+    lo_f = -math.inf if dom.lower_bound == -sp.oo else _bound_float(dom.lower_bound, -math.inf)
+    hi_f = math.inf if dom.upper_bound is sp.oo else _bound_float(dom.upper_bound, math.inf)
+    interior_excl = [
+        p for p in dom.excluded_points
+        if (pf := _safe_float(p)) is not None and lo_f < pf < hi_f
+    ]
+    for p in interior_excl:
+        if not any(sp.simplify(p + q) == 0 for q in interior_excl):
+            return False
+    return True
+
+
+def handle_parity(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
+    rec = ctx.get_fn(task.target_fn)
+    if rec is None:
+        return _unsupported_task(
+            task,
+            "រកមិនឃើញអនុគមន៍សម្រាប់សិក្សាភាពគូ ឬសេសទេ។",
+            "Target function not found for parity study.",
+        )
+
+    fn = rec.name
+    dom = rec.domain
+    steps: list[StudyStep] = [
+        StudyStep(
+            connector_km="គេមាន",
+            connector_en="Given",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}, \quad D_{{{fn}}} = {dom.domain_latex}",
+        )
+    ]
+
+    is_sym = _is_domain_symmetric_about_zero(dom)
+    if not is_sym:
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                text_km=f"ដែនកំណត់ D_{fn} មិនឆ្លុះគ្នាធៀបនឹង 0",
+                text_en=f"Domain D_{fn} is not symmetric about 0",
+                latex=rf"\exists x \in D_{{{fn}}} : -x \notin D_{{{fn}}}",
+            )
+        )
+        final_tex = rf"{fn} \text{{ មិនគូ មិនសេស}}"
+        steps.append(
+            StudyStep(
+                connector_km="ដូចនេះ",
+                connector_en="Therefore",
+                text_km=f"អនុគមន៍ {fn} មិនមែនជាអនុគមន៍គូ និងមិនមែនជាអនុគមន៍សេសទេ",
+                text_en=f"Function {fn} is neither even nor odd",
+                latex=final_tex,
+            )
+        )
+        return StudyTaskResult(
+            id=task.id,
+            label=task.label,
+            target_fn=rec.name,
+            type=task.type,
+            status="solved",
+            verified=True,
+            summary_km=f"សិក្សាភាពគូ ឬសេសនៃអនុគមន៍ {fn}",
+            summary_en=f"Study parity of {fn}",
+            final_latex=final_tex,
+            steps=steps,
+            data={"parity": "neither", "symmetric_domain": False},
+        )
+
+    steps.append(
+        StudyStep(
+            connector_km="ដោយ",
+            connector_en="Since",
+            text_km=f"ដែនកំណត់ D_{fn} ឆ្លុះគ្នាធៀបនឹង 0",
+            text_en=f"Domain D_{fn} is symmetric about 0",
+            latex=rf"\forall x \in D_{{{fn}}} \Rightarrow -x \in D_{{{fn}}}",
+        )
+    )
+
+    neg_expr = rec.expr.subs(X_SYM, -X_SYM)
+    sample_pts = _sample_interior_points_in_domain(dom, count=6)
+
+    is_even = expressions_equivalent(
+        neg_expr,
+        rec.expr,
+        excluded_points=dom.excluded_points,
+        sample_points=sample_pts,
+    )
+    is_odd = expressions_equivalent(
+        neg_expr,
+        -rec.expr,
+        excluded_points=dom.excluded_points,
+        sample_points=sample_pts,
+    )
+
+    # Check if neg_expr is log(1/u) -> show explicit reciprocal log step
+    neg_tex = _tex(neg_expr)
+    if is_odd and not is_even:
+        if isinstance(rec.expr, sp.log):
+            orig_arg = rec.expr.args[0]
+            steps.append(
+                StudyStep(
+                    connector_km="គេបាន",
+                    connector_en="We get",
+                    latex=rf"{fn}(-x) = {neg_tex} = \ln\left(\left({_tex(orig_arg)}\right)^{{-1}}\right) = -\ln\left({_tex(orig_arg)}\right) = -{fn}(x)",
+                )
+            )
+        else:
+            steps.append(
+                StudyStep(
+                    connector_km="គេបាន",
+                    connector_en="We get",
+                    latex=rf"{fn}(-x) = {neg_tex} = -{fn}(x)",
+                )
+            )
+        final_tex = rf"{fn}(-x) = -{fn}(x)"
+        steps.append(
+            StudyStep(
+                connector_km="ដូចនេះ",
+                connector_en="Therefore",
+                text_km=f"{fn} ជាអនុគមន៍សេស",
+                text_en=f"{fn} is an odd function",
+                latex=final_tex,
+            )
+        )
+        parity_kind = "odd"
+    elif is_even:
+        steps.append(
+            StudyStep(
+                connector_km="គេបាន",
+                connector_en="We get",
+                latex=rf"{fn}(-x) = {neg_tex} = {fn}(x)",
+            )
+        )
+        final_tex = rf"{fn}(-x) = {fn}(x)"
+        steps.append(
+            StudyStep(
+                connector_km="ដូចនេះ",
+                connector_en="Therefore",
+                text_km=f"{fn} ជាអនុគមន៍គូ",
+                text_en=f"{fn} is an even function",
+                latex=final_tex,
+            )
+        )
+        parity_kind = "even"
+    else:
+        steps.append(
+            StudyStep(
+                connector_km="គេបាន",
+                connector_en="We get",
+                latex=rf"{fn}(-x) = {neg_tex}",
+            )
+        )
+        steps.append(
+            StudyStep(
+                connector_km="នោះ",
+                connector_en="Hence",
+                latex=rf"{fn}(-x) \neq {fn}(x) \quad \text{{និង}} \quad {fn}(-x) \neq -{fn}(x)",
+            )
+        )
+        final_tex = rf"{fn}(-x) \neq \pm {fn}(x)"
+        steps.append(
+            StudyStep(
+                connector_km="ដូចនេះ",
+                connector_en="Therefore",
+                text_km=f"{fn} មិនមែនជាអនុគមន៍គូ និងមិនមែនជាអនុគមន៍សេសទេ",
+                text_en=f"{fn} is neither even nor odd",
+                latex=final_tex,
+            )
+        )
+        parity_kind = "neither"
+
+    return StudyTaskResult(
+        id=task.id,
+        label=task.label,
+        target_fn=rec.name,
+        type=task.type,
+        status="solved",
+        verified=True,
+        summary_km=f"សិក្សាភាពគូ ឬសេសនៃអនុគមន៍ {fn}",
+        summary_en=f"Study parity of {fn}",
+        final_latex=final_tex,
+        steps=steps,
+        data={
+            "parity": parity_kind,
+            "symmetric_domain": True,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# 12. Sign of Function (`sign_study` — សិក្សាសញ្ញា)
+# ---------------------------------------------------------------------------
+
+
+def handle_sign_study(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
+    rec = ctx.get_fn(task.target_fn)
+    if rec is None:
+        return _unsupported_task(
+            task,
+            "រកមិនឃើញអនុគមន៍សម្រាប់សិក្សាសញ្ញាទេ។",
+            "Target function not found for sign study.",
+        )
+
+    fn = rec.name
+    dom = rec.domain
+    roots, sign_intervals, complete = analyze_sign_on_domain(
+        rec.expr,
+        dom,
+        positive_exprs=ctx.positive_exprs,
+        known_global_sign=rec.proven_sign,
+    )
+    if not complete or not sign_intervals:
+        return _unsupported_task(
+            task,
+            f"មិនអាចកំណត់ឫសទាំងអស់នៃ {fn}(x) = 0 ដោយស្វ័យប្រវត្តិបានទេ។",
+            f"Could not determine all real roots of {fn}(x) = 0 automatically.",
+            status="needs_manual",
+        )
+
+    steps: list[StudyStep] = [
+        StudyStep(
+            connector_km="គេមាន",
+            connector_en="Given",
+            latex=rf"{fn}(x) = {_tex(rec.expr)}, \quad D_{{{fn}}} = {dom.domain_latex}",
+        )
+    ]
+
+    if roots:
+        roots_tex = r", \; ".join(rf"x = {_tex(r)}" for r in roots)
+        steps.append(
+            StudyStep(
+                connector_km="គេបាន",
+                connector_en="We get",
+                latex=rf"{fn}(x) = 0 \Leftrightarrow {roots_tex}",
+            )
+        )
+        for r in roots:
+            rf = _safe_float(r)
+            if rf is not None:
+                ctx.add_marker(
+                    PlotMarker(
+                        kind="root",
+                        label=f"({_tex(r)}, 0)",
+                        x=rf,
+                        y=0.0,
+                        x_latex=_tex(r),
+                        y_latex="0",
+                    )
+                )
+    else:
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                text_km=f"សមីការ {fn}(x) = 0 គ្មានឫសក្នុង D_{fn}",
+                text_en=f"Equation {fn}(x) = 0 has no real roots in D_{fn}",
+                latex=rf"{fn}(x) \neq 0, \quad \forall x \in D_{{{fn}}}",
+            )
+        )
+
+    pos_ints = [si.interval_latex for si in sign_intervals if si.sign == 1]
+    neg_ints = [si.interval_latex for si in sign_intervals if si.sign == -1]
+    conclusion_parts: list[str] = []
+
+    if neg_ints:
+        neg_union = r" \cup ".join(neg_ints)
+        steps.append(
+            StudyStep(
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបាន {fn}(x) < 0 ។",
+                text_en=f"we have {fn}(x) < 0.",
+                latex=rf"x \in {neg_union}",
+            )
+        )
+        conclusion_parts.append(rf"{fn}(x) < 0 \; (x \in {neg_union})")
+
+    if roots:
+        r_vals = ", ".join(_tex(r) for r in roots)
+        steps.append(
+            StudyStep(
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបាន {fn}(x) = 0 ។",
+                text_en=f"we have {fn}(x) = 0.",
+                latex=rf"x \in \{{{r_vals}\}}" if len(roots) > 1 else rf"x = {r_vals}",
+            )
+        )
+        conclusion_parts.append(
+            rf"{fn}(x) = 0 \; (x = {r_vals})" if len(roots) == 1 else rf"{fn}(x) = 0 \; (x \in \{{{r_vals}\}})"
+        )
+
+    if pos_ints:
+        pos_union = r" \cup ".join(pos_ints)
+        steps.append(
+            StudyStep(
+                connector_km="ចំពោះ",
+                connector_en="For",
+                text_km=f"គេបាន {fn}(x) > 0 ។",
+                text_en=f"we have {fn}(x) > 0.",
+                latex=rf"x \in {pos_union}",
+            )
+        )
+        conclusion_parts.append(rf"{fn}(x) > 0 \; (x \in {pos_union})")
+
+    final_tex = r", \quad ".join(conclusion_parts)
+    steps.append(
+        StudyStep(
+            connector_km="ដូចនេះ",
+            connector_en="Therefore",
+            latex=final_tex,
+        )
+    )
+
+    return StudyTaskResult(
+        id=task.id,
+        label=task.label,
+        target_fn=rec.name,
+        type=task.type,
+        status="solved",
+        verified=True,
+        summary_km=f"សិក្សាសញ្ញានៃអនុគមន៍ {fn}",
+        summary_en=f"Study the sign of {fn}",
+        final_latex=final_tex,
+        steps=steps,
+        data={
+            "roots_latex": [_tex(r) for r in roots],
+            "positive_intervals": pos_ints,
+            "negative_intervals": neg_ints,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# 13. Auxiliary Function Derivative (`auxiliary_derivative` — ដេរីវេនៃអនុគមន៍ជំនួយ)
+# ---------------------------------------------------------------------------
+
+
+def _format_separated_log_rational(expr: sp.Expr) -> sp.Expr:
+    """
+    Keep logarithmic terms separate from rational terms so expressions like
+    `ln((-x-3)/(x-3)) - 6x/(x^2 - 9)` stay crisp instead of collapsing into
+    one giant common denominator `(x^2 - 9) ln(...) - 6x` over `x^2 - 9`.
+    """
+    expanded = sp.expand_mul(expr)
+    log_terms: list[sp.Expr] = []
+    other_terms: list[sp.Expr] = []
+    for term in sp.Add.make_args(expanded):
+        if term.has(sp.log):
+            log_terms.append(sp.simplify(term))
+        else:
+            other_terms.append(term)
+    if not log_terms or not other_terms:
+        return sp.simplify(sp.together(expr))
+    other_comb = sp.cancel(sp.together(sp.Add(*other_terms)))
+    return sp.Add(*log_terms, other_comb)
+
+
+def handle_auxiliary_derivative(
+    ctx: StudyContext,
+    task: StudyTaskInput,
+) -> StudyTaskResult:
+    rec = ctx.get_fn(task.target_fn)
+    if rec is None:
+        return _unsupported_task(
+            task,
+            "រកមិនឃើញអនុគមន៍គោលសម្រាប់គណនាដេរីវេនៃអនុគមន៍ជំនួយទេ។",
+            "Target function not found for auxiliary derivative.",
+        )
+
+    raw_expr = task.params.get("expr_latex")
+    if not isinstance(raw_expr, str) or not raw_expr.strip():
+        return _unsupported_task(
+            task,
+            "សូមបញ្ចូលកន្សោមអនុគមន៍ជំនួយ (ឧ. h(x) = x g(x))។",
+            "Missing auxiliary function expression (e.g. h(x) = x g(x)).",
+        )
+
+    fn_map: dict[str, sp.Expr] = {rec.name: rec.expr, "f": ctx.functions["f"].expr}
+    if ctx.auxiliary_name and ctx.auxiliary_name in ctx.functions:
+        fn_map[ctx.auxiliary_name] = ctx.functions[ctx.auxiliary_name].expr
+
+    try:
+        template_expr, parsed_aux_name, ph_map = safe_parse_aux_expr_with_fn(
+            raw_expr, fn_map
+        )
+    except SafeParseError as exc:
+        return _unsupported_task(
+            task,
+            "កន្សោមអនុគមន៍ជំនួយមិនត្រឹមត្រូវ ឬមាននិមិត្តសញ្ញាមិនគាំទ្រទេ។",
+            f"Invalid auxiliary expression: {exc}",
+        )
+
+    param_aux_name = task.params.get("aux_name")
+    aux_name = (
+        param_aux_name.strip().lower()
+        if isinstance(param_aux_name, str) and re.fullmatch(r"[f-z]", param_aux_name.strip().lower())
+        else parsed_aux_name
+    )
+
+    # Substitute function references to build exact symbolic h(x)
+    sub_dict = {sym: fexpr for sym, (_, fexpr) in ph_map.items()}
+    h_expr = template_expr.subs(sub_dict)
+    raw_deriv = sp.diff(h_expr, X_SYM)
+    pretty_deriv = _format_separated_log_rational(raw_deriv)
+
+    # Build symbolic display of `h(x)` keeping `g(x)` notation in Step 1
+    display_sym_sub = {
+        sym: sp.Function(fname)(X_SYM) for sym, (fname, _) in ph_map.items()
+    }
+    h_symbolic = template_expr.subs(display_sym_sub)
+    h_symbolic_tex = _tex(h_symbolic)
+
+    steps: list[StudyStep] = [
+        StudyStep(
+            connector_km="គេមាន",
+            connector_en="Given",
+            latex=rf"{aux_name}(x) = {h_symbolic_tex}",
+        )
+    ]
+
+    # Show product/chain rule step using symbolic g(x) and g'(x) when a single referenced function appears
+    if len(ph_map) == 1:
+        ph_sym, (ref_name, ref_expr) = next(iter(ph_map.items()))
+        ref_deriv = sp.cancel(sp.together(sp.diff(ref_expr, X_SYM)))
+        # Symbolic chain/product differentiation with abstract Function(ref_name)(x)
+        abstract_fn = sp.Function(ref_name)(X_SYM)
+        abstract_h = template_expr.subs(ph_sym, abstract_fn)
+        abstract_dh = sp.diff(abstract_h, X_SYM)
+        # Render SymPy's Derivative(g(x), x) cleanly as g'(x)
+        abstract_dh_tex = _tex(abstract_dh).replace(
+            rf"\frac{{d}}{{d x}} {ref_name}\left(x\right)",
+            rf"{ref_name}'(x)",
+        )
+        steps.append(
+            StudyStep(
+                connector_km="គេបាន",
+                connector_en="We get",
+                latex=rf"{aux_name}'(x) = {abstract_dh_tex}",
+            )
+        )
+        # Show explicit substitution of ref_expr and ref_deriv
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                latex=rf"{ref_name}'(x) = {_tex(ref_deriv)}",
+            )
+        )
+
+    # Check optional target verification
+    target_latex = task.params.get("target_latex")
+    final_deriv_expr = pretty_deriv
+    if isinstance(target_latex, str) and target_latex.strip():
+        try:
+            target_expr = safe_parse_expr(
+                target_latex, allow_x=True, strip_fn_lhs=True
+            )
+        except SafeParseError as exc:
+            return _unsupported_task(
+                task,
+                "កន្សោមគោលដៅសម្រាប់ផ្ទៀងផ្ទាត់ដេរីវេមិនត្រឹមត្រូវទេ។",
+                f"Invalid derivative verification target: {exc}",
+            )
+        sample_pts = _sample_interior_points_in_domain(rec.domain, count=5)
+        if not expressions_equivalent(
+            raw_deriv,
+            target_expr,
+            excluded_points=rec.domain.excluded_points,
+            sample_points=sample_pts,
+        ):
+            return _unsupported_task(
+                task,
+                f"ដេរីវេ {aux_name}'(x) ដែលគណនាបានមិនស្មើនឹងកន្សោមគោលដៅទេ។",
+                f"Computed {aux_name}'(x) does not match target expression.",
+            )
+        final_deriv_expr = target_expr
+
+    # Independent SymPy verification
+    sample_pts = _sample_interior_points_in_domain(rec.domain, count=5)
+    if not expressions_equivalent(
+        raw_deriv,
+        final_deriv_expr,
+        excluded_points=rec.domain.excluded_points,
+        sample_points=sample_pts,
+    ):
+        final_deriv_expr = sp.simplify(raw_deriv)
+
+    deriv_tex = _tex(final_deriv_expr)
+    steps.append(
+        StudyStep(
+            connector_km="គេបាន" if len(ph_map) != 1 else "នោះ",
+            connector_en="We get" if len(ph_map) != 1 else "Hence",
+            latex=rf"{aux_name}'(x) = {deriv_tex}",
+        )
+    )
+    final_tex = rf"{aux_name}'(x) = {deriv_tex}"
+    steps.append(
+        StudyStep(
+            connector_km="ដូចនេះ",
+            connector_en="Therefore",
+            latex=final_tex,
+        )
+    )
+
+    return StudyTaskResult(
+        id=task.id,
+        label=task.label,
+        target_fn=rec.name,
+        type=task.type,
+        status="solved",
+        verified=True,
+        summary_km=f"គណនាដេរីវេនៃអនុគមន៍ជំនួយ {aux_name}",
+        summary_en=f"Compute derivative of auxiliary function {aux_name}",
+        final_latex=final_tex,
+        steps=steps,
+        data={
+            "aux_name": aux_name,
+            "derivative_latex": deriv_tex,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# 14. Area Under Curve (`area` — ផ្ទៃក្រឡា)
+# ---------------------------------------------------------------------------
+
+
+def _normalize_log_rational_sign(expr: sp.Expr, mid_x: float) -> sp.Expr:
+    """
+    For integrands like `ln((-x - 3)/(x - 3))` on `(0, 1)` where BOTH numerator
+    and denominator are negative, rewrite `(-num)/(-den)` -> `num/den` so SymPy's
+    indefinite antiderivative stays strictly real-valued (no spurious `I*pi`).
+    """
+    def _fix_log(log_node: sp.log) -> sp.Expr:
+        arg = log_node.args[0]
+        num, den = sp.fraction(sp.together(arg))
+        if den == 1:
+            return log_node
+        nv = _safe_float(num.subs(X_SYM, mid_x))
+        dv = _safe_float(den.subs(X_SYM, mid_x))
+        if nv is not None and dv is not None and nv < 0 and dv < 0:
+            return sp.log(sp.simplify(-num) / sp.simplify(-den))
+        return log_node
+
+    return expr.replace(lambda e: isinstance(e, sp.log), _fix_log)
+
+
+def _format_exact_area_expr(val: sp.Expr) -> sp.Expr:
+    """Simplify exact symbolic area cleanly (e.g. `log(1024/729)` -> `10*ln(2) - 6*ln(3)`)."""
+    simp = sp.simplify(val)
+    try:
+        expanded = sp.expand_log(simp, force=True)
+        # Prefer expanded prime-factor log form when it reduces huge integer arguments cleanly
+        if expanded.has(sp.log) and not expanded.has(sp.I, sp.zoo, sp.nan):
+            # Verify exact numeric agreement
+            f1 = _safe_float(simp)
+            f2 = _safe_float(expanded)
+            if f1 is not None and f2 is not None and abs(f1 - f2) < 1e-10:
+                return sp.simplify(expanded)
+    except Exception:
+        pass
+    return simp
+
+
+def handle_area(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
+    rec = ctx.get_fn(task.target_fn)
+    if rec is None:
+        return _unsupported_task(
+            task,
+            "រកមិនឃើញអនុគមន៍សម្រាប់គណនាផ្ទៃក្រឡាទេ។",
+            "Target function not found for area calculation.",
+        )
+
+    raw_a = task.params.get("a")
+    raw_b = task.params.get("b")
+    if raw_a is None or raw_b is None or str(raw_a).strip() == "" or str(raw_b).strip() == "":
+        return _unsupported_task(
+            task,
+            "សូមបញ្ចូលព្រំដែនអាំងតេក្រាល [a, b] សម្រាប់គណនាផ្ទៃក្រឡា។",
+            "Missing integration bounds [a, b] for area calculation.",
+        )
+
+    try:
+        a_val = safe_parse_number(raw_a)
+        b_val = safe_parse_number(raw_b)
+    except SafeParseError as exc:
+        return _unsupported_task(
+            task,
+            "ព្រំដែន [a, b] មិនត្រឹមត្រូវទេ។",
+            f"Invalid area bounds: {exc}",
+        )
+
+    af = _safe_float(a_val)
+    bf = _safe_float(b_val)
+    if af is None or bf is None or abs(bf - af) < 1e-12:
+        return _unsupported_task(
+            task,
+            "ព្រំដែន a និង b ត្រូវតែជាចំនួនពិតផ្សេងគ្នា។",
+            "Bounds a and b must be distinct finite real numbers.",
+        )
+    if af > bf:
+        a_val, b_val = b_val, a_val
+        af, bf = bf, af
+
+    # Validate [a, b] lies inside the real domain without interior discontinuities
+    dom = rec.domain
+    dom_lo = -math.inf if dom.lower_bound == -sp.oo else _bound_float(dom.lower_bound, -math.inf)
+    dom_hi = math.inf if dom.upper_bound is sp.oo else _bound_float(dom.upper_bound, math.inf)
+    if af < dom_lo - 1e-9 or bf > dom_hi + 1e-9:
+        return _unsupported_task(
+            task,
+            "ចន្លោះ [a, b] ស្ថិតនៅក្រៅដែនកំណត់នៃអនុគមន៍។",
+            "Integration interval [a, b] lies outside the function domain.",
+        )
+    for ex in dom.excluded_points:
+        ef = _safe_float(ex)
+        if ef is not None and af < ef < bf:
+            return _unsupported_task(
+                task,
+                "ចន្លោះ [a, b] មានចំណុចមិនកំណត់នៅខាងក្នុង។",
+                "Integration interval [a, b] contains an interior discontinuity.",
+            )
+
+    # Optional reference line (default x-axis y = 0)
+    raw_line = task.params.get("line_latex")
+    if isinstance(raw_line, str) and raw_line.strip():
+        try:
+            slope_m, intercept_p, line_tex = safe_parse_line(raw_line)
+            line_expr = sp.simplify(slope_m * X_SYM + intercept_p)
+        except SafeParseError as exc:
+            return _unsupported_task(
+                task,
+                "សមីការបន្ទាត់យោងមិនត្រឹមត្រូវទេ។",
+                f"Invalid reference line: {exc}",
+            )
+    else:
+        line_expr = sp.Integer(0)
+        line_tex = "y = 0"
+
+    fn = rec.name
+    diff_expr = rec.expr - line_expr
+    has_line = line_expr != 0
+
+    # Find interior roots of `f(x) - y = 0` inside (a, b) to split |f(x) - y| cleanly
+    raw_roots, _ = find_real_roots(diff_expr, positive_exprs=ctx.positive_exprs)
+    interior_roots = [
+        r for r in raw_roots
+        if (rf := _safe_float(r)) is not None and af + 1e-8 < rf < bf - 1e-8
+    ]
+    cut_pts: list[sp.Expr] = [a_val, *interior_roots, b_val]
+
+    integrand_abs_tex = (
+        rf"\left|{fn}(x) - \left({_tex(line_expr)}\right)\right|"
+        if has_line
+        else rf"\left|{fn}(x)\right|"
+    )
+    steps: list[StudyStep] = [
+        StudyStep(
+            connector_km="គេមាន",
+            connector_en="Given",
+            text_km=(
+                f"ផ្ទៃក្រឡាផ្នែកប្លង់ខណ្ឌដោយក្រាប (C), បន្ទាត់ {line_tex}, x = {_tex(a_val)} និង x = {_tex(b_val)}"
+                if has_line
+                else f"ផ្ទៃក្រឡាផ្នែកប្លង់ខណ្ឌដោយក្រាប (C), អ័ក្សអាប់ស៊ីស (Ox), x = {_tex(a_val)} និង x = {_tex(b_val)}"
+            ),
+            text_en=(
+                f"Area bounded by curve (C), line {line_tex}, x = {_tex(a_val)}, and x = {_tex(b_val)}"
+                if has_line
+                else f"Area bounded by curve (C), x-axis, x = {_tex(a_val)}, and x = {_tex(b_val)}"
+            ),
+            latex=rf"S = \int_{{{_tex(a_val)}}}^{{{_tex(b_val)}}} {integrand_abs_tex}\,dx",
+        )
+    ]
+
+    total_area = sp.Integer(0)
+    signed_integral_terms: list[str] = []
+    antideriv_bracket_terms: list[str] = []
+
+    for idx in range(len(cut_pts) - 1):
+        c_lo, c_hi = cut_pts[idx], cut_pts[idx + 1]
+        mid_x = 0.5 * (_bound_float(c_lo, af) + _bound_float(c_hi, bf))
+        mid_val = _safe_float(diff_expr.subs(X_SYM, mid_x))
+        if mid_val is None:
+            return _unsupported_task(
+                task,
+                "មិនអាចកំណត់សញ្ញាអនុគមន៍លើចន្លោះអាំងតេក្រាលបានទេ។",
+                "Could not determine integrand sign on the integration interval.",
+                status="needs_manual",
+            )
+
+        sgn = 1 if mid_val >= 0 else -1
+        signed_expr = diff_expr if sgn == 1 else -diff_expr
+        clean_integrand = _normalize_log_rational_sign(signed_expr, mid_x)
+
+        int_tex = format_interval_latex(c_lo, c_hi, False, False)
+        ineq_sym = r"\ge" if sgn == 1 else r"\le"
+        diff_label = rf"{fn}(x) - ({_tex(line_expr)})" if has_line else rf"{fn}(x)"
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                text_km=f"ចំពោះ x ∈ {int_tex}",
+                text_en=f"For x ∈ {int_tex}",
+                latex=rf"{diff_label} {ineq_sym} 0",
+            )
+        )
+
+        # Evaluate exact definite integral via SymPy
+        try:
+            sub_area = sp.integrate(clean_integrand, (X_SYM, c_lo, c_hi))
+            sub_area = sp.simplify(sub_area)
+        except Exception:
+            sub_area = sp.nan
+
+        if sub_area.has(sp.Integral, sp.zoo, sp.nan, sp.oo, -sp.oo, sp.I):
+            return _unsupported_task(
+                task,
+                "មិនអាចគណនាអាំងតេក្រាលផ្ទៃក្រឡានេះជាទម្រង់និមិត្តសញ្ញាពិតប្រាកដបានទេ។",
+                "Could not compute an exact symbolic definite integral for this area.",
+                status="needs_manual",
+            )
+
+        sub_f = _safe_float(sub_area)
+        if sub_f is None or sub_f < -1e-9:
+            return _unsupported_task(
+                task,
+                "ការផ្ទៀងផ្ទាត់តម្លៃផ្ទៃក្រឡាបរាជ័យ។",
+                "Area positivity verification failed.",
+                status="needs_manual",
+            )
+
+        total_area = total_area + sub_area
+        signed_str = _tex(clean_integrand)
+        signed_integral_terms.append(
+            rf"\int_{{{_tex(c_lo)}}}^{{{_tex(c_hi)}}} \left({signed_str}\right)\,dx"
+        )
+
+        # Compute clean antiderivative F(x) for MoEYS Newton-Leibniz bracket step
+        try:
+            antideriv = sp.integrate(clean_integrand, X_SYM)
+            if not antideriv.has(sp.Integral, sp.I, sp.zoo, sp.nan):
+                antideriv_bracket_terms.append(
+                    rf"\left[{_tex(sp.simplify(antideriv))}\right]_{{{_tex(c_lo)}}}^{{{_tex(c_hi)}}}"
+                )
+        except Exception:
+            pass
+
+    exact_area = _format_exact_area_expr(total_area)
+    area_tex = _tex(exact_area)
+    area_approx, _ = ctx.evaluate_approx(exact_area)
+
+    steps.append(
+        StudyStep(
+            connector_km="គេបាន",
+            connector_en="We get",
+            latex=rf"S = {' + '.join(signed_integral_terms)}",
+        )
+    )
+    if len(antideriv_bracket_terms) == len(signed_integral_terms) and antideriv_bracket_terms:
+        steps.append(
+            StudyStep(
+                latex=rf"= {' + '.join(antideriv_bracket_terms)}",
+                is_continuation=True,
+            )
+        )
+    steps.append(
+        StudyStep(
+            latex=rf"= {area_tex}",
+            is_continuation=True,
+        )
+    )
+
+    final_tex = rf"S = {area_tex}\;\text{{(ឯកតាផ្ទៃ)}}"
+    steps.append(
+        StudyStep(
+            connector_km="ដូចនេះ",
+            connector_en="Therefore",
+            latex=final_tex,
+        )
+    )
+
+    return StudyTaskResult(
+        id=task.id,
+        label=task.label,
+        target_fn=rec.name,
+        type=task.type,
+        status="solved",
+        verified=True,
+        summary_km=f"គណនាផ្ទៃក្រឡាខណ្ឌដោយក្រាប (C) លើ [{_tex(a_val)}, {_tex(b_val)}]",
+        summary_en=f"Compute area bounded by (C) on [{_tex(a_val)}, {_tex(b_val)}]",
+        final_latex=final_tex,
+        steps=steps,
+        data={
+            "a_latex": _tex(a_val),
+            "b_latex": _tex(b_val),
+            "line_latex": line_tex,
+            "area_latex": area_tex,
+            "area_approx": area_approx,
+        },
+    )
+
+
 TASK_HANDLERS = {
     "domain": handle_domain,
     "rewrite_verify": handle_rewrite_verify,
@@ -1843,4 +2723,8 @@ TASK_HANDLERS = {
     "tangent_line": handle_tangent_line,
     "ivt_root": handle_ivt_root,
     "evaluate_points": handle_evaluate_points,
+    "parity": handle_parity,
+    "sign_study": handle_sign_study,
+    "auxiliary_derivative": handle_auxiliary_derivative,
+    "area": handle_area,
 }

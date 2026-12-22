@@ -15,7 +15,13 @@ from typing import Optional
 
 import sympy as sp
 
-from app.solvers.function_study.context import FunctionRecord, StudyContext, X_SYM, _safe_float
+from app.solvers.function_study.context import (
+    FunctionRecord,
+    StudyContext,
+    X_SYM,
+    _safe_float,
+    fs_latex,
+)
 from app.solvers.function_study.schemas import PlotCurve, PlotData, PlotLine, PlotMarker, PlotPoint
 
 
@@ -156,7 +162,7 @@ def _sample_curve(
 
     return PlotCurve(
         name=rec.name,
-        latex=sp.latex(rec.expr),
+        latex=fs_latex(rec.expr),
         segments=segments,
     )
 
@@ -218,9 +224,14 @@ def build_plot_data(ctx: StudyContext) -> PlotData:
     x_min, x_max, y_min, y_max = _compute_viewport(ctx)
 
     curves: list[PlotCurve] = []
-    for name in ("f", "g"):
-        rec = ctx.get_fn(name)  # type: ignore[arg-type]
-        if rec is not None:
+    seen_ids: set[int] = set()
+    ordered_names = [ctx.primary_name]
+    if ctx.auxiliary_name and ctx.auxiliary_name not in ordered_names:
+        ordered_names.append(ctx.auxiliary_name)
+    for name in ordered_names:
+        rec = ctx.get_fn(name)
+        if rec is not None and id(rec) not in seen_ids:
+            seen_ids.add(id(rec))
             curves.append(_sample_curve(rec, x_min, x_max, y_min, y_max))
 
     asymptotes = [_sample_line(line, x_min, x_max, y_min, y_max) for line in ctx.plot_asymptotes]

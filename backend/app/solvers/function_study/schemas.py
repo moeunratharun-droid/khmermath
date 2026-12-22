@@ -8,12 +8,28 @@ Completely isolated from `POST /api/solve` schemas (`app/core/models.py`) so all
 from __future__ import annotations
 
 from typing import Any, Literal, Optional
+import re
 from pydantic import BaseModel, Field, field_validator
 
 
 MAX_LATEX_LENGTH = 220
 MAX_TASKS_PER_REQUEST = 16
 MAX_HINTS_PER_REQUEST = 12
+
+_VALID_FN_NAME_RE = re.compile(r"^[f-z]$")
+
+
+def validate_fn_name(value: Any, default: str = "f") -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ValueError("Function name must be a single lowercase letter f..z.")
+    cleaned = value.strip().lower()
+    if not cleaned:
+        return default
+    if not _VALID_FN_NAME_RE.fullmatch(cleaned):
+        raise ValueError("Function name must be a single lowercase letter from f to z.")
+    return cleaned
 
 
 # ---------------------------------------------------------------------------
@@ -23,9 +39,14 @@ MAX_HINTS_PER_REQUEST = 12
 class FunctionDef(BaseModel):
     """Definition of a single real function in variable `x`."""
 
-    name: Literal["f", "g"] = "f"
+    name: str = "f"
     latex: str = Field(..., min_length=1, max_length=MAX_LATEX_LENGTH)
     domain_override: Optional[str] = Field(default=None, max_length=120)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _validate_name(cls, v: Any) -> str:
+        return validate_fn_name(v, "f")
 
     @field_validator("latex")
     @classmethod
@@ -57,6 +78,10 @@ CanonicalTaskType = Literal[
     "tangent_line",
     "ivt_root",
     "evaluate_points",
+    "parity",
+    "sign_study",
+    "auxiliary_derivative",
+    "area",
 ]
 
 
@@ -65,18 +90,31 @@ class StudyTaskInput(BaseModel):
 
     id: str = Field(..., min_length=1, max_length=64)
     label: str = Field(default="", max_length=64)
-    target_fn: Literal["f", "g"] = "f"
+    target_fn: str = "f"
     type: str = Field(..., min_length=1, max_length=48)
     params: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("target_fn", mode="before")
+    @classmethod
+    def _validate_target_fn(cls, v: Any) -> str:
+        return validate_fn_name(v, "f")
 
 
 class FunctionStudyRequest(BaseModel):
     """Top-level payload for `POST /api/function-study`."""
 
+    function_name: Optional[str] = Field(default=None, max_length=4)
     primary_function: FunctionDef
     auxiliary_function: Optional[FunctionDef] = None
     hints: list[StudyHint] = Field(default_factory=list, max_length=MAX_HINTS_PER_REQUEST)
     tasks: list[StudyTaskInput] = Field(..., min_length=1, max_length=MAX_TASKS_PER_REQUEST)
+
+    @field_validator("function_name", mode="before")
+    @classmethod
+    def _validate_function_name(cls, v: Any) -> Optional[str]:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return validate_fn_name(v, "f")
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +184,7 @@ class StudyTaskResult(BaseModel):
 
     id: str
     label: str
-    target_fn: Literal["f", "g"]
+    target_fn: str
     type: str
     status: Literal["solved", "unsupported", "needs_manual"]
     verified: bool = False
@@ -215,6 +253,7 @@ class FunctionStudyResponse(BaseModel):
     """Top-level response for `POST /api/function-study`."""
 
     status: Literal["solved", "partial", "unsupported"]
+    function_name: str = "f"
     primary_function: FunctionDef
     auxiliary_function: Optional[FunctionDef] = None
     results: list[StudyTaskResult] = Field(default_factory=list)

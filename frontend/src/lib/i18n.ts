@@ -234,6 +234,7 @@ export interface UiStrings {
   fsScanRetryButton: string;
   fsScanPrepareError: string;
   fsScanLowConfidenceNotice: string;
+  fsScanWarningFallback: string;
   fsScanPendingNotice: string;
   fsSwitchToManualButton: string;
   fsPrimaryFnTitle: string;
@@ -295,6 +296,10 @@ export interface UiStrings {
     tangent_line: string;
     ivt_root: string;
     evaluate_points: string;
+    parity: string;
+    sign_study: string;
+    auxiliary_derivative: string;
+    area: string;
   };
   fsSheetTitle: string;
   fsSheetPartType: string;
@@ -322,6 +327,9 @@ export interface UiStrings {
   fsParamDerivMatchAux: string;
   fsParamAsymptoteSide: string;
   fsParamSideBoth: string;
+  fsParamAuxName: string;
+  fsParamAuxExpr: string;
+  fsParamAreaLineOptional: string;
   fsParamValidationMissing: string;
 }
 
@@ -563,6 +571,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsScanPrepareError: "មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមជ្រើសរូបភាពផ្សេង។",
     fsScanLowConfidenceNotice:
       "សូមពិនិត្យកន្សោម និងសំណួរឡើងវិញតាមរយៈ «កែសម្រួល» មុនចុចដោះស្រាយ។",
+    fsScanWarningFallback:
+      "សំណួររងខ្លះត្រូវបានរំលង ឬត្រូវការពិនិត្យឡើងវិញមុនដោះស្រាយ។",
     fsScanPendingNotice:
       "មុខងារបំប្លែងរូបភាពលំហាត់អនុគមន៍នឹងដាក់ឱ្យប្រើក្នុងដំណាក់កាលបន្ទាប់។ អ្នកអាចវាយបញ្ចូលផ្ទាល់បានភ្លាមៗ។",
     fsSwitchToManualButton: "ប្ដូរទៅវាយបញ្ចូលផ្ទាល់",
@@ -625,6 +635,10 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       tangent_line: "បន្ទាត់ប៉ះ",
       ivt_root: "ផ្ទៀងផ្ទាត់ឫស (តម្លៃកណ្តាល)",
       evaluate_points: "គណនាតម្លៃត្រង់ចំណុច",
+      parity: "សិក្សាភាពគូ ឬសេស",
+      sign_study: "សិក្សាសញ្ញា",
+      auxiliary_derivative: "ដេរីវេនៃអនុគមន៍ជំនួយ",
+      area: "ផ្ទៃក្រឡា",
     },
     fsSheetTitle: "បន្ថែមសំណួររង",
     fsSheetPartType: "ប្រភេទសំណួរ",
@@ -652,6 +666,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsParamDerivMatchAux: "ផ្ទៀងផ្ទាត់ស្មើអនុគមន៍ជំនួយ",
     fsParamAsymptoteSide: "ទិសដៅត្រួតពិនិត្យ",
     fsParamSideBoth: "ទាំងពីរទិស",
+    fsParamAuxName: "ឈ្មោះអនុគមន៍ជំនួយ (ឧ. h)",
+    fsParamAuxExpr: "កន្សោមអនុគមន៍ជំនួយ (ឧ. h(x) = x g(x))",
+    fsParamAreaLineOptional: "បន្ទាត់យោង (ស្រេចចិត្ត — លំនាំដើម y = 0)",
     fsParamValidationMissing: "សូមបំពេញទិន្នន័យចាំបាច់សម្រាប់សំណួរនេះ។",
   },
   en: {
@@ -891,6 +908,8 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsScanPrepareError: "Could not read this image file. Please choose another photo.",
     fsScanLowConfidenceNotice:
       "Please double-check the extracted function and tasks via Edit before solving.",
+    fsScanWarningFallback:
+      "Some sub-questions were skipped or need review before solving.",
     fsScanPendingNotice:
       "Photo parsing for multi-part function exercises arrives next. You can enter the function manually right now.",
     fsSwitchToManualButton: "Switch to Manual Input",
@@ -953,6 +972,10 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       tangent_line: "Tangent Line",
       ivt_root: "IVT Root Check",
       evaluate_points: "Evaluate Points",
+      parity: "Parity (even/odd)",
+      sign_study: "Sign of Function",
+      auxiliary_derivative: "Auxiliary Derivative",
+      area: "Area Under Curve",
     },
     fsSheetTitle: "Add Sub-question",
     fsSheetPartType: "Question Type",
@@ -980,6 +1003,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsParamDerivMatchAux: "Verify equals auxiliary function",
     fsParamAsymptoteSide: "Check side",
     fsParamSideBoth: "Both sides",
+    fsParamAuxName: "Auxiliary name (e.g. h)",
+    fsParamAuxExpr: "Auxiliary expression (e.g. h(x) = x g(x))",
+    fsParamAreaLineOptional: "Reference line (optional — default y = 0)",
     fsParamValidationMissing: "Please fill in the required parameters.",
   },
 };

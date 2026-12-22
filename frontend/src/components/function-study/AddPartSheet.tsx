@@ -11,6 +11,10 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
 
 export type CustomPartType =
+  | "parity"
+  | "sign_study"
+  | "auxiliary_derivative"
+  | "area"
   | "rewrite_verify"
   | "relative_position"
   | "tangent_line"
@@ -20,6 +24,10 @@ export type CustomPartType =
   | "asymptotes";
 
 const CUSTOM_PART_TYPES: CustomPartType[] = [
+  "parity",
+  "sign_study",
+  "auxiliary_derivative",
+  "area",
   "rewrite_verify",
   "relative_position",
   "tangent_line",
@@ -32,6 +40,8 @@ const CUSTOM_PART_TYPES: CustomPartType[] = [
 interface AddPartSheetProps {
   isOpen: boolean;
   language: Language;
+  primaryFnName?: string;
+  auxFnName?: string;
   hasAuxiliary: boolean;
   suggestedLabel: string;
   onClose: () => void;
@@ -41,6 +51,8 @@ interface AddPartSheetProps {
 export function AddPartSheet({
   isOpen,
   language,
+  primaryFnName = "f",
+  auxFnName = "g",
   hasAuxiliary,
   suggestedLabel,
   onClose,
@@ -51,13 +63,18 @@ export function AddPartSheet({
   const [shouldKeepMounted, setShouldKeepMounted] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
 
-  const [partType, setPartType] = useState<CustomPartType>("tangent_line");
-  const [targetFn, setTargetFn] = useState<FunctionName>("f");
+  const [partType, setPartType] = useState<CustomPartType>("parity");
+  const [targetFn, setTargetFn] = useState<FunctionName>(primaryFnName);
   const [label, setLabel] = useState(suggestedLabel);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Per-task parameter states
   const [targetLatex, setTargetLatex] = useState("");
+  const [auxDerivName, setAuxDerivName] = useState("h");
+  const [auxDerivExpr, setAuxDerivExpr] = useState("");
+  const [areaA, setAreaA] = useState("0");
+  const [areaB, setAreaB] = useState("1");
+  const [areaLine, setAreaLine] = useState("");
   const [compareMode, setCompareMode] = useState<"line" | "fn">("line");
   const [lineLatex, setLineLatex] = useState("");
   const [asymptoteSide, setAsymptoteSide] = useState<"both" | "+oo" | "-oo">(
@@ -88,7 +105,7 @@ export function AddPartSheet({
         setLabel(suggestedLabel);
         setValidationError(null);
         if (!hasAuxiliary) {
-          setTargetFn("f");
+          setTargetFn(primaryFnName);
         }
         raf2 = window.requestAnimationFrame(() => {
           setShouldKeepMounted(true);
@@ -109,7 +126,7 @@ export function AddPartSheet({
       if (raf2 !== null) window.cancelAnimationFrame(raf2);
       if (closeTimer !== null) window.clearTimeout(closeTimer);
     };
-  }, [isOpen, suggestedLabel, hasAuxiliary]);
+  }, [isOpen, suggestedLabel, hasAuxiliary, primaryFnName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -122,8 +139,9 @@ export function AddPartSheet({
 
   if (!isMounted) return null;
 
-  const activeTargetFn: FunctionName = hasAuxiliary ? targetFn : "f";
-  const otherFn: FunctionName = activeTargetFn === "f" ? "g" : "f";
+  const activeTargetFn: FunctionName = hasAuxiliary ? targetFn : primaryFnName;
+  const otherFn: FunctionName =
+    activeTargetFn === primaryFnName ? auxFnName : primaryFnName;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,7 +149,32 @@ export function AddPartSheet({
 
     const params: Record<string, unknown> = {};
 
-    if (partType === "rewrite_verify") {
+    if (partType === "parity" || partType === "sign_study") {
+      // No extra parameters required
+    } else if (partType === "auxiliary_derivative") {
+      if (!auxDerivExpr.trim()) {
+        setValidationError(t.fsParamValidationMissing);
+        return;
+      }
+      const cleanName = auxDerivName.trim().toLowerCase();
+      if (/^[f-z]$/.test(cleanName)) {
+        params.aux_name = cleanName;
+      }
+      params.expr_latex = auxDerivExpr.trim();
+      if (targetLatex.trim()) {
+        params.target_latex = targetLatex.trim();
+      }
+    } else if (partType === "area") {
+      if (!areaA.trim() || !areaB.trim()) {
+        setValidationError(t.fsParamValidationMissing);
+        return;
+      }
+      params.a = areaA.trim();
+      params.b = areaB.trim();
+      if (areaLine.trim()) {
+        params.line_latex = areaLine.trim();
+      }
+    } else if (partType === "rewrite_verify") {
       if (!targetLatex.trim()) {
         setValidationError(t.fsParamValidationMissing);
         return;
@@ -314,34 +357,127 @@ export function AddPartSheet({
               <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
                 <button
                   type="button"
-                  onClick={() => setTargetFn("f")}
-                  aria-pressed={activeTargetFn === "f"}
+                  onClick={() => setTargetFn(primaryFnName)}
+                  aria-pressed={activeTargetFn === primaryFnName}
                   className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
-                    activeTargetFn === "f"
+                    activeTargetFn === primaryFnName
                       ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                       : "text-[var(--fh-muted)]"
                   }`}
                 >
-                  <MathDisplay latex="f(x)" />
+                  <MathDisplay latex={`${primaryFnName}(x)`} />
                 </button>
                 <button
                   type="button"
                   disabled={!hasAuxiliary}
-                  onClick={() => setTargetFn("g")}
-                  aria-pressed={activeTargetFn === "g"}
+                  onClick={() => setTargetFn(auxFnName)}
+                  aria-pressed={activeTargetFn === auxFnName}
                   className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                    activeTargetFn === "g"
+                    activeTargetFn === auxFnName
                       ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                       : "text-[var(--fh-muted)]"
                   }`}
                 >
-                  <MathDisplay latex="g(x)" />
+                  <MathDisplay latex={`${auxFnName}(x)`} />
                 </button>
               </div>
             </div>
           </div>
 
           {/* Dynamic Parameters by Part Type */}
+          {partType === "auxiliary_derivative" && (
+            <div className="flex flex-col gap-2.5">
+              <div>
+                <label
+                  htmlFor="fs-param-aux-name"
+                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                >
+                  {t.fsParamAuxName}
+                </label>
+                <input
+                  id="fs-param-aux-name"
+                  type="text"
+                  maxLength={1}
+                  value={auxDerivName}
+                  onChange={(e) => setAuxDerivName(e.target.value)}
+                  placeholder="h"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="fs-param-aux-expr"
+                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                >
+                  {t.fsParamAuxExpr}
+                </label>
+                <input
+                  id="fs-param-aux-expr"
+                  type="text"
+                  value={auxDerivExpr}
+                  onChange={(e) => setAuxDerivExpr(e.target.value)}
+                  placeholder={`h(x) = x ${activeTargetFn}(x)`}
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {partType === "area" && (
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="fs-param-area-a"
+                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  >
+                    {t.fsParamIntervalA}
+                  </label>
+                  <input
+                    id="fs-param-area-a"
+                    type="text"
+                    value={areaA}
+                    onChange={(e) => setAreaA(e.target.value)}
+                    placeholder="0"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="fs-param-area-b"
+                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  >
+                    {t.fsParamIntervalB}
+                  </label>
+                  <input
+                    id="fs-param-area-b"
+                    type="text"
+                    value={areaB}
+                    onChange={(e) => setAreaB(e.target.value)}
+                    placeholder="1"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="fs-param-area-line"
+                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                >
+                  {t.fsParamAreaLineOptional}
+                </label>
+                <input
+                  id="fs-param-area-line"
+                  type="text"
+                  value={areaLine}
+                  onChange={(e) => setAreaLine(e.target.value)}
+                  placeholder="y = 0"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
           {partType === "rewrite_verify" && (
             <div>
               <label

@@ -206,11 +206,14 @@ class FunctionStudyOcrApiResponse(BaseModel):
 
     status: Literal["ok", "no_function_study", "unreadable"]
     confidence: Literal["high", "medium", "low"]
+    function_name: str = "f"
     primary_function: Optional[FunctionDef] = None
     auxiliary_function: Optional[FunctionDef] = None
     hints: list[StudyHint] = Field(default_factory=list)
     tasks: list[StudyTaskInput] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    warnings_km: list[str] = Field(default_factory=list)
+    warnings_en: list[str] = Field(default_factory=list)
     message_km: Optional[str] = None
     message_en: Optional[str] = None
 
@@ -272,9 +275,12 @@ async def scan_function_study_image(payload: OcrRequest, request: Request):
     return FunctionStudyOcrApiResponse(
         status="ok",
         confidence=result.confidence,
+        function_name=result.function_name,
         primary_function=result.primary_function,
         auxiliary_function=result.auxiliary_function,
         hints=result.hints,
         tasks=result.tasks,
         warnings=result.warnings,
+        warnings_km=result.warnings_km,
+        warnings_en=result.warnings_en,
     )

@@ -102,12 +102,15 @@ function createDefaultTasks(): BuilderTaskItem[] {
   }));
 }
 
-function mapScannedTasksToBuilder(scanned: StudyTaskInput[]): BuilderTaskItem[] {
+function mapScannedTasksToBuilder(
+  scanned: StudyTaskInput[],
+  primaryFnName: string = "f"
+): BuilderTaskItem[] {
   if (scanned.length === 0) return createDefaultTasks();
   const claimedCoreIds = new Set<string>();
   return scanned.map((task, idx) => {
     const isSimplePrimary =
-      task.target_fn === "f" &&
+      (task.target_fn === primaryFnName || task.target_fn === "f") &&
       (!task.params || Object.keys(task.params).length === 0);
     const matchingCore = isSimplePrimary
       ? CORE_TASK_DEFS.find(
@@ -165,14 +168,19 @@ export const FunctionStudyWorkspace = forwardRef<
   const [hasScannedDraft, setHasScannedDraft] = useState(false);
   const [ocrConfidence, setOcrConfidence] =
     useState<FunctionStudyOcrConfidence | null>(null);
-  const [ocrWarnings, setOcrWarnings] = useState<string[]>([]);
+  const [ocrWarningsKm, setOcrWarningsKm] = useState<string[]>([]);
+  const [ocrWarningsEn, setOcrWarningsEn] = useState<string[]>([]);
 
-  // Function definitions
+  // Function definitions (preserves scanned/chosen function letter `f`, `g`, `h`, ...)
+  const [primaryFnName, setPrimaryFnName] = useState<string>("f");
   const [primaryLatex, setPrimaryLatex] = useState("");
   const [primaryDomain, setPrimaryDomain] = useState("");
   const [hasAuxiliary, setHasAuxiliary] = useState(false);
   const [auxLatex, setAuxLatex] = useState("");
   const [auxDomain, setAuxDomain] = useState("");
+
+  const auxFnName = primaryFnName === "g" ? "h" : "g";
+  const activeOcrWarnings = language === "km" ? ocrWarningsKm : ocrWarningsEn;
 
   // Optional hints editor
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -399,7 +407,8 @@ export const FunctionStudyWorkspace = forwardRef<
     setScanError(null);
     setHasScannedDraft(false);
     setOcrConfidence(null);
-    setOcrWarnings([]);
+    setOcrWarningsKm([]);
+    setOcrWarningsEn([]);
     closeDock();
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (uploadInputRef.current) uploadInputRef.current.value = "";
@@ -418,7 +427,8 @@ export const FunctionStudyWorkspace = forwardRef<
     setErrorMessage(null);
     setHasScannedDraft(false);
     setOcrConfidence(null);
-    setOcrWarnings([]);
+    setOcrWarningsKm([]);
+    setOcrWarningsEn([]);
 
     try {
       const prepared = await prepareFunctionStudyImage(file);
@@ -430,6 +440,9 @@ export const FunctionStudyWorkspace = forwardRef<
       );
 
       if (res.status === "ok") {
+        const scannedFnName =
+          res.function_name || res.primary_function.name || "f";
+        setPrimaryFnName(scannedFnName);
         setPrimaryLatex(res.primary_function.latex);
         setPrimaryDomain(res.primary_function.domain_override ?? "");
 
@@ -453,9 +466,10 @@ export const FunctionStudyWorkspace = forwardRef<
             id: `ocr-hint-${stamp}-${idx}`,
           }))
         );
-        setTasks(mapScannedTasksToBuilder(res.tasks));
+        setTasks(mapScannedTasksToBuilder(res.tasks, scannedFnName));
         setOcrConfidence(res.confidence);
-        setOcrWarnings(res.warnings);
+        setOcrWarningsKm(res.warningsKm ?? res.warnings);
+        setOcrWarningsEn(res.warningsEn ?? res.warnings);
         setIsPreSolveExpanded(false);
         setResponse(null);
         setHasScannedDraft(true);
@@ -495,15 +509,16 @@ export const FunctionStudyWorkspace = forwardRef<
     setIsSolving(true);
 
     const payload: FunctionStudyRequest = {
+      function_name: primaryFnName,
       primary_function: {
-        name: "f",
+        name: primaryFnName,
         latex: cleanPrimary,
         domain_override: primaryDomain.trim() || null,
       },
       auxiliary_function:
         hasAuxiliary && auxLatex.trim()
           ? {
-              name: "g",
+              name: auxFnName,
               latex: auxLatex.trim(),
               domain_override: auxDomain.trim() || null,
             }
@@ -518,7 +533,10 @@ export const FunctionStudyWorkspace = forwardRef<
       tasks: enabledTasks.slice(0, 16).map((item) => ({
         id: item.id,
         label: item.label,
-        target_fn: hasAuxiliary && auxLatex.trim() ? item.target_fn : "f",
+        target_fn:
+          hasAuxiliary && auxLatex.trim() && item.target_fn === auxFnName
+            ? auxFnName
+            : primaryFnName,
         type: item.type,
         params: item.params,
       })),
@@ -745,6 +763,8 @@ export const FunctionStudyWorkspace = forwardRef<
                 <div ref={preSolveContainerRef}>
                   <PreSolveCard
                     language={language}
+                    primaryFnName={primaryFnName}
+                    auxFnName={auxFnName}
                     isExpanded={isPreSolveExpanded}
                     onToggleExpand={() => {
                       if (isPreSolveExpanded) closeDock();
@@ -772,9 +792,9 @@ export const FunctionStudyWorkspace = forwardRef<
                     onSolve={() => void handleSolve()}
                     isSolving={isSolving}
                     ocrReviewNotice={
-                      ocrConfidence === "low" || ocrWarnings.length > 0
+                      ocrConfidence === "low" || activeOcrWarnings.length > 0
                     }
-                    ocrWarnings={ocrWarnings}
+                    ocrWarnings={activeOcrWarnings}
                     primaryFieldRef={presolvePrimaryRef}
                     auxFieldRef={presolveAuxRef}
                     domainInputRef={presolveDomainRef}
@@ -797,14 +817,36 @@ export const FunctionStudyWorkspace = forwardRef<
               <section className="flex flex-col gap-3 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
                 {/* Primary Function f(x) */}
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="fs-primary-fn"
-                      className="khmer-safe flex items-center gap-1.5 text-xs font-bold text-[var(--fh-text)]"
-                    >
-                      <span>{t.fsPrimaryFnTitle}</span>
-                      <MathDisplay latex="f(x)" />
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="fs-primary-fn"
+                        className="khmer-safe flex items-center gap-1.5 text-xs font-bold text-[var(--fh-text)]"
+                      >
+                        <span>{t.fsPrimaryFnTitle}</span>
+                      </label>
+                      <div
+                        role="group"
+                        aria-label="Function letter"
+                        className="inline-flex rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
+                      >
+                        {(["f", "g", "h"] as const).map((letter) => (
+                          <button
+                            key={letter}
+                            type="button"
+                            aria-pressed={primaryFnName === letter}
+                            onClick={() => setPrimaryFnName(letter)}
+                            className={`min-h-[30px] min-w-[28px] rounded-md px-1.5 font-serif text-xs font-bold italic transition-colors ${
+                              primaryFnName === letter
+                                ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
+                                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                            }`}
+                          >
+                            {letter}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     {!hasAuxiliary && (
                       <button
                         type="button"
@@ -816,7 +858,7 @@ export const FunctionStudyWorkspace = forwardRef<
                             ? t.fsAuxFnAddButton
                             : "+ Auxiliary"}
                         </span>
-                        <MathDisplay latex="g(x)" />
+                        <MathDisplay latex={`${auxFnName}(x)`} />
                       </button>
                     )}
                   </div>
@@ -826,7 +868,7 @@ export const FunctionStudyWorkspace = forwardRef<
                     <VisualMathField
                       id="fs-primary-fn"
                       ref={manualPrimaryRef}
-                      prefixLatex="f(x) ="
+                      prefixLatex={`${primaryFnName}(x) =`}
                       value={primaryLatex}
                       placeholder={t.fsPrimaryFnPlaceholder}
                       ariaLabel={t.fsPrimaryFnTitle}
@@ -875,7 +917,7 @@ export const FunctionStudyWorkspace = forwardRef<
                         className="khmer-safe flex items-center gap-1.5 text-xs font-bold text-[var(--fh-text)]"
                       >
                         <span>{t.fsAuxFnTitle}</span>
-                        <MathDisplay latex="g(x)" />
+                        <MathDisplay latex={`${auxFnName}(x)`} />
                       </label>
                       <button
                         type="button"
@@ -900,7 +942,7 @@ export const FunctionStudyWorkspace = forwardRef<
                       <VisualMathField
                         id="fs-aux-fn"
                         ref={manualAuxRef}
-                        prefixLatex="g(x) ="
+                        prefixLatex={`${auxFnName}(x) =`}
                         value={auxLatex}
                         placeholder={t.fsAuxFnPlaceholder}
                         ariaLabel={t.fsAuxFnTitle}
@@ -1112,6 +1154,8 @@ export const FunctionStudyWorkspace = forwardRef<
               {/* Review Card (Collapsed Summary + Expandable Visual Editor + Solve CTA) */}
               <PreSolveCard
                 language={language}
+                primaryFnName={primaryFnName}
+                auxFnName={auxFnName}
                 isExpanded={isPreSolveExpanded}
                 onToggleExpand={() => {
                   if (isPreSolveExpanded) closeDock();
@@ -1139,9 +1183,9 @@ export const FunctionStudyWorkspace = forwardRef<
                 onSolve={() => void handleSolve()}
                 isSolving={isSolving}
                 ocrReviewNotice={
-                  ocrConfidence === "low" || ocrWarnings.length > 0
+                  ocrConfidence === "low" || activeOcrWarnings.length > 0
                 }
-                ocrWarnings={ocrWarnings}
+                ocrWarnings={activeOcrWarnings}
                 primaryFieldRef={presolvePrimaryRef}
                 auxFieldRef={presolveAuxRef}
                 domainInputRef={presolveDomainRef}
@@ -1215,6 +1259,8 @@ export const FunctionStudyWorkspace = forwardRef<
         <AddPartSheet
           isOpen={isAddPartOpen}
           language={language}
+          primaryFnName={primaryFnName}
+          auxFnName={auxFnName}
           hasAuxiliary={hasAuxiliary && Boolean(auxLatex.trim())}
           suggestedLabel={nextSuggestedLabel}
           onClose={() => setIsAddPartOpen(false)}

@@ -53,6 +53,7 @@ from app.solvers.function_study.schemas import (
     FunctionDef,
     StudyHint,
     StudyTaskInput,
+    validate_fn_name,
 )
 
 # Load local `backend/.env` if present (never overrides existing process env vars)
@@ -76,6 +77,10 @@ CANONICAL_TASK_TYPES: frozenset[str] = frozenset(
         "tangent_line",
         "ivt_root",
         "evaluate_points",
+        "parity",
+        "sign_study",
+        "auxiliary_derivative",
+        "area",
     }
 )
 
@@ -127,6 +132,7 @@ CRITICAL RULES:
 {
   "status": "ok" | "no_function_study" | "unreadable",
   "confidence": "high" | "medium" | "low",
+  "function_name": "f",
   "primary_function": {"name": "f", "latex": "<RHS_ONLY>", "domain_override": null},
   "auxiliary_function": null,
   "hints": [],
@@ -134,8 +140,9 @@ CRITICAL RULES:
   "warnings": []
 }
 3. Function definitions:
-   - `primary_function` is the main studied function `f` (usually `f(x) = ...`). Put ONLY the right-hand side LaTeX in `latex` (e.g. `-x + \\ln(1 + x e^x)`, NOT `f(x) = ...`).
-   - If the exam has a 2-function chain (e.g. `1. គេឱ្យអនុគមន៍ g(x) = ...` followed by `2. គេឱ្យអនុគមន៍ f(x) = ...`), set `primary_function` to `f` (`name: "f"`) and `auxiliary_function` to `g` (`name: "g"`).
+   - `function_name` is the exact single lowercase letter of the primary studied function (`"f"`, `"g"`, `"h"`, etc., e.g. if the exam studies a single function `g(x) = \\ln\\left(\\frac{-x-3}{x-3}\\right)`, set `"function_name": "g"` and `"primary_function": {"name": "g", "latex": "..."}`).
+   - Put ONLY the right-hand side LaTeX in `latex` (e.g. `-x + \\ln(1 + x e^x)`, NOT `f(x) = ...` or `g(x) = ...`). Always use `\\ln` for natural logarithm.
+   - If the exam has a 2-function chain (e.g. `1. គេឱ្យអនុគមន៍ g(x) = ...` followed by `2. គេឱ្យអនុគមន៍ f(x) = ...`), set `"function_name": "f"`, `primary_function` to `f` (`name: "f"`), and `auxiliary_function` to `g` (`name: "g"`).
    - If the exam explicitly restricts the domain (e.g. `លើ (0, +\\infty)` or `x > 0` or `x \\neq 1`), set `domain_override` to a clean ASCII/LaTeX string (e.g. `(0, +oo)` or `x != 1`), otherwise `null`.
 4. Given hints (`គេឱ្យ` / `ដោយដឹងថា` / numerical approximations):
    Extract each given fact into `hints` using ONLY these `kind` values:
@@ -145,19 +152,23 @@ CRITICAL RULES:
    - `"raw_note"`: any other short exam note -> `{"kind": "raw_note", "text_km": "..."}`
 5. Ordered sub-questions (`tasks`):
    Preserve the exam's exact order and numbering in `label` (e.g. `"1.ក"`, `"1.ខ"`, `"2.ក"`, `"ក."`, `"ខ."`).
-   Set `target_fn` to `"f"` or `"g"` (matching which function that sub-question asks about).
-   Map each sub-question strictly to ONE of these 10 canonical `type` values and exact `params`:
+   Set `target_fn` to the exact function letter that sub-question asks about (matching `primary_function.name` or `auxiliary_function.name`).
+   Map each sub-question strictly to ONE of these 14 canonical `type` values and exact `params`:
    - `"domain"`: find domain (`រកដែនកំណត់`) -> `params: {}`
+   - `"parity"`: study even/odd parity (`សិក្សាភាពគូ ឬសេស` / `បង្ហាញថា ... ជាអនុគមន៍សេស/គូ`) -> `params: {}`
+   - `"sign_study"`: study sign of the function (`សិក្សាសញ្ញា` / `កំណត់សញ្ញានៃ g(x)`) -> `params: {}`
    - `"rewrite_verify"`: show/verify equivalent form (`បង្ហាញថា f(x) = ...`) -> `params: {"target_latex": "<RHS_latex>"}`
    - `"limits"`: compute limits at boundaries (`គណនាលីមីតត្រង់ចុងដែនកំណត់` / specific targets) -> `params: {}` or `{"targets": ["+oo", "-oo", "1+", "1-"]}`
    - `"asymptotes"`: find or verify asymptotes (`ទាញរកអាស៊ីមតូត` / `បង្ហាញថាបន្ទាត់ y=... ជាអាស៊ីមតូត`) -> `params: {}` or `{"line_latex": "y = ...", "side": "both" | "+oo" | "-oo"}`
    - `"relative_position"`: relative position of curve vs line or auxiliary function (`សិក្សាទីតាំងធៀប`) -> `params: {"line_latex": "y = ..."}` or `{"compare_fn": "g"}`
    - `"derivative_verify"`: compute or verify derivative (`គណនាដេរីវេ` / `បង្ហាញថា f'(x) = ...` / `f'(x) = g(x)`) -> `params: {}` or `{"target_latex": "<latex>"}` or `{"target_fn_ref": "g"}`
+   - `"auxiliary_derivative"`: derivative of an auxiliary function defined from the main function (e.g. `គេឱ្យ h(x) = x g(x) គណនា h'(x)`) -> `params: {"aux_name": "h", "expr_latex": "h(x) = x g(x)"}` (optional `"target_latex"` if proving a given formula)
    - `"variation_table"`: study sign & variation table (`សិក្សាអថេរភាព និងសង់តារាងអថេរភាព`) -> `params: {}`
    - `"tangent_line"`: tangent line equation (`សរសេរសមីការបន្ទាត់ប៉ះ`) -> `params: {"mode": "at_x", "x0": "0"}` or `{"mode": "parallel_to", "slope": "2"}` or `{"mode": "parallel_to", "line_latex": "y = 2x + 1"}`
    - `"ivt_root"`: prove equation has a unique root on interval (`បង្ហាញថាសមីការ ... មានឫសតែមួយក្នុងចន្លោះ ...`) -> `params: {"a": "0", "b": "1", "require_unique": true}`
    - `"evaluate_points"`: compute function values at given x (`គណនា f(0), f(1)`) -> `params: {"points": ["0", "1"]}`
-   If a sub-question asks only to sketch/draw the graph (`សង់ក្រាប (C)`), omit it from `tasks` (the app graphs automatically). If another sub-question does not fit any of the 10 types cleanly, omit it and add a short explanation in `warnings`.
+   - `"area"`: compute bounded area (`គណនាផ្ទៃក្រឡា` between curve, x-axis or line `y = ...`, `x = a`, `x = b`) -> `params: {"a": "0", "b": "1"}` (plus optional `"line_latex": "y = ..."` if not the x-axis)
+   If a sub-question asks only to sketch/draw the graph (`សង់ក្រាប (C)`), omit it from `tasks` (the app graphs automatically). If another sub-question does not fit any of the 14 types cleanly, omit it and add a short explanation in `warnings`.
 6. LaTeX hygiene:
    - NEVER wrap LaTeX in `$`, `$$`, `\\[`, `\\]`, markdown fences, or `\\displaystyle`.
    - NEVER leave Khmer text inside any `latex`, `expr_latex`, `target_latex`, or `line_latex` field.
@@ -173,11 +184,14 @@ class FunctionStudyOcrResult:
 
     status: FunctionStudyOcrStatus
     confidence: ConfidenceLevel
+    function_name: str = "f"
     primary_function: Optional[FunctionDef] = None
     auxiliary_function: Optional[FunctionDef] = None
     hints: list[StudyHint] = field(default_factory=list)
     tasks: list[StudyTaskInput] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    warnings_km: list[str] = field(default_factory=list)
+    warnings_en: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -186,10 +200,10 @@ class FunctionStudyOcrResult:
 _DATA_URI_PREFIX_RE = re.compile(r"^data:[^;]+;base64,", re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json|latex|tex|math)?\s*([\s\S]*?)\s*```$", re.IGNORECASE)
 _FN_LHS_PREFIX_RE = re.compile(
-    r"^(?:[fgFG]\s*\(\s*x\s*\)|y)\s*=\s*"
+    r"^(?:[f-zF-Z]\s*\(\s*x\s*\)|y)\s*=\s*"
 )
 _DERIV_LHS_PREFIX_RE = re.compile(
-    r"^[fgFG]'\s*\(\s*x\s*\)\s*=\s*"
+    r"^[f-zF-Z]'\s*\(\s*x\s*\)\s*=\s*"
 )
 _KHMER_TEXT_CMD_RE = re.compile(
     r"\\(?:text|mathrm|textbf|textit)\s*\{[^}]*[\u1780-\u17FF][^}]*\}"
@@ -389,9 +403,33 @@ def _coerce_finite_float(val: Any) -> Optional[float]:
     return num if math.isfinite(num) else None
 
 
+def _add_warning(
+    warnings_km: list[str],
+    warnings_en: list[str],
+    km_msg: str,
+    en_msg: str,
+) -> None:
+    if km_msg and km_msg not in warnings_km:
+        warnings_km.append(km_msg)
+    if en_msg and en_msg not in warnings_en:
+        warnings_en.append(en_msg)
+
+
+def _localize_external_warning(raw_warning: str) -> tuple[str, str]:
+    """Ensure external OCR warnings never leak raw English into Khmer mode."""
+    cleaned = raw_warning.strip()[:220]
+    if _KHMER_CHARS_RE.search(cleaned):
+        return cleaned, cleaned
+    # Raw English warning from Vision -> provide crisp localized Khmer equivalent
+    return (
+        "សំណួររងខ្លះត្រូវបានរំលង ឬត្រូវការពិនិត្យឡើងវិញតាមរយៈ «កែសម្រួល» មុនដោះស្រាយ។",
+        cleaned,
+    )
+
+
 def _sanitize_function_def(
     raw: Any,
-    expected_name: Literal["f", "g"],
+    fallback_name: str,
 ) -> Optional[FunctionDef]:
     if not isinstance(raw, dict):
         return None
@@ -400,8 +438,12 @@ def _sanitize_function_def(
         return None
     domain_override = sanitize_domain_override(raw.get("domain_override"))
     try:
+        fn_name = validate_fn_name(raw.get("name"), fallback_name)
+    except ValueError:
+        fn_name = fallback_name
+    try:
         return FunctionDef(
-            name=expected_name,
+            name=fn_name,
             latex=latex,
             domain_override=domain_override,
         )
@@ -409,7 +451,11 @@ def _sanitize_function_def(
         return None
 
 
-def _sanitize_hints(raw_hints: Any, warnings: list[str]) -> list[StudyHint]:
+def _sanitize_hints(
+    raw_hints: Any,
+    warnings_km: list[str],
+    warnings_en: list[str],
+) -> list[StudyHint]:
     if not isinstance(raw_hints, list):
         return []
 
@@ -418,12 +464,22 @@ def _sanitize_hints(raw_hints: Any, warnings: list[str]) -> list[StudyHint]:
         if len(validated) >= MAX_HINTS_PER_REQUEST:
             break
         if not isinstance(item, dict):
-            warnings.append(f"Skipped malformed hint #{idx + 1}.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"បានរំលងទិន្នន័យគេឱ្យទី {idx + 1} ដែលមិនត្រឹមត្រូវ។",
+                f"Skipped malformed hint #{idx + 1}.",
+            )
             continue
 
         kind = str(item.get("kind", "")).strip()
         if kind not in ALLOWED_HINT_KINDS:
-            warnings.append(f"Skipped unsupported hint kind '{kind or 'unknown'}'.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                "បានរំលងទិន្នន័យគេឱ្យដែលមិនទាន់គាំទ្រ។",
+                f"Skipped unsupported hint kind '{kind or 'unknown'}'.",
+            )
             continue
 
         expr_latex = sanitize_fs_latex(item.get("expr_latex")) or None
@@ -440,10 +496,20 @@ def _sanitize_hints(raw_hints: Any, warnings: list[str]) -> list[StudyHint]:
         if kind == "raw_note" and not text_km and not expr_latex:
             continue
         if kind in ("positive_expr", "limit_given", "approx_value") and not expr_latex:
-            warnings.append(f"Skipped incomplete '{kind}' hint without expression.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                "បានរំលងទិន្នន័យគេឱ្យដែលខ្វះកន្សោមគណិតវិទ្យា។",
+                f"Skipped incomplete '{kind}' hint without expression.",
+            )
             continue
         if kind == "approx_value" and value is None:
-            warnings.append("Skipped 'approx_value' hint missing numeric value.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                "បានរំលងតម្លៃប្រហែលដែលខ្វះតម្លៃលេខ។",
+                "Skipped 'approx_value' hint missing numeric value.",
+            )
             continue
 
         try:
@@ -457,7 +523,12 @@ def _sanitize_hints(raw_hints: Any, warnings: list[str]) -> list[StudyHint]:
                 )
             )
         except ValidationError:
-            warnings.append(f"Skipped invalid hint #{idx + 1}.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"បានរំលងទិន្នន័យគេឱ្យទី {idx + 1} ដែលមិនត្រឹមត្រូវ។",
+                f"Skipped invalid hint #{idx + 1}.",
+            )
 
     return validated
 
@@ -466,23 +537,24 @@ def _sanitize_task_params(
     task_type: str,
     raw_params: Any,
     has_auxiliary: bool,
-    target_fn: Literal["f", "g"],
-) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+    target_fn: str,
+    primary_fn_name: str = "f",
+    aux_fn_name: Optional[str] = None,
+) -> tuple[Optional[dict[str, Any]], Optional[tuple[str, str]]]:
     """
     Validate and sanitize per-task `params` dict against backend task contracts.
 
-    Returns `(clean_params, warning_if_invalid)`. If `clean_params` is `None`,
-    the caller drops the task and records the returned warning.
+    Returns `(clean_params, (warning_km, warning_en) | None)`.
     """
     params = raw_params if isinstance(raw_params, dict) else {}
 
-    if task_type == "domain":
+    if task_type in ("domain", "parity", "sign_study"):
         return {}, None
 
     if task_type == "rewrite_verify":
         target = sanitize_fs_latex(params.get("target_latex"), strip_fn_lhs=True)
         if not target:
-            return None, "missing target expression for rewrite_verify"
+            return None, ("ខ្វះកន្សោមគោលដៅសម្រាប់ផ្ទៀងផ្ទាត់", "missing target expression for rewrite_verify")
         return {"target_latex": target}, None
 
     if task_type == "limits":
@@ -509,21 +581,49 @@ def _sanitize_task_params(
 
     if task_type == "relative_position":
         compare_fn = str(params.get("compare_fn", "")).strip().lower()
-        if compare_fn in ("f", "g") and (compare_fn != "g" or has_auxiliary) and compare_fn != target_fn:
+        valid_fns = {primary_fn_name, *([aux_fn_name] if has_auxiliary and aux_fn_name else [])}
+        if compare_fn in valid_fns and compare_fn != target_fn:
             return {"compare_fn": compare_fn}, None
         line = sanitize_fs_latex(params.get("line_latex"))
         if line:
             return {"line_latex": line}, None
-        return None, "missing line or comparison function for relative_position"
+        return None, ("ខ្វះសមីការបន្ទាត់សម្រាប់សិក្សាទីតាំងធៀប", "missing line or comparison function for relative_position")
 
     if task_type == "derivative_verify":
         ref = str(params.get("target_fn_ref", "")).strip().lower()
-        if ref in ("f", "g") and (ref != "g" or has_auxiliary) and ref != target_fn:
+        valid_fns = {primary_fn_name, *([aux_fn_name] if has_auxiliary and aux_fn_name else [])}
+        if ref in valid_fns and ref != target_fn:
             return {"target_fn_ref": ref}, None
         target = sanitize_fs_latex(params.get("target_latex"), strip_deriv_lhs=True)
         if target:
             return {"target_latex": target}, None
         return {}, None
+
+    if task_type == "auxiliary_derivative":
+        raw_aux_expr = params.get("expr_latex")
+        # Keep `h(x) = x g(x)` intact without stripping `h(x) =`
+        aux_expr = sanitize_fs_latex(raw_aux_expr, strip_fn_lhs=False)
+        if not aux_expr:
+            return None, ("ខ្វះកន្សោមអនុគមន៍ជំនួយ", "missing expr_latex for auxiliary_derivative")
+        clean_aux: dict[str, Any] = {"expr_latex": aux_expr}
+        raw_aux_name = str(params.get("aux_name", "")).strip().lower()
+        if re.fullmatch(r"[f-z]", raw_aux_name):
+            clean_aux["aux_name"] = raw_aux_name
+        aux_target = sanitize_fs_latex(params.get("target_latex"), strip_deriv_lhs=True)
+        if aux_target:
+            clean_aux["target_latex"] = aux_target
+        return clean_aux, None
+
+    if task_type == "area":
+        a = sanitize_fs_latex(params.get("a"), max_len=64)
+        b = sanitize_fs_latex(params.get("b"), max_len=64)
+        if not a or not b:
+            return None, ("ខ្វះព្រំដែន [a, b] សម្រាប់គណនាផ្ទៃក្រឡា", "missing bounds [a, b] for area")
+        clean_area: dict[str, Any] = {"a": a, "b": b}
+        line = sanitize_fs_latex(params.get("line_latex"))
+        if line:
+            clean_area["line_latex"] = line
+        return clean_area, None
 
     if task_type == "variation_table":
         clean_vt: dict[str, Any] = {}
@@ -538,7 +638,7 @@ def _sanitize_task_params(
         if mode == "at_x":
             x0 = sanitize_fs_latex(params.get("x0"), max_len=64)
             if not x0:
-                return None, "missing x0 for tangent_line"
+                return None, ("ខ្វះតម្លៃអាប់ស៊ីស x₀ សម្រាប់បន្ទាត់ប៉ះ", "missing x0 for tangent_line")
             return {"mode": "at_x", "x0": x0}, None
         if mode == "parallel_to":
             slope = sanitize_fs_latex(params.get("slope"), max_len=64)
@@ -547,14 +647,14 @@ def _sanitize_task_params(
             line = sanitize_fs_latex(params.get("line_latex"))
             if line:
                 return {"mode": "parallel_to", "line_latex": line}, None
-            return None, "missing slope or parallel line for tangent_line"
-        return None, f"unsupported tangent_line mode '{mode}'"
+            return None, ("ខ្វះមេគុណប្រាប់ទិស ឬបន្ទាត់ស្របសម្រាប់បន្ទាត់ប៉ះ", "missing slope or parallel line for tangent_line")
+        return None, ("ទម្រង់បន្ទាត់ប៉ះមិនគាំទ្រ", f"unsupported tangent_line mode '{mode}'")
 
     if task_type == "ivt_root":
         a = sanitize_fs_latex(params.get("a"), max_len=64)
         b = sanitize_fs_latex(params.get("b"), max_len=64)
         if not a or not b:
-            return None, "missing interval endpoints [a, b] for ivt_root"
+            return None, ("ខ្វះចន្លោះ [a, b] សម្រាប់ផ្ទៀងផ្ទាត់ឫស", "missing interval endpoints [a, b] for ivt_root")
         require_unique = (
             params["require_unique"]
             if isinstance(params.get("require_unique"), bool)
@@ -565,23 +665,26 @@ def _sanitize_task_params(
     if task_type == "evaluate_points":
         raw_points = params.get("points")
         if not isinstance(raw_points, list):
-            return None, "missing points list for evaluate_points"
+            return None, ("ខ្វះបញ្ជីចំណុចសម្រាប់គណនាតម្លៃ", "missing points list for evaluate_points")
         clean_pts = [
             s
             for s in (sanitize_fs_latex(p, max_len=48) for p in raw_points)
             if s
         ][:12]
         if not clean_pts:
-            return None, "empty points list for evaluate_points"
+            return None, ("បញ្ជីចំណុចទទេ", "empty points list for evaluate_points")
         return {"points": clean_pts}, None
 
-    return None, f"unknown task type '{task_type}'"
+    return None, ("ប្រភេទសំណួររងមិនទាន់គាំទ្រ", f"unknown task type '{task_type}'")
 
 
 def _sanitize_tasks(
     raw_tasks: Any,
     has_auxiliary: bool,
-    warnings: list[str],
+    warnings_km: list[str],
+    warnings_en: list[str],
+    primary_fn_name: str = "f",
+    aux_fn_name: Optional[str] = None,
 ) -> list[StudyTaskInput]:
     if not isinstance(raw_tasks, list):
         return []
@@ -593,7 +696,12 @@ def _sanitize_tasks(
         if len(validated) >= MAX_TASKS_PER_REQUEST:
             break
         if not isinstance(item, dict):
-            warnings.append(f"Skipped malformed sub-question #{idx + 1}.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"បានរំលងសំណួររងទី {idx + 1} ដែលមិនត្រឹមត្រូវ។",
+                f"Skipped malformed sub-question #{idx + 1}.",
+            )
             continue
 
         raw_label = str(item.get("label", "")).strip()[:64]
@@ -601,25 +709,35 @@ def _sanitize_tasks(
         task_type = str(item.get("type", "")).strip()
 
         if task_type not in CANONICAL_TASK_TYPES:
-            warnings.append(
-                f"Sub-question {display_label} ('{task_type or 'unknown'}') is not supported automatically and was skipped."
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"សំណួររង {display_label} មិនទាន់គាំទ្រដោយស្វ័យប្រវត្តិទេ ដូចនេះត្រូវបានរំលង។",
+                f"Sub-question {display_label} ('{task_type or 'unknown'}') is not supported automatically and was skipped.",
             )
             continue
 
-        raw_target_fn = str(item.get("target_fn", "f")).strip().lower()
-        target_fn: Literal["f", "g"] = (
-            "g" if raw_target_fn == "g" and has_auxiliary else "f"
-        )
+        raw_target_fn = str(item.get("target_fn", primary_fn_name)).strip().lower()
+        if has_auxiliary and aux_fn_name and raw_target_fn == aux_fn_name:
+            target_fn = aux_fn_name
+        else:
+            target_fn = primary_fn_name
 
         clean_params, param_err = _sanitize_task_params(
             task_type=task_type,
             raw_params=item.get("params"),
             has_auxiliary=has_auxiliary,
             target_fn=target_fn,
+            primary_fn_name=primary_fn_name,
+            aux_fn_name=aux_fn_name,
         )
         if clean_params is None:
-            warnings.append(
-                f"Sub-question {display_label} skipped ({param_err})."
+            err_km, err_en = param_err or ("ទិន្នន័យមិនពេញលេញ", "invalid parameters")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"សំណួររង {display_label} ត្រូវបានរំលង ({err_km})។",
+                f"Sub-question {display_label} skipped ({err_en}).",
             )
             continue
 
@@ -641,7 +759,12 @@ def _sanitize_tasks(
                 )
             )
         except ValidationError:
-            warnings.append(f"Sub-question {display_label} failed validation and was skipped.")
+            _add_warning(
+                warnings_km,
+                warnings_en,
+                f"សំណួររង {display_label} មិនអាចផ្ទៀងផ្ទាត់បានទេ ដូចនេះត្រូវបានរំលង។",
+                f"Sub-question {display_label} failed validation and was skipped.",
+            )
 
     return validated
 
@@ -664,37 +787,65 @@ def normalize_parsed_function_study(data: dict[str, Any]) -> FunctionStudyOcrRes
     if raw_status != "ok":
         return FunctionStudyOcrResult(status="no_function_study", confidence="low")
 
-    primary_fn = _sanitize_function_def(data.get("primary_function"), "f")
+    raw_top_fn_name = data.get("function_name")
+    try:
+        top_fn_name = validate_fn_name(raw_top_fn_name, "f")
+    except ValueError:
+        top_fn_name = "f"
+
+    primary_fn = _sanitize_function_def(data.get("primary_function"), top_fn_name)
     if primary_fn is None:
         return FunctionStudyOcrResult(status="no_function_study", confidence="low")
 
-    warnings: list[str] = []
+    resolved_fn_name = (
+        top_fn_name
+        if isinstance(raw_top_fn_name, str) and raw_top_fn_name.strip()
+        else primary_fn.name
+    )
+    if primary_fn.name != resolved_fn_name:
+        primary_fn = primary_fn.model_copy(update={"name": resolved_fn_name})
+
+    warnings_km: list[str] = []
+    warnings_en: list[str] = []
     raw_warnings = data.get("warnings")
     if isinstance(raw_warnings, list):
         for w in raw_warnings[:8]:
             if isinstance(w, str) and w.strip():
-                warnings.append(w.strip()[:220])
+                w_km, w_en = _localize_external_warning(w)
+                _add_warning(warnings_km, warnings_en, w_km, w_en)
 
     aux_raw = data.get("auxiliary_function")
-    aux_fn = _sanitize_function_def(aux_raw, "g")
+    default_aux_name = "h" if resolved_fn_name == "g" else "g"
+    aux_fn = _sanitize_function_def(aux_raw, default_aux_name)
     if aux_raw is not None and aux_fn is None and isinstance(aux_raw, dict) and str(aux_raw.get("latex", "")).strip():
-        warnings.append("Auxiliary function g(x) could not be sanitized cleanly.")
+        _add_warning(
+            warnings_km,
+            warnings_en,
+            f"មិនអាចអានអនុគមន៍ជំនួយ {default_aux_name}(x) បានច្បាស់លាស់ទេ។",
+            f"Auxiliary function {default_aux_name}(x) could not be sanitized cleanly.",
+        )
 
-    hints = _sanitize_hints(data.get("hints"), warnings)
+    hints = _sanitize_hints(data.get("hints"), warnings_km, warnings_en)
     tasks = _sanitize_tasks(
         data.get("tasks"),
         has_auxiliary=aux_fn is not None,
-        warnings=warnings,
+        warnings_km=warnings_km,
+        warnings_en=warnings_en,
+        primary_fn_name=resolved_fn_name,
+        aux_fn_name=aux_fn.name if aux_fn is not None else None,
     )
 
     return FunctionStudyOcrResult(
         status="ok",
         confidence=confidence,
+        function_name=resolved_fn_name,
         primary_function=primary_fn,
         auxiliary_function=aux_fn,
         hints=hints,
         tasks=tasks,
-        warnings=warnings[:12],
+        warnings=warnings_en[:12],
+        warnings_km=warnings_km[:12],
+        warnings_en=warnings_en[:12],
     )
 
 

@@ -16,6 +16,8 @@ import {
 
 interface PreSolveCardProps {
   language: Language;
+  primaryFnName?: string;
+  auxFnName?: string;
   isExpanded: boolean;
   onToggleExpand: () => void;
   primaryLatex: string;
@@ -49,6 +51,9 @@ interface PreSolveCardProps {
 
 function summarizeTaskParams(task: BuilderTaskItem): string {
   const p = task.params;
+  if (typeof p.expr_latex === "string" && p.expr_latex) {
+    return p.expr_latex;
+  }
   if (typeof p.target_latex === "string" && p.target_latex) {
     return p.target_latex;
   }
@@ -57,6 +62,13 @@ function summarizeTaskParams(task: BuilderTaskItem): string {
   }
   if (typeof p.compare_fn === "string" && p.compare_fn) {
     return `vs ${p.compare_fn}(x)`;
+  }
+  if (p.a !== undefined && p.b !== undefined) {
+    const linePart =
+      typeof p.line_latex === "string" && p.line_latex
+        ? `, ${p.line_latex}`
+        : "";
+    return `[${String(p.a)}, ${String(p.b)}]${linePart}`;
   }
   if (typeof p.line_latex === "string" && p.line_latex) {
     return p.line_latex;
@@ -67,17 +79,18 @@ function summarizeTaskParams(task: BuilderTaskItem): string {
   if (p.mode === "parallel_to" && p.slope !== undefined) {
     return `m = ${String(p.slope)}`;
   }
-  if (p.a !== undefined && p.b !== undefined) {
-    return `[${String(p.a)}, ${String(p.b)}]`;
-  }
   if (Array.isArray(p.points) && p.points.length > 0) {
     return p.points.map(String).join(", ");
   }
   return "";
 }
 
+const KHMER_CHAR_RE = /[\u1780-\u17FF]/;
+
 export function PreSolveCard({
   language,
+  primaryFnName = "f",
+  auxFnName = "g",
   isExpanded,
   onToggleExpand,
   primaryLatex,
@@ -116,6 +129,17 @@ export function PreSolveCard({
   const hasAuxValue = hasAuxiliary && trimmedAux.length > 0;
   const isSolveDisabled = isSolving || !hasPrimary;
 
+  // Never leak raw English OCR warnings into Khmer mode
+  const localizedWarnings = Array.from(
+    new Set(
+      ocrWarnings.map((w) =>
+        language === "km" && !KHMER_CHAR_RE.test(w)
+          ? t.fsScanWarningFallback
+          : w
+      )
+    )
+  );
+
   function getTaskName(type: string): string {
     const key = type as CanonicalTaskType;
     return t.fsTaskLabels[key] ?? type;
@@ -151,7 +175,7 @@ export function PreSolveCard({
           {hasPrimary && (
             <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5 text-sm text-[var(--fh-text)]">
               <MathDisplay
-                latex={`f(x) = ${trimmedPrimary}`}
+                latex={`${primaryFnName}(x) = ${trimmedPrimary}`}
                 className="whitespace-nowrap"
               />
             </div>
@@ -160,7 +184,7 @@ export function PreSolveCard({
           {hasAuxValue && (
             <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-sm text-[var(--fh-text)]">
               <MathDisplay
-                latex={`g(x) = ${trimmedAux}`}
+                latex={`${auxFnName}(x) = ${trimmedAux}`}
                 className="whitespace-nowrap"
               />
             </div>
@@ -169,7 +193,7 @@ export function PreSolveCard({
       )}
 
       {/* Subtle Flat OCR Review Notice (shown when confidence is low or warnings exist) */}
-      {(ocrReviewNotice || ocrWarnings.length > 0) && (
+      {(ocrReviewNotice || localizedWarnings.length > 0) && (
         <div
           role="status"
           className="mt-3 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-2.5"
@@ -177,12 +201,12 @@ export function PreSolveCard({
           <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
             {t.fsScanLowConfidenceNotice}
           </p>
-          {ocrWarnings.length > 0 && (
+          {localizedWarnings.length > 0 && (
             <ul className="mt-1.5 flex flex-col gap-1 border-t border-[var(--fh-border)]/70 pt-1.5">
-              {ocrWarnings.map((warning, idx) => (
+              {localizedWarnings.map((warning, idx) => (
                 <li
                   key={idx}
-                  className="break-words text-[11px] text-[var(--fh-muted)]"
+                  className="khmer-safe break-words text-[11px] text-[var(--fh-muted)]"
                 >
                   • {warning}
                 </li>
@@ -199,10 +223,10 @@ export function PreSolveCard({
           <div className="flex flex-col gap-2">
             <VisualMathField
               ref={primaryFieldRef}
-              prefixLatex="f(x) ="
+              prefixLatex={`${primaryFnName}(x) =`}
               value={primaryLatex}
               placeholder={t.fsPrimaryFnPlaceholder}
-              ariaLabel="f(x)"
+              ariaLabel={`${primaryFnName}(x)`}
               isActive={isPrimaryActive}
               onChange={onPrimaryLatexChange}
               onActivate={onActivatePrimaryFn}
@@ -234,10 +258,10 @@ export function PreSolveCard({
             {hasAuxiliary && (
               <VisualMathField
                 ref={auxFieldRef}
-                prefixLatex="g(x) ="
+                prefixLatex={`${auxFnName}(x) =`}
                 value={auxLatex}
                 placeholder={t.fsAuxFnPlaceholder}
-                ariaLabel="g(x)"
+                ariaLabel={`${auxFnName}(x)`}
                 isActive={isAuxActive}
                 onChange={onAuxLatexChange}
                 onActivate={onActivateAuxFn}

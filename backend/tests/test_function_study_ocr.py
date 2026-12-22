@@ -539,3 +539,97 @@ def test_function_study_ocr_rate_limiter_triggers_429_after_10_requests(
         json={"image_base64": SAMPLE_IMAGE_B64, "mime_type": "image/jpeg"},
     )
     assert other.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 7. Batch A: function_name="g", 4 New BacII Tasks & Localized Khmer Warnings
+# ---------------------------------------------------------------------------
+def test_ocr_preserves_function_name_g_new_tasks_and_localizes_warnings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fs_gemini(
+        monkeypatch,
+        _MockResponse(
+            200,
+            _gemini_json_body(
+                {
+                    "status": "ok",
+                    "confidence": "high",
+                    "function_name": "g",
+                    "primary_function": {
+                        "name": "g",
+                        "latex": r"g(x) = \ln\left(\frac{-x - 3}{x - 3}\right)",
+                        "domain_override": None,
+                    },
+                    "auxiliary_function": None,
+                    "hints": [],
+                    "tasks": [
+                        {"id": "t1", "label": "1", "target_fn": "g", "type": "domain", "params": {}},
+                        {"id": "t2", "label": "2", "target_fn": "g", "type": "parity", "params": {}},
+                        {"id": "t3", "label": "3", "target_fn": "g", "type": "sign_study", "params": {}},
+                        {
+                            "id": "t4",
+                            "label": "4",
+                            "target_fn": "g",
+                            "type": "auxiliary_derivative",
+                            "params": {"aux_name": "h", "expr_latex": "h(x) = x g(x)"},
+                        },
+                        {
+                            "id": "t5",
+                            "label": "5",
+                            "target_fn": "g",
+                            "type": "area",
+                            "params": {"a": "0", "b": "1"},
+                        },
+                        {
+                            "id": "t6",
+                            "label": "6",
+                            "target_fn": "g",
+                            "type": "unsupported_mystery_task",
+                            "params": {},
+                        },
+                    ],
+                    "warnings": ["Skipped an extra graph sketch question."],
+                }
+            ),
+        ),
+    )
+
+    resp = client.post(
+        "/api/ocr/function-study",
+        json={"image_base64": SAMPLE_IMAGE_B64, "mime_type": "image/jpeg"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["function_name"] == "g"
+    assert body["primary_function"]["name"] == "g"
+    assert [t["type"] for t in body["tasks"]] == [
+        "domain",
+        "parity",
+        "sign_study",
+        "auxiliary_derivative",
+        "area",
+    ]
+    # All Khmer warnings must contain Khmer characters (never leak raw English!)
+    assert len(body["warnings_km"]) >= 2
+    for w_km in body["warnings_km"]:
+        assert any("\u1780" <= ch <= "\u17FF" for ch in w_km)
+
+    # Pipe OCR output straight into POST /api/function-study -> 200 solved!
+    solve_resp = client.post(
+        "/api/function-study",
+        json={
+            "function_name": body["function_name"],
+            "primary_function": body["primary_function"],
+            "auxiliary_function": body.get("auxiliary_function"),
+            "hints": body["hints"],
+            "tasks": body["tasks"],
+        },
+    )
+    assert solve_resp.status_code == 200
+    solved = solve_resp.json()
+    assert solved["status"] == "solved"
+    assert solved["function_name"] == "g"
+    assert r"\\log" not in json.dumps(solved)
+
