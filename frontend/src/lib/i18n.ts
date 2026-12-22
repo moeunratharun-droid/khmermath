@@ -71,6 +71,7 @@ export interface UiStrings {
   conicBackButton: string;
   conicConditionsHeading: string;
   conicSwitchToEquationButton: string;
+  conicAllQuestionsAdded: string;
   conicQuestionTitles: {
     parabola: {
       standard_equation: string;
@@ -366,6 +367,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     conicBackButton: "ត្រឡប់ក្រោយ",
     conicConditionsHeading: "ទិន្នន័យដែលបានស្កេន",
     conicSwitchToEquationButton: "បញ្ចូលសមីការវិញ",
+    conicAllQuestionsAdded: "បានបន្ថែមសំណួរទាំងអស់ហើយ",
     conicQuestionTitles: {
       parabola: {
         standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
@@ -660,6 +662,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     conicBackButton: "Back",
     conicConditionsHeading: "Extracted Givens",
     conicSwitchToEquationButton: "Switch to equation",
+    conicAllQuestionsAdded: "All questions added",
     conicQuestionTitles: {
       parabola: {
         standard_equation: "Convert to standard equation",

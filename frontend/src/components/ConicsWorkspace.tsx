@@ -58,6 +58,25 @@ function getDefaultQuestionsForType(conicType: ConicType): ConicQuestionId[] {
   return ["standard_equation", "elements", "directrix_or_asymptotes", "graph"];
 }
 
+function getSupportedQuestionsForType(
+  conicType: ConicType,
+  hasUnknownQueries: boolean
+): ConicQuestionId[] {
+  const base: ConicQuestionId[] =
+    conicType === "parabola"
+      ? ["standard_equation", "elements", "directrix_or_asymptotes", "graph"]
+      : conicType === "ellipse"
+        ? ["standard_equation", "elements", "eccentricity", "graph"]
+        : [
+            "standard_equation",
+            "elements",
+            "directrix_or_asymptotes",
+            "eccentricity",
+            "graph",
+          ];
+  return hasUnknownQueries ? [...base, "unknown_points"] : base;
+}
+
 function stripOuterBoxed(latex: string): string {
   const s = latex.trim();
   const match = s.match(/^\\boxed\{([\s\S]*)\}$/);
@@ -111,8 +130,14 @@ export const ConicsWorkspace = forwardRef<
   const [isSolving, setIsSolving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [solution, setSolution] = useState<ConicSolveResponse | null>(null);
+  const [isQuestionPickerOpen, setIsQuestionPickerOpen] = useState(false);
 
   const activeQuestions = questionsByType[conicType];
+  const hasUnknownQueries = Boolean(conditions?.unknown_point_queries?.length);
+  const availableQuestionsToAdd = useMemo(() => {
+    const supported = getSupportedQuestionsForType(conicType, hasUnknownQueries);
+    return supported.filter((qid) => !activeQuestions.includes(qid));
+  }, [activeQuestions, conicType, hasUnknownQueries]);
 
   useImperativeHandle(ref, () => ({
     insertLatex(latex: string) {
@@ -130,6 +155,7 @@ export const ConicsWorkspace = forwardRef<
       setSolution(null);
       setErrorMessage(null);
       setEntryTab("manual");
+      setIsQuestionPickerOpen(false);
     },
   }));
 
@@ -259,6 +285,23 @@ export const ConicsWorkspace = forwardRef<
       ...prev,
       [conicType]: prev[conicType].filter((item) => item !== qid),
     }));
+  }
+
+  function handleAddQuestion(qid: ConicQuestionId) {
+    setErrorMessage(null);
+    const remainingCount = availableQuestionsToAdd.filter(
+      (item) => item !== qid
+    ).length;
+    setQuestionsByType((prev) => {
+      if (prev[conicType].includes(qid)) return prev;
+      return {
+        ...prev,
+        [conicType]: [...prev[conicType], qid],
+      };
+    });
+    if (remainingCount === 0) {
+      setIsQuestionPickerOpen(false);
+    }
   }
 
   function handleSwitchBackToEquation() {
@@ -877,38 +920,8 @@ export const ConicsWorkspace = forwardRef<
               />
             )}
 
-            {/* Full-Width `ដោះស្រាយ` Button Between Input Box and `សំណួរ` */}
-            <button
-              type="button"
-              disabled={isSolving || activeQuestions.length === 0}
-              onClick={() => void handleSolve()}
-              className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F4F4F5] dark:text-[#09090B]"
-            >
-              {isSolving ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                  />
-                  <span>{t.fsSolvingButton}</span>
-                </>
-              ) : (
-                <span>{t.fsSolveButton}</span>
-              )}
-            </button>
-
-            {/* Inline Bilingual Error Banner */}
-            {errorMessage && (
-              <div
-                role="alert"
-                className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
-              >
-                {errorMessage}
-              </div>
-            )}
-
-            {/* Non-Expanding Hairline-Separated `សំណួរ` List with Count & Bare `×` Remove Buttons */}
-            <section className="flex flex-col gap-2 pt-1">
+            {/* Non-Expanding Hairline-Separated `សំណួរ` List + Dashed `+ បន្ថែមសំណួរ` + Bottom `ដោះស្រាយ` */}
+            <section className="flex flex-col gap-2.5 pt-1">
               <div className="flex items-baseline justify-between gap-2 px-0.5">
                 <h2 className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
                   {t.vecQuestionsHeading}
@@ -918,31 +931,114 @@ export const ConicsWorkspace = forwardRef<
                 </span>
               </div>
 
-              <ol className="flex flex-col divide-y divide-[var(--fh-border)] border-y border-[var(--fh-border)]">
-                {activeQuestions.map((qid, idx) => (
-                  <li
-                    key={qid}
-                    className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 py-1"
-                  >
-                    <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm text-[var(--fh-text)]">
-                      <span className="shrink-0 font-bold text-[var(--fh-text)]">
-                        {idx + 1}.
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {questionTitlesMap[qid]}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveQuestion(qid)}
-                      aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
+              {activeQuestions.length > 0 ? (
+                <ol className="flex flex-col divide-y divide-[var(--fh-border)] border-y border-[var(--fh-border)]">
+                  {activeQuestions.map((qid, idx) => (
+                    <li
+                      key={qid}
+                      className="flex min-h-[44px] min-w-0 items-center justify-between gap-2 py-1"
                     >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ol>
+                      <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm text-[var(--fh-text)]">
+                        <span className="shrink-0 font-bold text-[var(--fh-text)]">
+                          {idx + 1}.
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {questionTitlesMap[qid]}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQuestion(qid)}
+                        aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="khmer-safe border-y border-[var(--fh-border)] py-3 text-xs text-[var(--fh-muted)]">
+                  {t.vecEmptyQuestionsHint}
+                </p>
+              )}
+
+              {/* Full-Width Dashed `+ បន្ថែមសំណួរ` Button (matching VectorWorkspace.tsx) */}
+              <button
+                type="button"
+                disabled={availableQuestionsToAdd.length === 0}
+                aria-expanded={
+                  isQuestionPickerOpen && availableQuestionsToAdd.length > 0
+                }
+                onClick={() => {
+                  closeKeypad();
+                  setIsQuestionPickerOpen((prev) => !prev);
+                }}
+                className="khmer-safe inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-dashed border-[var(--fh-border)] bg-transparent px-4 text-xs font-bold text-[#0075ff] transition-colors hover:border-[#0075ff] hover:bg-[#0075ff]/5 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#ffffff] dark:hover:border-[#ffffff] dark:hover:bg-[#ffffff]/5"
+              >
+                {availableQuestionsToAdd.length === 0
+                  ? t.conicAllQuestionsAdded
+                  : t.vecAddQuestionButton}
+              </button>
+
+              {/* Inline Hairline Picker for Remaining Supported Conic Questions */}
+              {isQuestionPickerOpen && availableQuestionsToAdd.length > 0 && (
+                <ul className="flex flex-col divide-y divide-[var(--fh-border)] rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+                  {availableQuestionsToAdd.map((qid) => (
+                    <li key={qid}>
+                      <button
+                        type="button"
+                        onClick={() => handleAddQuestion(qid)}
+                        className="khmer-safe flex min-h-[44px] w-full items-center gap-2 px-3.5 text-left text-sm font-medium text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-[0.99] dark:hover:text-[#ffffff]"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 font-bold text-[#0075ff] dark:text-[#ffffff]"
+                        >
+                          +
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {questionTitlesMap[qid]}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Inline Bilingual Error Banner */}
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              {/* Full-Width Solid `ដោះស្រាយ` Button at Bottom (matching VectorWorkspace.tsx) */}
+              <button
+                type="button"
+                disabled={
+                  isSolving ||
+                  activeQuestions.length === 0 ||
+                  (inputMode === "equation" && equation.trim().length === 0)
+                }
+                onClick={() => void handleSolve()}
+                className="khmer-safe mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+              >
+                {isSolving ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    />
+                    <span>{t.fsSolvingButton}</span>
+                  </>
+                ) : (
+                  <span>{t.fsSolveButton}</span>
+                )}
+              </button>
             </section>
           </>
         )}
