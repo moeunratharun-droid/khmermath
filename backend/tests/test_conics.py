@@ -269,7 +269,74 @@ def test_conditions_mode_focus_directrix_and_ellipse_center_vertex_focus():
 
 
 # ---------------------------------------------------------------------------
-# 4. Invalid / Degenerate Conic Rejection (Bilingual HTTP 400 — Never 500)
+# 4. Cross-Term (`xy`) Implicit Multiplication & Cancellation Regression Tests
+# ---------------------------------------------------------------------------
+
+def test_cancelling_xy_cross_term_solves_vertical_hyperbola():
+    """(2x - 3y)^2 = 6(3y^2 - 2xy - 6) expands & cancels -12xy -> y^2/4 - x^2/9 = 1."""
+    res = client.post(
+        "/api/conics/solve",
+        json={
+            "conic_type": "hyperbola",
+            "input_mode": "equation",
+            "equation": "(2x - 3y)^2 = 6(3y^2 - 2xy - 6)",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "solved"
+    assert body["conic_type"] == "hyperbola"
+    assert body["orientation"] == "vertical"
+    assert body["verified"] is True
+    assert body["standard_equation_latex"] == r"\frac{y^2}{4} - \frac{x^2}{9} = 1"
+    assert body["parameters"]["a"] == "2"
+    assert body["parameters"]["b"] == "3"
+    assert body["parameters"]["c"] == r"\sqrt{13}"
+
+    std_blk = next(b for b in body["blocks"] if b["question_id"] == "standard_equation")
+    # Verify expansion step with -12xy on both sides is shown cleanly
+    assert any(
+        s["connector_km"] == "គេបាន" and "12 x y" in s["formal_latex"]
+        for s in std_blk["steps"]
+    )
+    # Verify sequential step numbering (1, 2, 3, ...)
+    assert [s["step_number"] for s in std_blk["steps"]] == list(
+        range(1, len(std_blk["steps"]) + 1)
+    )
+
+
+def test_non_cancelling_xy_and_invalid_vars_rejected_cleanly():
+    # Non-cancelling xy -> rejected as rotated conic (NOT unknown identifier 'xy')
+    res_xy = client.post(
+        "/api/conics/solve",
+        json={"input_mode": "equation", "equation": "x^2 + xy + y^2 = 1"},
+    )
+    assert res_xy.status_code == 400
+    body_xy = res_xy.json()
+    assert "xy" in body_xy["message_km"]
+    assert "rotated" in body_xy["message_en"].lower()
+
+    # Non-cancelling yx -> also parsed as x*y and rejected as rotated conic
+    res_yx = client.post(
+        "/api/conics/solve",
+        json={"input_mode": "equation", "equation": "x^2 + 2yx + y^2 = 1"},
+    )
+    assert res_yx.status_code == 400
+    assert "rotated" in res_yx.json()["message_en"].lower()
+
+    # Genuinely invalid variables (`a`, `z`, `t`, `k`) still rejected cleanly
+    for bad_var_eq in ("x^2 + a*y^2 = 1", "x^2 + z^2 = 1", "t^2 - y^2 = 4", "kx^2 + y^2 = 1"):
+        res_v = client.post(
+            "/api/conics/solve",
+            json={"input_mode": "equation", "equation": bad_var_eq},
+        )
+        assert res_v.status_code == 400
+        assert res_v.json()["message_km"]
+        assert "only use variables x and y" in res_v.json()["message_en"]
+
+
+# ---------------------------------------------------------------------------
+# 5. Invalid / Degenerate Conic Rejection (Bilingual HTTP 400 — Never 500)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(

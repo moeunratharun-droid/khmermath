@@ -231,6 +231,16 @@ def _parse_equation_side(fragment: str) -> sp.Expr:
         ) from None
 
     py = py.replace(r"\pi", "pi").replace("{", "(").replace("}", ")")
+    # Support implicit multiplication for adjacent x/y variables (`2xy`, `-12xy`, `xy`, `yx`)
+    # and adjacent variable-parenthesis products (`x(x-1)`, `)(`), while preserving
+    # unknown identifiers like `a`, `z`, `t`, `k`, `ax`, `xyz` so they are rejected cleanly.
+    py = re.sub(
+        r"(?<![a-zA-Z_])([xy]{2,})(?![a-zA-Z_])",
+        lambda m: "*".join(m.group(1)),
+        py,
+    )
+    py = re.sub(r"\)\s*\(", ")*(", py)
+    py = re.sub(r"(?<![a-zA-Z_])([xy])\s*\(", r"\1*(", py)
     py = _decimals_to_rationals(py)
     stripped = re.sub(r"Rational\('\d+\.\d+'\)", "1", py)
     if not re.fullmatch(r"[0-9a-zA-Z+\-*/^().\s]+", stripped):
@@ -248,7 +258,7 @@ def _parse_equation_side(fragment: str) -> sp.Expr:
         val = parse_expr(
             py,
             local_dict={"x": _X, "y": _Y, "sqrt": sp.sqrt, "pi": sp.pi},
-            global_dict=_SAFE_GLOBALS,
+            global_dict=dict(_SAFE_GLOBALS),
             transformations=_TRANSFORMATIONS,
             evaluate=True,
         )
@@ -559,6 +569,33 @@ def _solve_from_equation(
         )
     ]
 
+    # Show explicit expansion/cancellation step when either side expands (e.g. cancelling xy terms)
+    lhs_exp = sp.expand(lhs)
+    rhs_exp = sp.expand(rhs)
+    exp_tex = f"{sp.latex(lhs_exp)} = {sp.latex(rhs_exp)}"
+    if exp_tex != in_tex:
+        had_cancelling_xy = (
+            sp.Poly(lhs_exp, _X, _Y).coeff_monomial(_X * _Y) != 0
+            or sp.Poly(rhs_exp, _X, _Y).coeff_monomial(_X * _Y) != 0
+        )
+        steps.append(
+            _step(
+                len(steps) + 1,
+                exp_tex,
+                connector_km="គេបាន",
+                explanation_km=(
+                    "ពន្លាតអង្គទាំងពីរ រួចទូទាត់តួ xy ដែលស្មើគ្នានៅអង្គទាំងពីរ។"
+                    if had_cancelling_xy
+                    else "ពន្លាតអង្គទាំងពីរនៃសមីការ។"
+                ),
+                explanation_en=(
+                    "Expand both sides and cancel the matching xy cross-terms."
+                    if had_cancelling_xy
+                    else "Expand both sides of the equation."
+                ),
+            )
+        )
+
     # Case A: Parabola (exactly one of A, C is 0)
     if A == 0 or C == 0:
         if requested_type and requested_type != "parabola":
@@ -595,7 +632,7 @@ def _solve_from_equation(
             if e1 != 0 or f1 != 0 or C != 1:
                 steps.append(
                     _step(
-                        2,
+                        len(steps) + 1,
                         rf"\Leftrightarrow {_shifted_sq('y', k)} = {_tex(four_p)}x{_signed_const(rhs_const)}",
                         is_continuation=True,
                         explanation_km="បំពេញជាការេចំពោះអថេរ y ដើម្បីរកទម្រង់ស្តង់ដា (y - k)² = 4p(x - h) ។",
@@ -637,7 +674,7 @@ def _solve_from_equation(
             if d1 != 0 or f1 != 0 or A != 1:
                 steps.append(
                     _step(
-                        2,
+                        len(steps) + 1,
                         rf"\Leftrightarrow {_shifted_sq('x', h)} = {_tex(four_p)}y{_signed_const(rhs_const)}",
                         is_continuation=True,
                         explanation_km="បំពេញជាការេចំពោះអថេរ x ដើម្បីរកទម្រង់ស្តង់ដា (x - h)² = 4p(y - k) ។",
@@ -737,7 +774,7 @@ def _solve_from_equation(
         c_prefix = "" if C == 1 else _tex(C)
         steps.append(
             _step(
-                2,
+                len(steps) + 1,
                 rf"\Leftrightarrow {a_prefix}{_shifted_sq('x', h)} + {c_prefix}{_shifted_sq('y', k)} = {_tex(R)}",
                 is_continuation=True,
                 explanation_km="ផ្ដុំតួ x និង y រួចបំពេញជាការេពេញលេញ។",
@@ -746,7 +783,7 @@ def _solve_from_equation(
         )
         steps.append(
             _step(
-                3,
+                len(steps) + 1,
                 rf"\Leftrightarrow {std_tex}",
                 is_continuation=True,
                 explanation_km=f"ចែកអង្គទាំងពីរនឹង {_tex(R)} ដើម្បីបានទម្រង់ស្តង់ដាអេលីប។",
@@ -755,7 +792,7 @@ def _solve_from_equation(
         )
         steps.append(
             _step(
-                4,
+                len(steps) + 1,
                 rf"\text{{ដោយផ្ចិតត្រង់ }} I\left({_tex(h)},\; {_tex(k)}\right) \Rightarrow h = {_tex(h)},\; k = {_tex(k)},\; a = {_tex(a_val)},\; b = {_tex(b_val)},\; c = \sqrt{{a^2 - b^2}} = {_tex(c_val)}",
                 connector_km="គេបាន",
                 explanation_km="ទាញយកផ្ចិត (h, k), កន្លះអ័ក្សធំ a, កន្លះអ័ក្សតូច b និង c = √(a² - b²) ។",
@@ -764,7 +801,7 @@ def _solve_from_equation(
         )
         steps.append(
             _step(
-                5,
+                len(steps) + 1,
                 rf"\boxed{{{std_tex}}}",
                 connector_km="ដូច្នេះ",
                 explanation_km="សមីការស្តង់ដានៃអេលីប។",
@@ -822,7 +859,7 @@ def _solve_from_equation(
 
     steps.append(
         _step(
-            2,
+            len(steps) + 1,
             rf"\Leftrightarrow {lead_tex} - {trail_tex} = {_tex(R)}",
             is_continuation=True,
             explanation_km="ផ្ដុំតួ x និង y រួចបំពេញជាការេពេញលេញ។",
@@ -831,7 +868,7 @@ def _solve_from_equation(
     )
     steps.append(
         _step(
-            3,
+            len(steps) + 1,
             rf"\Leftrightarrow {std_tex}",
             is_continuation=True,
             explanation_km=f"ចែកអង្គទាំងពីរនឹង {_tex(R)} ដើម្បីបានទម្រង់ស្តង់ដាអ៊ីពែបូល។",
@@ -840,7 +877,7 @@ def _solve_from_equation(
     )
     steps.append(
         _step(
-            4,
+            len(steps) + 1,
             rf"\text{{ដោយផ្ចិតត្រង់ }} I\left({_tex(h)},\; {_tex(k)}\right) \Rightarrow h = {_tex(h)},\; k = {_tex(k)},\; a = {_tex(a_val)},\; b = {_tex(b_val)},\; c = \sqrt{{a^2 + b^2}} = {_tex(c_val)}",
             connector_km="គេបាន",
             explanation_km="ទាញយកផ្ចិត (h, k), a, b និង c = √(a² + b²) ។",
@@ -849,7 +886,7 @@ def _solve_from_equation(
     )
     steps.append(
         _step(
-            5,
+            len(steps) + 1,
             rf"\boxed{{{std_tex}}}",
             connector_km="ដូច្នេះ",
             explanation_km="សមីការស្តង់ដានៃអ៊ីពែបូល។",
