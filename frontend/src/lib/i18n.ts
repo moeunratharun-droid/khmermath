@@ -56,6 +56,47 @@ export interface UiStrings {
   modeSolve: string;
   modeFunctionStudy: string;
   modeVectors: string;
+  modeConics: string;
+  conicTypeLabels: {
+    parabola: string;
+    ellipse: string;
+    hyperbola: string;
+  };
+  conicScanHeading: string;
+  conicScanReadingStatus: string;
+  conicScanSuccessBanner: string;
+  conicEquationPlaceholder: string;
+  conicEmptyEquationError: string;
+  conicNoQuestionsError: string;
+  conicBackButton: string;
+  conicConditionsHeading: string;
+  conicSwitchToEquationButton: string;
+  conicQuestionTitles: {
+    parabola: {
+      standard_equation: string;
+      elements: string;
+      directrix_or_asymptotes: string;
+      eccentricity: string;
+      unknown_points: string;
+      graph: string;
+    };
+    ellipse: {
+      standard_equation: string;
+      elements: string;
+      directrix_or_asymptotes: string;
+      eccentricity: string;
+      unknown_points: string;
+      graph: string;
+    };
+    hyperbola: {
+      standard_equation: string;
+      elements: string;
+      directrix_or_asymptotes: string;
+      eccentricity: string;
+      unknown_points: string;
+      graph: string;
+    };
+  };
   menuButtonLabel: string;
   menuLanguageLabel: string;
   menuThemeLabel: string;
@@ -309,6 +350,48 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     modeSolve: "គណនា",
     modeFunctionStudy: "សិក្សាអនុគមន៍",
     modeVectors: "វ៉ិចទ័រ",
+    modeConics: "កោនិក",
+    conicTypeLabels: {
+      parabola: "ប៉ារ៉ាបូល",
+      ellipse: "អេលីប",
+      hyperbola: "អ៊ីពែបូល",
+    },
+    conicScanHeading: "ស្កេនលំហាត់កោនិក",
+    conicScanReadingStatus: "កំពុងអានលំហាត់កោនិក...",
+    conicScanSuccessBanner:
+      "បានស្កេនរួចរាល់ — សូមពិនិត្យសញ្ញា (+) / (-) និងទិន្នន័យមុនពេលដោះស្រាយ",
+    conicEquationPlaceholder: "វាយបញ្ចូលសមីការ",
+    conicEmptyEquationError: "សូមបញ្ចូលសមីការកោនិកជាមុនសិន។",
+    conicNoQuestionsError: "សូមរក្សាយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
+    conicBackButton: "ត្រឡប់ក្រោយ",
+    conicConditionsHeading: "ទិន្នន័យដែលបានស្កេន",
+    conicSwitchToEquationButton: "បញ្ចូលសមីការវិញ",
+    conicQuestionTitles: {
+      parabola: {
+        standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
+        elements: "កំពូល កំណុំ និងអ័ក្សឆ្លុះ",
+        directrix_or_asymptotes: "បន្ទាត់ដេរិកទ្រីស",
+        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
+        graph: "ក្រាហ្វប៉ារ៉ាបូល",
+      },
+      ellipse: {
+        standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
+        elements: "ផ្ចិត កំពូល និងកំណុំ",
+        directrix_or_asymptotes: "បន្ទាត់ដេរិកទ្រីស",
+        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
+        graph: "ក្រាហ្វអេលីប",
+      },
+      hyperbola: {
+        standard_equation: "បំប្លែងទៅជាសមីការស្តង់ដារ",
+        elements: "ផ្ចិត កំពូល និងកំណុំ",
+        directrix_or_asymptotes: "សមីការអាស៊ីមតូត",
+        eccentricity: "ភាពអ៊ិចសង់ទ្រីស៊ីតេ",
+        unknown_points: "រកកូអរដោនេចំណុចលើកោនិក",
+        graph: "ក្រាហ្វអ៊ីពែបូល",
+      },
+    },
     menuButtonLabel: "ម៉ឺនុយ",
     menuLanguageLabel: "ភាសា",
     menuThemeLabel: "រូបរាង",
@@ -561,6 +644,48 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     modeSolve: "Solve",
     modeFunctionStudy: "Function Study",
     modeVectors: "Vectors",
+    modeConics: "Conics",
+    conicTypeLabels: {
+      parabola: "Parabola",
+      ellipse: "Ellipse",
+      hyperbola: "Hyperbola",
+    },
+    conicScanHeading: "Scan Conics Exercise",
+    conicScanReadingStatus: "Reading conics exercise...",
+    conicScanSuccessBanner:
+      "Scan complete — please verify (+) / (-) signs and givens before solving",
+    conicEquationPlaceholder: "Enter equation",
+    conicEmptyEquationError: "Please enter a conic equation first.",
+    conicNoQuestionsError: "Keep at least 1 question before solving.",
+    conicBackButton: "Back",
+    conicConditionsHeading: "Extracted Givens",
+    conicSwitchToEquationButton: "Switch to equation",
+    conicQuestionTitles: {
+      parabola: {
+        standard_equation: "Convert to standard equation",
+        elements: "Vertex, focus & axis of symmetry",
+        directrix_or_asymptotes: "Directrix",
+        eccentricity: "Eccentricity",
+        unknown_points: "Find unknown point coordinate",
+        graph: "Parabola graph",
+      },
+      ellipse: {
+        standard_equation: "Convert to standard equation",
+        elements: "Center, vertices & foci",
+        directrix_or_asymptotes: "Directrices",
+        eccentricity: "Eccentricity",
+        unknown_points: "Find unknown point coordinate",
+        graph: "Ellipse graph",
+      },
+      hyperbola: {
+        standard_equation: "Convert to standard equation",
+        elements: "Center, vertices & foci",
+        directrix_or_asymptotes: "Asymptotes",
+        eccentricity: "Eccentricity",
+        unknown_points: "Find unknown point coordinate",
+        graph: "Hyperbola graph",
+      },
+    },
     menuButtonLabel: "Menu",
     menuLanguageLabel: "Language",
     menuThemeLabel: "Theme",

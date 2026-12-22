@@ -1118,3 +1118,355 @@ export async function scanVectorProblem(
     globalThis.clearTimeout(timeoutId);
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Grade 12 Conics (`កោនិក`) API (`POST /api/conics/solve` & `POST /api/conics/scan`)
+ * Matches `backend/app/solvers/conics/schemas.py` 1:1.
+ * ------------------------------------------------------------------------- */
+
+export type ConicType = "parabola" | "ellipse" | "hyperbola";
+export type ConicInputMode = "equation" | "conditions";
+export type ConicOrientation = "horizontal" | "vertical";
+export type ConicQuestionId =
+  | "standard_equation"
+  | "elements"
+  | "directrix_or_asymptotes"
+  | "eccentricity"
+  | "unknown_points"
+  | "graph";
+
+export interface ConicPointInput {
+  label?: string | null;
+  x: number | string;
+  y: number | string;
+}
+
+export interface UnknownPointQuery {
+  label: string;
+  x: number | string;
+  y: number | string;
+  unknown_var?: string | null;
+}
+
+export interface DirectrixInput {
+  axis: "x" | "y";
+  value: number | string;
+}
+
+export interface ConicConditionsInput {
+  orientation?: ConicOrientation | null;
+  vertex?: ConicPointInput | null;
+  center?: ConicPointInput | null;
+  focus?: ConicPointInput | null;
+  vertices?: ConicPointInput[] | null;
+  foci?: ConicPointInput[] | null;
+  co_vertex?: ConicPointInput | null;
+  directrix?: DirectrixInput | null;
+  passing_point?: ConicPointInput | null;
+  passing_points?: ConicPointInput[] | null;
+  a?: number | string | null;
+  b?: number | string | null;
+  c?: number | string | null;
+  p?: number | string | null;
+  eccentricity?: number | string | null;
+  major_axis_length?: number | string | null;
+  minor_axis_length?: number | string | null;
+  asymptote_slope?: number | string | null;
+  unknown_point_queries?: UnknownPointQuery[];
+}
+
+export interface ConicSolveRequest {
+  conic_type?: ConicType | null;
+  input_mode: ConicInputMode;
+  equation?: string | null;
+  conditions?: ConicConditionsInput | null;
+  unknown_point_queries?: UnknownPointQuery[];
+  requested_questions?: ConicQuestionId[] | null;
+}
+
+export interface ConicQuestionBlock {
+  question_id: ConicQuestionId;
+  title_km: string;
+  title_en: string;
+  steps: VectorSolutionStep[];
+  final_answer_latex: string;
+}
+
+export interface ConicGraphPoint {
+  label: string;
+  x: number;
+  y: number;
+  latex: string;
+  role: "vertex" | "center" | "focus" | "co_vertex" | "given" | "solved";
+}
+
+export interface ConicGraphLine {
+  axis: "x" | "y";
+  value: number;
+  latex: string;
+}
+
+export interface ConicGraphAsymptote {
+  slope: number;
+  intercept: number;
+  latex: string;
+}
+
+export interface ConicGraphViewport {
+  x_min: number;
+  x_max: number;
+  y_min: number;
+  y_max: number;
+}
+
+export interface ConicGraphPayload {
+  conic_type: ConicType;
+  orientation: ConicOrientation;
+  center: [number, number];
+  p?: number | null;
+  a?: number | null;
+  b?: number | null;
+  c?: number | null;
+  eccentricity?: number | null;
+  vertices: ConicGraphPoint[];
+  co_vertices: ConicGraphPoint[];
+  foci: ConicGraphPoint[];
+  directrix?: ConicGraphLine | null;
+  axis_of_symmetry: ConicGraphLine;
+  asymptotes: ConicGraphAsymptote[];
+  notable_points: ConicGraphPoint[];
+  viewport: ConicGraphViewport;
+}
+
+export interface ConicSolveResponse {
+  status: "solved" | "error";
+  conic_type?: ConicType | null;
+  orientation?: ConicOrientation | null;
+  verified: boolean;
+  standard_equation_latex?: string | null;
+  general_equation_latex?: string | null;
+  parameters: Record<string, unknown>;
+  blocks: ConicQuestionBlock[];
+  graph?: ConicGraphPayload | null;
+  message_km?: string | null;
+  message_en?: string | null;
+}
+
+export type ConicSolveApiResult =
+  | {
+      ok: true;
+      data: ConicSolveResponse;
+    }
+  | {
+      ok: false;
+      httpStatus: number;
+      messageKm: string;
+      messageEn: string;
+    };
+
+export interface ConicScanResponse {
+  conic_type?: ConicType | null;
+  input_mode: ConicInputMode;
+  equation?: string | null;
+  conditions?: ConicConditionsInput | null;
+  requested_questions: ConicQuestionId[];
+  notes?: string | null;
+}
+
+export type ConicScanApiResult =
+  | {
+      ok: true;
+      data: ConicScanResponse;
+      previewUrl: string;
+    }
+  | {
+      ok: false;
+      httpStatus: number;
+      previewUrl?: string;
+      messageKm: string;
+      messageEn: string;
+    };
+
+/**
+ * Call `POST /api/conics/solve` to solve a Grade 12 Conics problem via SymPy.
+ */
+export async function solveConics(
+  payload: ConicSolveRequest,
+  timeoutMs: number = 20000
+): Promise<ConicSolveApiResult> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/conics/solve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      } else if (Array.isArray(errObj.detail) && errObj.detail.length > 0) {
+        const firstMsg = errObj.detail[0]?.msg;
+        if (typeof firstMsg === "string" && firstMsg.trim()) {
+          fallbackDetail = firstMsg;
+        }
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចដោះស្រាយសមីការកោនិកនេះបានទេ។ សូមពិនិត្យសមីការ ឬទិន្នន័យឡើងវិញ។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as ConicSolveResponse;
+    if (data.status === "error") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        messageKm: data.message_km ?? "មិនអាចដោះស្រាយលំហាត់កោនិកនេះបានទេ។",
+        messageEn: data.message_en ?? "Could not solve this conic problem.",
+      };
+    }
+
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        messageKm: "ការគណនាកោនិកប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "The conic calculation timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
+      messageEn:
+        "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Prepare a photographed/uploaded/pasted conic exercise image and call
+ * `POST /api/conics/scan` (strictly read-only OCR).
+ */
+export async function scanConicProblem(
+  file: File,
+  timeoutMs: number = 28000
+): Promise<ConicScanApiResult> {
+  if (!file.type || !file.type.startsWith("image/")) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "សូមជ្រើសរើសឯកសាររូបភាព (JPG, PNG, WebP)។",
+      messageEn: "Please choose an image file (JPG, PNG, WebP).",
+    };
+  }
+
+  let prepared: { dataUrl: string; base64: string; mimeType: "image/jpeg" };
+  try {
+    prepared = await prepareFunctionStudyImage(file);
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមជ្រើសរូបភាពផ្សេង។",
+      messageEn: "Could not read this image file. Please choose another photo.",
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/conics/scan`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image_base64: prepared.base64,
+        mime_type: prepared.mimeType,
+      }),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        previewUrl: prepared.dataUrl,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចស្កេនលំហាត់កោនិកបាននៅពេលនេះទេ។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as ConicScanResponse;
+    return {
+      ok: true,
+      data,
+      previewUrl: prepared.dataUrl,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        previewUrl: prepared.dataUrl,
+        messageKm: "ការស្កេនលំហាត់កោនិកប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "Scanning the conic problem timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      previewUrl: prepared.dataUrl,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេសម្រាប់ស្កេនបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។",
+      messageEn:
+        "Could not reach the scan server. Please check your connection and try again.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}

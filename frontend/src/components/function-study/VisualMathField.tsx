@@ -26,11 +26,13 @@ export interface VisualMathFieldHandle {
 
 interface VisualMathFieldProps {
   id?: string;
-  prefixLatex: string;
+  prefixLatex?: string;
   value: string;
   placeholder: string;
   ariaLabel: string;
   isActive?: boolean;
+  showClearButton?: boolean;
+  clearAriaLabel?: string;
   onChange: (latex: string) => void;
   onActivate?: () => void;
   onSubmit?: () => void;
@@ -104,6 +106,8 @@ export const VisualMathField = forwardRef<
     placeholder,
     ariaLabel,
     isActive = false,
+    showClearButton = false,
+    clearAriaLabel = "Clear",
     onChange,
     onActivate,
     onSubmit,
@@ -294,9 +298,11 @@ export const VisualMathField = forwardRef<
           : "border-[var(--fh-border)] focus-within:border-[#0075ff] dark:focus-within:border-[#FAFAFA]"
       }`}
     >
-      <span className="shrink-0 select-none text-sm font-semibold text-[var(--fh-muted)]">
-        <MathDisplay latex={prefixLatex} />
-      </span>
+      {prefixLatex && (
+        <span className="shrink-0 select-none text-sm font-semibold text-[var(--fh-muted)]">
+          <MathDisplay latex={prefixLatex} />
+        </span>
+      )}
 
       <div className="relative flex min-h-[44px] min-w-0 flex-1 items-center overflow-x-auto no-scrollbar">
         {isMathLiveReady ? (
@@ -327,6 +333,27 @@ export const VisualMathField = forwardRef<
           </span>
         )}
       </div>
+
+      {showClearButton && hasContent && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            const mf = mathFieldRef.current;
+            if (mf) {
+              mf.setValue("", { silenceNotifications: true });
+              mf.focus();
+            }
+            lastExternalValueRef.current = "";
+            onChangeRef.current("");
+          }}
+          aria-label={clearAriaLabel}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[var(--fh-text)] active:scale-95"
+        >
+          ×
+        </button>
+      )}
     </div>
   );
 });

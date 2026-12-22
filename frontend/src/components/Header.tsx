@@ -3,9 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "@/types/solver";
 import type { AppMode } from "@/types/functionStudy";
+import type { ConicType } from "@/lib/api";
 import { UI_STRINGS } from "@/lib/i18n";
 
 export type ThemeMode = "dark" | "light";
+
+const CONIC_DROPDOWN_TYPES: readonly ConicType[] = [
+  "parabola",
+  "ellipse",
+  "hyperbola",
+];
 
 interface HeaderProps {
   language: Language;
@@ -16,11 +23,14 @@ interface HeaderProps {
   onLogoClick?: () => void;
   appMode: AppMode;
   onAppModeChange: (mode: AppMode) => void;
+  conicType: ConicType;
+  onSelectConicType: (type: ConicType) => void;
 }
 
 interface ModeTabItem {
   id: AppMode;
   label: string;
+  hasDropdown?: boolean;
 }
 
 function CambodiaFlagIcon({ className }: { className?: string }) {
@@ -59,6 +69,8 @@ interface ScrollableModeTabsProps {
   activeMode: AppMode;
   language: Language;
   onSelect: (mode: AppMode) => void;
+  conicsMenuOpen: boolean;
+  onToggleConicsMenu: (anchorEl: HTMLButtonElement) => void;
   compact?: boolean;
 }
 
@@ -74,6 +86,8 @@ function ScrollableModeTabs({
   activeMode,
   language,
   onSelect,
+  conicsMenuOpen,
+  onToggleConicsMenu,
   compact = false,
 }: ScrollableModeTabsProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -183,6 +197,7 @@ function ScrollableModeTabs({
         <div className="relative mx-auto inline-flex min-w-max items-stretch">
           {tabs.map((tab) => {
             const isActive = tab.id === activeMode;
+            const isDropdownTab = Boolean(tab.hasDropdown);
             return (
               <button
                 key={tab.id}
@@ -192,8 +207,16 @@ function ScrollableModeTabs({
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => onSelect(tab.id)}
-                className={`khmer-safe flex shrink-0 whitespace-nowrap items-center justify-center font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0075ff] dark:focus-visible:ring-[#ffffff] ${
+                aria-haspopup={isDropdownTab ? "menu" : undefined}
+                aria-expanded={isDropdownTab ? conicsMenuOpen : undefined}
+                onClick={(event) => {
+                  if (isDropdownTab) {
+                    onToggleConicsMenu(event.currentTarget);
+                  } else {
+                    onSelect(tab.id);
+                  }
+                }}
+                className={`khmer-safe flex shrink-0 whitespace-nowrap items-center justify-center gap-1 font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0075ff] dark:focus-visible:ring-[#ffffff] ${
                   compact
                     ? "min-h-[44px] px-4 text-xs sm:text-sm"
                     : "h-12 px-4 text-sm"
@@ -203,7 +226,17 @@ function ScrollableModeTabs({
                     : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {isDropdownTab && (
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block text-[10px] leading-none transition-transform duration-150 ${
+                      conicsMenuOpen ? "rotate-180" : ""
+                    }`}
+                  >
+                    ▾
+                  </span>
+                )}
               </button>
             );
           })}
@@ -238,10 +271,19 @@ export function Header({
   onLogoClick,
   appMode,
   onAppModeChange,
+  conicType,
+  onSelectConicType,
 }: HeaderProps) {
   const t = UI_STRINGS[language];
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [conicsMenuPos, setConicsMenuPos] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const conicsMenuRef = useRef<HTMLDivElement | null>(null);
+  const conicsAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const conicsMenuOpen = conicsMenuPos !== null;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -263,10 +305,76 @@ export function Header({
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!conicsMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        conicsMenuRef.current?.contains(target) ||
+        conicsAnchorRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setConicsMenuPos(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConicsMenuPos(null);
+      }
+    };
+    const handleViewportChange = () => {
+      setConicsMenuPos(null);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+    };
+  }, [conicsMenuOpen]);
+
+  const handleToggleConicsMenu = useCallback(
+    (anchorEl: HTMLButtonElement) => {
+      setMenuOpen(false);
+      if (conicsMenuOpen) {
+        setConicsMenuPos(null);
+        return;
+      }
+      conicsAnchorRef.current = anchorEl;
+      const rect = anchorEl.getBoundingClientRect();
+      const dropdownWidth = 176;
+      const clampedLeft = Math.max(
+        12,
+        Math.min(rect.left, window.innerWidth - dropdownWidth - 12)
+      );
+      setConicsMenuPos({
+        top: Math.round(rect.bottom + 4),
+        left: Math.round(clampedLeft),
+      });
+      if (appMode !== "conics") {
+        onAppModeChange("conics");
+      }
+    },
+    [appMode, conicsMenuOpen, onAppModeChange]
+  );
+
+  const handleSelectMode = useCallback(
+    (mode: AppMode) => {
+      setConicsMenuPos(null);
+      onAppModeChange(mode);
+    },
+    [onAppModeChange]
+  );
+
   const modeTabs: ModeTabItem[] = [
     { id: "solve", label: t.modeSolve },
     { id: "function-study", label: t.modeFunctionStudy },
     { id: "vectors", label: t.modeVectors },
+    { id: "conics", label: t.modeConics, hasDropdown: true },
   ];
 
   return (
@@ -289,7 +397,9 @@ export function Header({
             tabs={modeTabs}
             activeMode={appMode}
             language={language}
-            onSelect={onAppModeChange}
+            onSelect={handleSelectMode}
+            conicsMenuOpen={conicsMenuOpen}
+            onToggleConicsMenu={handleToggleConicsMenu}
           />
         </div>
 
@@ -471,10 +581,51 @@ export function Header({
           tabs={modeTabs}
           activeMode={appMode}
           language={language}
-          onSelect={onAppModeChange}
+          onSelect={handleSelectMode}
+          conicsMenuOpen={conicsMenuOpen}
+          onToggleConicsMenu={handleToggleConicsMenu}
           compact
         />
       </div>
+
+      {/* Fixed-position 3-item Conics Dropdown (never clipped by overflow-x-auto) */}
+      {conicsMenuPos && (
+        <div
+          ref={conicsMenuRef}
+          role="menu"
+          aria-label={t.modeConics}
+          style={{ top: conicsMenuPos.top, left: conicsMenuPos.left }}
+          className="fixed z-40 w-44 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1.5 shadow-lg dark:shadow-none"
+        >
+          {CONIC_DROPDOWN_TYPES.map((itemType) => {
+            const isSelected = appMode === "conics" && conicType === itemType;
+            return (
+              <button
+                key={itemType}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isSelected}
+                onClick={() => {
+                  setConicsMenuPos(null);
+                  onSelectConicType(itemType);
+                }}
+                className={`khmer-safe flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-sm transition-colors ${
+                  isSelected
+                    ? "bg-[#0075ff]/10 font-bold text-[#0075ff] dark:bg-white/10 dark:text-[#ffffff]"
+                    : "font-medium text-[var(--fh-text)] hover:bg-[var(--fh-chip-bg)]"
+                }`}
+              >
+                <span>{t.conicTypeLabels[itemType]}</span>
+                {isSelected && (
+                  <span aria-hidden="true" className="text-xs font-bold">
+                    ✓
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 }

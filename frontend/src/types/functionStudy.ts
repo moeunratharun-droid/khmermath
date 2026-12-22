@@ -3,7 +3,7 @@
  * and the live `POST /api/function-study` contract 100%.
  */
 
-export type AppMode = "solve" | "function-study" | "vectors";
+export type AppMode = "solve" | "function-study" | "vectors" | "conics";
 
 export type FunctionName = "f" | "g";
 

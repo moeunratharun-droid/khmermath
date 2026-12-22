@@ -10,7 +10,7 @@ import {
 import type { Language, SolveResponse } from "@/types/solver";
 import type { AppMode } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
-import { solveProblemApi } from "@/lib/api";
+import { solveProblemApi, type ConicType } from "@/lib/api";
 import { QUICK_EXAMPLES } from "@/data/mockSolutions";
 import { Header, type ThemeMode } from "@/components/Header";
 import { FormulaDrawer } from "@/components/FormulaDrawer";
@@ -27,6 +27,10 @@ import {
   type FunctionStudyWorkspaceHandle,
 } from "@/components/function-study/FunctionStudyWorkspace";
 import { VectorWorkspace } from "@/components/VectorWorkspace";
+import {
+  ConicsWorkspace,
+  type ConicsWorkspaceHandle,
+} from "@/components/ConicsWorkspace";
 
 const THEME_STORAGE_KEY = "khmermath-theme";
 const THEME_EVENT = "khmermath-theme-change";
@@ -55,6 +59,7 @@ function getServerThemeSnapshot(): ThemeMode {
 
 export default function Home() {
   const [appMode, setAppMode] = useState<AppMode>("solve");
+  const [conicType, setConicType] = useState<ConicType>("parabola");
   const [language, setLanguage] = useState<Language>("km");
   const [latexInput, setLatexInput] = useState<string>("");
   const [result, setResult] = useState<SolveResponse | null>(null);
@@ -68,6 +73,7 @@ export default function Home() {
   const [inputPulse, setInputPulse] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
   const fsWorkspaceRef = useRef<FunctionStudyWorkspaceHandle | null>(null);
+  const conicsWorkspaceRef = useRef<ConicsWorkspaceHandle | null>(null);
   const scanNoticeTimerRef = useRef<number | null>(null);
   const formulaToastTimerRef = useRef<number | null>(null);
   const inputPulseTimerRef = useRef<number | null>(null);
@@ -173,10 +179,18 @@ export default function Home() {
     });
   }, []);
 
+  const handleSelectConicType = useCallback((nextType: ConicType) => {
+    setConicType(nextType);
+    setAppMode("conics");
+    conicsWorkspaceRef.current?.resetSolutionView();
+  }, []);
+
   const handleInsertSymbolFromDrawer = useCallback(
     (symbolLatex: string) => {
       if (appMode === "function-study") {
         fsWorkspaceRef.current?.insertLatex(symbolLatex);
+      } else if (appMode === "conics") {
+        conicsWorkspaceRef.current?.insertLatex(symbolLatex);
       } else {
         setErrorMessage(null);
         setResult(null);
@@ -267,6 +281,8 @@ export default function Home() {
         onLogoClick={handleResetToInput}
         appMode={appMode}
         onAppModeChange={setAppMode}
+        conicType={conicType}
+        onSelectConicType={handleSelectConicType}
       />
 
       {/* Responsive Workspace: single-column stack on mobile (375px+), 2-column split on desktop (lg+) */}
@@ -367,6 +383,15 @@ export default function Home() {
 
         <div className={appMode === "vectors" ? "block" : "hidden"}>
           <VectorWorkspace language={language} />
+        </div>
+
+        <div className={appMode === "conics" ? "block" : "hidden"}>
+          <ConicsWorkspace
+            ref={conicsWorkspaceRef}
+            language={language}
+            conicType={conicType}
+            onConicTypeChange={setConicType}
+          />
         </div>
       </main>
 
