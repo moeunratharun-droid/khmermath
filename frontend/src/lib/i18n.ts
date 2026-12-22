@@ -57,6 +57,37 @@ export interface UiStrings {
   modeFunctionStudy: string;
   modeVectors: string;
   modeConics: string;
+  modeComplex: string;
+  complexInputPlaceholder: string;
+  complexScanHeading: string;
+  complexScanReadingStatus: string;
+  complexScanSuccessBanner: string;
+  complexScanReviewNoteFallback: string;
+  complexEmptyInputError: string;
+  complexNoQuestionsError: string;
+  complexInvalidExponentError: string;
+  complexInvalidDegreeError: string;
+  complexMaxPowersError: string;
+  complexPickerTitle: string;
+  complexPowerExponentLabel: string;
+  complexPowerTargetLabel: string;
+  complexRootDegreeLabel: string;
+  complexAddParamConfirmButton: string;
+  complexExplainToggle: string;
+  complexHideExplainToggle: string;
+  complexQuestionTitles: {
+    algebraic_form: string;
+    conjugate: string;
+    reciprocal: string;
+    real_imag: string;
+    modulus_arg: string;
+    trig_form: string;
+    exp_form: string;
+    power: string;
+    nth_roots: string;
+    solve_equation: string;
+    chained_eval: string;
+  };
   conicTypeLabels: {
     parabola: string;
     ellipse: string;
@@ -352,6 +383,39 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     modeFunctionStudy: "សិក្សាអនុគមន៍",
     modeVectors: "វ៉ិចទ័រ",
     modeConics: "កោនិក",
+    modeComplex: "ចំនួនកុំផ្លិច",
+    complexInputPlaceholder: "វាយបញ្ចូល",
+    complexScanHeading: "ស្កេនលំហាត់ចំនួនកុំផ្លិច",
+    complexScanReadingStatus: "កំពុងអានលំហាត់ចំនួនកុំផ្លិច...",
+    complexScanSuccessBanner:
+      "បានស្កេនរួចរាល់ — សូមពិនិត្យសញ្ញា (+) / (-) និងទិន្នន័យមុនពេលដោះស្រាយ",
+    complexScanReviewNoteFallback:
+      "សូមពិនិត្យនិទស្សន្ត និងសញ្ញាកុំផ្លិចឆ្លាស់ឡើងវិញមុនចុចដោះស្រាយ។",
+    complexEmptyInputError: "សូមវាយបញ្ចូលកន្សោម ឬសមីការចំនួនកុំផ្លិចជាមុនសិន។",
+    complexNoQuestionsError: "សូមរក្សាយ៉ាងតិច ១ សំណួរ មុនចុចដោះស្រាយ។",
+    complexInvalidExponentError: "និទស្សន្ត n ត្រូវជាចំនួនគត់ (ពី -100000 ដល់ 100000)។",
+    complexInvalidDegreeError: "ដឺក្រេឫស n ត្រូវជាចំនួនគត់ពី 2 ដល់ 12 ។",
+    complexMaxPowersError: "អាចបន្ថែមសំណួរស្វ័យគុណបានច្រើនបំផុត ៨ ក្នុងមួយដង។",
+    complexPickerTitle: "ជ្រើសរើសសំណួរចំនួនកុំផ្លិច",
+    complexPowerExponentLabel: "និទស្សន្ត n",
+    complexPowerTargetLabel: "អថេរគោលដៅ",
+    complexRootDegreeLabel: "ដឺក្រេឫស n",
+    complexAddParamConfirmButton: "បន្ថែម",
+    complexExplainToggle: "ពន្យល់",
+    complexHideExplainToggle: "លាក់ការពន្យល់",
+    complexQuestionTitles: {
+      algebraic_form: "សរសេរជាទម្រង់ពិជគណិត a + bi",
+      conjugate: "រកចំនួនកុំផ្លិចឆ្លាស់",
+      reciprocal: "រកចំនួនច្រាស 1/z",
+      real_imag: "ផ្នែកពិត និងផ្នែកនិម្មិត",
+      modulus_arg: "ម៉ូឌុល និងអាគុយម៉ង់",
+      trig_form: "ទម្រង់ត្រីកោណមាត្រ",
+      exp_form: "ទម្រង់អ៊ិចស្ប៉ូណង់ស្យែល",
+      power: "ស្វ័យគុណ (ដឺម័រ)",
+      nth_roots: "រកឫសទី n",
+      solve_equation: "ដោះស្រាយសមីការក្នុង ℂ",
+      chained_eval: "គណនាអថេរតៗគ្នា",
+    },
     conicTypeLabels: {
       parabola: "ប៉ារ៉ាបូល",
       ellipse: "អេលីប",
@@ -647,6 +711,39 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     modeFunctionStudy: "Function Study",
     modeVectors: "Vectors",
     modeConics: "Conics",
+    modeComplex: "Complex",
+    complexInputPlaceholder: "Type here",
+    complexScanHeading: "Scan Complex Numbers Exercise",
+    complexScanReadingStatus: "Reading complex numbers exercise...",
+    complexScanSuccessBanner:
+      "Scan complete — please verify (+) / (-) signs and givens before solving",
+    complexScanReviewNoteFallback:
+      "Please double-check exponents and conjugate bars before solving.",
+    complexEmptyInputError: "Please enter a complex expression or equation first.",
+    complexNoQuestionsError: "Keep at least 1 question before solving.",
+    complexInvalidExponentError: "Exponent n must be an integer (-100000 to 100000).",
+    complexInvalidDegreeError: "Root degree n must be an integer from 2 to 12.",
+    complexMaxPowersError: "You can add at most 8 power queries at once.",
+    complexPickerTitle: "Add Complex Question",
+    complexPowerExponentLabel: "Exponent n",
+    complexPowerTargetLabel: "Target variable",
+    complexRootDegreeLabel: "Root degree n",
+    complexAddParamConfirmButton: "Add",
+    complexExplainToggle: "Explain",
+    complexHideExplainToggle: "Hide explanation",
+    complexQuestionTitles: {
+      algebraic_form: "Algebraic form a + bi",
+      conjugate: "Complex conjugate",
+      reciprocal: "Reciprocal 1/z",
+      real_imag: "Real & imaginary parts",
+      modulus_arg: "Modulus & argument",
+      trig_form: "Trigonometric form",
+      exp_form: "Exponential form",
+      power: "Power (De Moivre)",
+      nth_roots: "Find n-th roots",
+      solve_equation: "Solve equation in ℂ",
+      chained_eval: "Evaluate chained variables",
+    },
     conicTypeLabels: {
       parabola: "Parabola",
       ellipse: "Ellipse",

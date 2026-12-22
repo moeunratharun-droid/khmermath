@@ -9,6 +9,10 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.complex import router as complex_router
+from app.api.complex import router as complex_router
+from app.api.complex import router as complex_router
+from app.api.complex import router as complex_router
 from app.api.conics import router as conics_router
 from app.api.function_study import router as function_study_router
 from app.api.ocr import router as ocr_router
@@ -50,6 +54,10 @@ app.include_router(ocr_router)
 app.include_router(function_study_router)
 app.include_router(vectors_router)
 app.include_router(conics_router)
+app.include_router(complex_router)
+app.include_router(complex_router)
+app.include_router(complex_router)
+app.include_router(complex_router)
 
 
 @app.get("/health")

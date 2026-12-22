@@ -31,6 +31,10 @@ import {
   ConicsWorkspace,
   type ConicsWorkspaceHandle,
 } from "@/components/ConicsWorkspace";
+import {
+  ComplexWorkspace,
+  type ComplexWorkspaceHandle,
+} from "@/components/ComplexWorkspace";
 
 const THEME_STORAGE_KEY = "khmermath-theme";
 const THEME_EVENT = "khmermath-theme-change";
@@ -74,6 +78,7 @@ export default function Home() {
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
   const fsWorkspaceRef = useRef<FunctionStudyWorkspaceHandle | null>(null);
   const conicsWorkspaceRef = useRef<ConicsWorkspaceHandle | null>(null);
+  const complexWorkspaceRef = useRef<ComplexWorkspaceHandle | null>(null);
   const scanNoticeTimerRef = useRef<number | null>(null);
   const formulaToastTimerRef = useRef<number | null>(null);
   const inputPulseTimerRef = useRef<number | null>(null);
@@ -191,6 +196,8 @@ export default function Home() {
         fsWorkspaceRef.current?.insertLatex(symbolLatex);
       } else if (appMode === "conics") {
         conicsWorkspaceRef.current?.insertLatex(symbolLatex);
+      } else if (appMode === "complex") {
+        complexWorkspaceRef.current?.insertLatex(symbolLatex);
       } else {
         setErrorMessage(null);
         setResult(null);
@@ -392,6 +399,10 @@ export default function Home() {
             conicType={conicType}
             onConicTypeChange={setConicType}
           />
+        </div>
+
+        <div className={appMode === "complex" ? "block" : "hidden"}>
+          <ComplexWorkspace ref={complexWorkspaceRef} language={language} />
         </div>
       </main>
 

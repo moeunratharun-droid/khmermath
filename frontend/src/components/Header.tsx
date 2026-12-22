@@ -375,6 +375,7 @@ export function Header({
     { id: "function-study", label: t.modeFunctionStudy },
     { id: "vectors", label: t.modeVectors },
     { id: "conics", label: t.modeConics, hasDropdown: true },
+    { id: "complex", label: t.modeComplex },
   ];
 
   return (

@@ -7,10 +7,12 @@ import { MathDisplay } from "@/components/MathDisplay";
 import type { MathEditCommand } from "@/components/function-study/VisualMathField";
 
 export type DockKeypadMode = "math" | "domain" | null;
+export type DockKeypadVariant = "default" | "complex";
 
 interface SmartDockedKeypadProps {
   mode: DockKeypadMode;
   lastMode: "math" | "domain";
+  variant?: DockKeypadVariant;
   language: Language;
   onInsertMath: (template: string) => void;
   onMathCommand: (cmd: MathEditCommand) => void;
@@ -108,6 +110,53 @@ const DOCK_KEYPAD_KEYS: Record<KeypadTab, KeyButton[]> = {
   ],
 };
 
+const COMPLEX_EXTRA_KEYPAD_KEYS: Record<"functions" | "calculus", KeyButton[]> = {
+  functions: [
+    // Row 1
+    { id: "cx-f-clear", label: "C", isClear: true, ariaLabel: "Clear all" },
+    { id: "cx-f-i", latexLabel: "i", insert: "i", ariaLabel: "Imaginary unit i" },
+    { id: "cx-f-z", latexLabel: "z", insert: "z", ariaLabel: "Complex variable z" },
+    { id: "cx-f-zbar", latexLabel: "\\overline{z}", insert: "\\overline{#0}", ariaLabel: "Complex conjugate" },
+    // Row 2
+    { id: "cx-f-sqrt", latexLabel: "\\sqrt{\\square}", insert: "\\sqrt{#0}", ariaLabel: "Square root" },
+    { id: "cx-f-sq", latexLabel: "\\square^2", insert: "#0^2", ariaLabel: "Squared" },
+    { id: "cx-f-pow", latexLabel: "\\square^{\\square}", insert: "#0^{#?}", ariaLabel: "Power" },
+    { id: "cx-f-pi", latexLabel: "\\pi", insert: "\\pi", ariaLabel: "Pi" },
+    // Row 3
+    { id: "cx-f-z1", latexLabel: "z_1", insert: "z_{1}", ariaLabel: "Variable z_1" },
+    { id: "cx-f-z2", latexLabel: "z_2", insert: "z_{2}", ariaLabel: "Variable z_2" },
+    { id: "cx-f-Z", latexLabel: "Z", insert: "Z", ariaLabel: "Variable Z" },
+    { id: "cx-f-semi", label: ";", insert: "; ", ariaLabel: "Semicolon separator" },
+    // Row 4
+    { id: "cx-f-cos", label: "cos", insert: "\\cos(#0)", ariaLabel: "Cosine", compact: true },
+    { id: "cx-f-sin", label: "sin", insert: "\\sin(#0)", ariaLabel: "Sine", compact: true },
+    { id: "cx-f-ei", latexLabel: "e^{i\\square}", insert: "e^{i#0}", ariaLabel: "Exponential e^(i theta)" },
+    { id: "cx-f-inv", latexLabel: "\\frac{1}{\\square}", insert: "\\frac{1}{#0}", ariaLabel: "Reciprocal" },
+  ],
+  calculus: [
+    // Row 1
+    { id: "cx-c-clear", label: "C", isClear: true, ariaLabel: "Clear all" },
+    { id: "cx-c-z1bar", latexLabel: "\\overline{z_1}", insert: "\\overline{z_{1}}", ariaLabel: "Conjugate of z_1" },
+    { id: "cx-c-z2bar", latexLabel: "\\overline{z_2}", insert: "\\overline{z_{2}}", ariaLabel: "Conjugate of z_2" },
+    { id: "cx-c-z3", latexLabel: "z_3", insert: "z_{3}", ariaLabel: "Variable z_3" },
+    // Row 2
+    { id: "cx-c-z2p", latexLabel: "z^2", insert: "z^2", ariaLabel: "z squared" },
+    { id: "cx-c-z3p", latexLabel: "z^3", insert: "z^3", ariaLabel: "z cubed" },
+    { id: "cx-c-ipow", latexLabel: "i^{\\square}", insert: "i^{#0}", ariaLabel: "Power of i" },
+    { id: "cx-c-nroot", latexLabel: "\\sqrt[\\square]{\\square}", insert: "\\sqrt[#0]{#?}", ariaLabel: "nth root" },
+    // Row 3
+    { id: "cx-c-w", latexLabel: "w", insert: "w", ariaLabel: "Variable w" },
+    { id: "cx-c-e", latexLabel: "e", insert: "e", ariaLabel: "Euler number e" },
+    { id: "cx-c-tan", label: "tan", insert: "\\tan(#0)", ariaLabel: "Tangent", compact: true },
+    { id: "cx-c-cot", label: "cot", insert: "\\cot(#0)", ariaLabel: "Cotangent", compact: true },
+    // Row 4
+    { id: "cx-c-comma", label: ",", insert: ",", ariaLabel: "Comma" },
+    { id: "cx-c-semi", label: ";", insert: "; ", ariaLabel: "Semicolon" },
+    { id: "cx-c-abs", latexLabel: "|\\square|", insert: "|#0|", ariaLabel: "Modulus" },
+    { id: "cx-c-eq", label: "=", insert: "=", ariaLabel: "Equals" },
+  ],
+};
+
 const QUICK_DOMAIN_TOKENS: Array<{ token: string; ariaLabel: string }> = [
   { token: "ℝ", ariaLabel: "All real numbers R" },
   { token: "\\", ariaLabel: "Set minus backslash" },
@@ -123,6 +172,7 @@ const QUICK_DOMAIN_TOKENS: Array<{ token: string; ariaLabel: string }> = [
 export function SmartDockedKeypad({
   mode,
   lastMode,
+  variant = "default",
   language,
   onInsertMath,
   onMathCommand,
@@ -135,6 +185,10 @@ export function SmartDockedKeypad({
 
   const isOpen = mode !== null;
   const renderMode = mode ?? lastMode;
+  const activeKeyList: KeyButton[] =
+    variant === "complex" && activeTab !== "numbers"
+      ? COMPLEX_EXTRA_KEYPAD_KEYS[activeTab]
+      : DOCK_KEYPAD_KEYS[activeTab];
 
   return (
     <div
@@ -253,7 +307,7 @@ export function SmartDockedKeypad({
 
           {/* 4-Column Flat Key Grid */}
           <div className="grid max-h-[252px] grid-cols-4 gap-1.5 overflow-y-auto fh-scrollbar">
-            {DOCK_KEYPAD_KEYS[activeTab].map((key, index) => {
+            {activeKeyList.map((key, index) => {
               const isClearKey = Boolean(key.isClear);
               const isOperatorOrFunc =
                 activeTab !== "numbers" || index < 4 || index % 4 === 3;

@@ -5,6 +5,13 @@ import type {
   SolutionStep,
 } from "@/types/solver";
 import type {
+  ComplexScanApiResult,
+  ComplexScanResponse,
+  ComplexSolveApiResult,
+  ComplexSolveRequest,
+  ComplexSolveResponse,
+} from "@/types/complex";
+import type {
   FunctionDef,
   FunctionStudyOcrConfidence,
   FunctionStudyOcrResponse,
@@ -1455,6 +1462,190 @@ export async function scanConicProblem(
         previewUrl: prepared.dataUrl,
         messageKm: "ការស្កេនលំហាត់កោនិកប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
         messageEn: "Scanning the conic problem timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      previewUrl: prepared.dataUrl,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេសម្រាប់ស្កេនបានទេ។ សូមពិនិត្យអ៊ីនធឺណិត ឬម៉ាស៊ីនមេ។",
+      messageEn:
+        "Could not reach the scan server. Please check your connection and try again.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Grade 12 Complex Numbers (`POST /api/complex/solve` & `POST /api/complex/scan`)
+ * Matches `backend/app/solvers/complex/schemas.py` 1:1.
+ * ------------------------------------------------------------------------- */
+
+export async function solveComplex(
+  payload: ComplexSolveRequest,
+  timeoutMs: number = 20000
+): Promise<ComplexSolveApiResult> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/complex/solve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      } else if (Array.isArray(errObj.detail) && errObj.detail.length > 0) {
+        const firstMsg = errObj.detail[0]?.msg;
+        if (typeof firstMsg === "string" && firstMsg.trim()) {
+          fallbackDetail = firstMsg;
+        }
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចដោះស្រាយលំហាត់ចំនួនកុំផ្លិចនេះបានទេ។ សូមពិនិត្យកន្សោម ឬសមីការឡើងវិញ។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as ComplexSolveResponse;
+    if (data.status === "error") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        messageKm:
+          data.message_km ?? "មិនអាចដោះស្រាយលំហាត់ចំនួនកុំផ្លិចនេះបានទេ។",
+        messageEn:
+          data.message_en ?? "Could not solve this complex numbers problem.",
+      };
+    }
+
+    return { ok: true, data };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        messageKm: "ការគណនាចំនួនកុំផ្លិចប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "The complex numbers calculation timed out. Please try again.",
+      };
+    }
+    return {
+      ok: false,
+      httpStatus: 0,
+      messageKm:
+        "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ។ សូមពិនិត្យថា FastAPI កំពុងដំណើរការលើ port 8000។",
+      messageEn:
+        "Could not reach the backend server. Make sure FastAPI is running on port 8000.",
+    };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
+export async function scanComplexProblem(
+  file: File,
+  timeoutMs: number = 28000
+): Promise<ComplexScanApiResult> {
+  if (!file.type || !file.type.startsWith("image/")) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "សូមជ្រើសរើសឯកសាររូបភាព (JPG, PNG, WebP)។",
+      messageEn: "Please choose an image file (JPG, PNG, WebP).",
+    };
+  }
+
+  let prepared: { dataUrl: string; base64: string; mimeType: "image/jpeg" };
+  try {
+    prepared = await prepareFunctionStudyImage(file);
+  } catch {
+    return {
+      ok: false,
+      httpStatus: 400,
+      messageKm: "មិនអាចអានឯកសាររូបភាពនេះបានទេ។ សូមជ្រើសរូបភាពផ្សេង។",
+      messageEn: "Could not read this image file. Please choose another photo.",
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/complex/scan`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        image_base64: prepared.base64,
+        mime_type: prepared.mimeType,
+      }),
+      signal: controller.signal,
+    });
+
+    let raw: unknown = null;
+    try {
+      raw = await response.json();
+    } catch {
+      raw = null;
+    }
+
+    if (!response.ok) {
+      const errObj = (raw && typeof raw === "object"
+        ? raw
+        : {}) as ApiVectorErrorRaw;
+      let fallbackDetail = `Backend returned HTTP ${response.status}`;
+      if (typeof errObj.detail === "string" && errObj.detail.trim()) {
+        fallbackDetail = errObj.detail;
+      }
+      return {
+        ok: false,
+        httpStatus: response.status,
+        previewUrl: prepared.dataUrl,
+        messageKm:
+          errObj.message_km ??
+          "មិនអាចស្កេនលំហាត់ចំនួនកុំផ្លិចបាននៅពេលនេះទេ។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: errObj.message_en ?? fallbackDetail,
+      };
+    }
+
+    const data = raw as ComplexScanResponse;
+    return {
+      ok: true,
+      data,
+      previewUrl: prepared.dataUrl,
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return {
+        ok: false,
+        httpStatus: 408,
+        previewUrl: prepared.dataUrl,
+        messageKm: "ការស្កេនលំហាត់ចំនួនកុំផ្លិចប្រើពេលយូរពេក។ សូមសាកល្បងម្តងទៀត។",
+        messageEn: "Scanning the complex problem timed out. Please try again.",
       };
     }
     return {
