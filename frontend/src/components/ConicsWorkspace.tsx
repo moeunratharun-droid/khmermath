@@ -1049,7 +1049,7 @@ export const ConicsWorkspace = forwardRef<
     return (
       <div
         ref={registerFieldContainer(fieldId)}
-        className={FIELD_WRAPPER_CLASS}
+        className={`${FIELD_WRAPPER_CLASS} [&>div]:h-12`}
       >
         <VisualMathField
           ref={registerFieldHandle(fieldId)}
@@ -1073,24 +1073,26 @@ export const ConicsWorkspace = forwardRef<
     yPlaceholder: string
   ) {
     return (
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="khmer-safe w-16 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
+      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+        <span className="khmer-safe w-[72px] shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
           {label}
         </span>
-        {renderMathInputBox(
-          `c:${xField}`,
-          constructForm[xField],
-          (val) => updateConstructField(xField, val),
-          xPlaceholder,
-          `${label} x`
-        )}
-        {renderMathInputBox(
-          `c:${yField}`,
-          constructForm[yField],
-          (val) => updateConstructField(yField, val),
-          yPlaceholder,
-          `${label} y`
-        )}
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          {renderMathInputBox(
+            `c:${xField}`,
+            constructForm[xField],
+            (val) => updateConstructField(xField, val),
+            xPlaceholder,
+            `${label} x`
+          )}
+          {renderMathInputBox(
+            `c:${yField}`,
+            constructForm[yField],
+            (val) => updateConstructField(yField, val),
+            yPlaceholder,
+            `${label} y`
+          )}
+        </div>
       </div>
     );
   }
@@ -1678,7 +1680,7 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as ParabolaPreset
                         );
                       }}
-                      className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
                     >
                       <option value="focus_directrix">
                         {t.conicConstructPresets.parabola.focus_directrix}
@@ -1700,7 +1702,7 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as EllipsePreset
                         );
                       }}
-                      className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
                     >
                       <option value="foci_sum">
                         {t.conicConstructPresets.ellipse.foci_sum}
@@ -1725,7 +1727,7 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as HyperbolaPreset
                         );
                       }}
-                      className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
                     >
                       <option value="foci_diff">
                         {t.conicConstructPresets.hyperbola.foci_diff}
@@ -1751,10 +1753,11 @@ export const ConicsWorkspace = forwardRef<
                   constructForm.parabolaPreset === "focus_directrix" && (
                     <>
                       {renderPointPairRow("F(x, y)", "p1x", "p1y", "3", "0")}
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="khmer-safe w-16 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
+                      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                        <span className="khmer-safe w-[72px] shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                           D:
                         </span>
+                        <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2">
                         <select
                           aria-label="Directrix axis"
                           value={constructForm.directrixAxis}
@@ -1764,7 +1767,7 @@ export const ConicsWorkspace = forwardRef<
                               e.target.value as "x" | "y"
                             )
                           }
-                          className="min-h-[48px] w-16 shrink-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          className="h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 font-mono text-sm text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
                         >
                           <option value="x">x =</option>
                           <option value="y">y =</option>
@@ -1776,6 +1779,7 @@ export const ConicsWorkspace = forwardRef<
                           "-3",
                           "Directrix value"
                         )}
+                        </div>
                       </div>
                     </>
                   )}
@@ -1828,8 +1832,8 @@ export const ConicsWorkspace = forwardRef<
                     <>
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "0", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "4", "0")}
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                        <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           2a =
                         </span>
                         {renderMathInputBox(
@@ -1892,10 +1896,11 @@ export const ConicsWorkspace = forwardRef<
                       </div>
                       {constructForm.ellipseAxesMode === "semi_axes" ? (
                         <>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                          <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                            <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               a, b
                             </span>
+                            <div className="grid min-w-0 grid-cols-2 gap-2">
                             {renderMathInputBox(
                               "c:scalar1",
                               constructForm.scalar1,
@@ -1910,6 +1915,7 @@ export const ConicsWorkspace = forwardRef<
                               "b",
                               "Semi-minor axis b"
                             )}
+                            </div>
                           </div>
                           <div className="grid grid-cols-2 gap-1">
                             {(
@@ -1936,10 +1942,11 @@ export const ConicsWorkspace = forwardRef<
                         </>
                       ) : (
                         <>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                          <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                            <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               Ox: x₁, x₂
                             </span>
+                            <div className="grid min-w-0 grid-cols-2 gap-2">
                             {renderMathInputBox(
                               "c:xInt1",
                               constructForm.xInt1,
@@ -1954,11 +1961,13 @@ export const ConicsWorkspace = forwardRef<
                               "5",
                               "x-intercept 2"
                             )}
+                            </div>
                           </div>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                          <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                            <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               Oy: y₁, y₂
                             </span>
+                            <div className="grid min-w-0 grid-cols-2 gap-2">
                             {renderMathInputBox(
                               "c:yInt1",
                               constructForm.yInt1,
@@ -1973,6 +1982,7 @@ export const ConicsWorkspace = forwardRef<
                               "3",
                               "y-intercept 2"
                             )}
+                            </div>
                           </div>
                         </>
                       )}
@@ -1993,8 +2003,8 @@ export const ConicsWorkspace = forwardRef<
                     <>
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "-5", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "5", "0")}
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                        <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           2a =
                         </span>
                         {renderMathInputBox(
@@ -2023,8 +2033,8 @@ export const ConicsWorkspace = forwardRef<
                     <>
                       {renderPointPairRow("V₁(x, y)", "p1x", "p1y", "-3", "0")}
                       {renderPointPairRow("V₂(x, y)", "p2x", "p2y", "3", "0")}
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                        <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           m / eq
                         </span>
                         {renderMathInputBox(
@@ -2043,8 +2053,8 @@ export const ConicsWorkspace = forwardRef<
                     <>
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "0", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "8", "0")}
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                        <span className="w-[72px] shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           m / eq
                         </span>
                         {renderMathInputBox(
@@ -2141,10 +2151,11 @@ export const ConicsWorkspace = forwardRef<
 
                           {tangentForm.mode === "at_point" ||
                           tangentForm.mode === "from_point" ? (
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="khmer-safe shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
+                            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-2">
+                              <span className="khmer-safe w-[72px] shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                                 {t.conicTangentPointLabel}
                               </span>
+                              <div className="grid min-w-0 grid-cols-2 gap-2">
                               {renderMathInputBox(
                                 "tan:x0",
                                 tangentForm.x0,
@@ -2171,6 +2182,7 @@ export const ConicsWorkspace = forwardRef<
                                 "y₀",
                                 "Tangent point y0"
                               )}
+                              </div>
                             </div>
                           ) : (
                             <div className="flex min-w-0 flex-col gap-1.5">
