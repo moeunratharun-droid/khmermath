@@ -777,3 +777,94 @@ def test_conics_ocr_localized_warnings_and_tangent_extraction(
     assert len(body["warnings_km"]) >= 1
     assert "faint" not in body["warnings_km"][0]
     assert any("\u1780" <= ch <= "\u17ff" for ch in body["warnings_km"][0])
+
+
+def test_construct_fractional_and_radical_mathlive_inputs():
+    # 1) Ellipse with center (0, 0) and intercepts (2, 0) & (0, 1/3) via MathLive `\frac{1}{3}`
+    res_e = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "ellipse",
+            "conditions": {
+                "center": {"label": "I", "x": "0", "y": "0"},
+                "x_intercepts": ["2"],
+                "y_intercepts": [r"\frac{1}{3}"],
+            },
+        },
+    )
+    assert res_e.status_code == 200
+    be = res_e.json()
+    assert be["status"] == "solved"
+    assert be["verified"] is True
+    assert be["parameters"]["a"] == "2"
+    assert be["parameters"]["b"] == r"\frac{1}{3}"
+    assert be["standard_equation_latex"] == r"\frac{x^2}{4} + \frac{y^2}{\frac{1}{9}} = 1"
+
+    # 2) Ellipse with compact MathLive `\frac13` and `\sqrt{2}` coordinates
+    res_e2 = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "ellipse",
+            "conditions": {
+                "center": {"label": "I", "x": "0", "y": "0"},
+                "x_intercepts": [r"-\sqrt{2}", r"\sqrt{2}"],
+                "y_intercepts": [r"-\frac13", r"\frac13"],
+            },
+        },
+    )
+    assert res_e2.status_code == 200
+    be2 = res_e2.json()
+    assert be2["parameters"]["a"] == r"\sqrt{2}"
+    assert be2["parameters"]["b"] == r"\frac{1}{3}"
+
+
+def test_construct_hyperbola_fractional_asymptote_and_radical_tangent():
+    # Hyperbola vertices (-4, 0), (4, 0) + asymptote slope `\frac{3}{4}` -> a=4, b=3, c=5
+    res_h = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "hyperbola",
+            "conditions": {
+                "vertices": [{"x": "-4", "y": "0"}, {"x": "4", "y": "0"}],
+                "asymptote_equation": r"\frac{3}{4}",
+            },
+        },
+    )
+    assert res_h.status_code == 200
+    bh = res_h.json()
+    assert bh["status"] == "solved"
+    assert bh["verified"] is True
+    assert bh["parameters"]["a"] == "4"
+    assert bh["parameters"]["b"] == "3"
+    assert bh["parameters"]["c"] == "5"
+    assert bh["standard_equation_latex"] == r"\frac{x^2}{16} - \frac{y^2}{9} = 1"
+
+    # Same with plain `3/4`
+    res_h2 = client.post(
+        "/api/conics/construct",
+        json={
+            "conic_type": "hyperbola",
+            "conditions": {
+                "vertices": [{"x": "-4", "y": "0"}, {"x": "4", "y": "0"}],
+                "asymptote_equation": "3/4",
+            },
+        },
+    )
+    assert res_h2.status_code == 200
+    assert res_h2.json()["standard_equation_latex"] == r"\frac{x^2}{16} - \frac{y^2}{9} = 1"
+
+    # Tangent at point with MathLive radical coordinate on y^2 = 8x: M(1/2, 2) -> y = 2x + 1
+    res_t = client.post(
+        "/api/conics/solve",
+        json={
+            "input_mode": "equation",
+            "equation": "y^2 = 8x",
+            "tangent_spec": {
+                "mode": "at_point",
+                "point": {"label": "M", "x": r"\frac{1}{2}", "y": "2"},
+            },
+            "requested_questions": ["tangent"],
+        },
+    )
+    assert res_t.status_code == 200
+    assert res_t.json()["parameters"]["tangents"]["lines_latex"] == ["y = 2x + 1"]

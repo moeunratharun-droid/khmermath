@@ -105,7 +105,12 @@ class ConicInputError(ValueError):
 
 def _normalize_text(raw: str) -> str:
     s = raw.strip()
+    # Strip empty MathLive placeholder tokens if present
+    s = re.sub(r"\\placeholder\s*\{[^{}]*\}", "", s)
     s = _preprocess_latex(s)
+    # Normalize compact single-token LaTeX emitted by MathLive (e.g. \frac13 -> \frac{1}{3}, \sqrt2 -> \sqrt{2})
+    s = re.sub(r"\\(?:d|t)?frac\s*([0-9a-zA-Z])\s*([0-9a-zA-Z])", r"\\frac{\1}{\2}", s)
+    s = re.sub(r"\\sqrt\s*([0-9a-zA-Z])(?![a-zA-Z])", r"\\sqrt{\1}", s)
     s = (
         s.replace("−", "-")
         .replace("–", "-")
@@ -171,6 +176,7 @@ def parse_exact_scalar(raw: ScalarInput) -> sp.Expr:
         ) from None
 
     py = py.replace(r"\pi", "pi").replace("{", "(").replace("}", ")")
+    py = re.sub(r"\)\s*\(", ")*(", py)
     py = _decimals_to_rationals(py)
     stripped = re.sub(r"Rational\('\d+\.\d+'\)", "1", py)
     if not re.fullmatch(r"[0-9a-zA-Z+\-*/^().\s]+", stripped):

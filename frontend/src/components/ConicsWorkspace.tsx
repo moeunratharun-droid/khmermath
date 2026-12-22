@@ -186,8 +186,7 @@ function createDefaultConstructForm(): ConstructFormState {
   };
 }
 
-const INPUT_CLASS =
-  "min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]";
+const FIELD_WRAPPER_CLASS = "min-w-0 flex-1";
 
 export const ConicsWorkspace = forwardRef<
   ConicsWorkspaceHandle,
@@ -228,9 +227,71 @@ export const ConicsWorkspace = forwardRef<
     return `conic-q-${questionItemIdRef.current}-${qid}`;
   }, []);
 
-  // Existing Khcalc visual math field & smart docked keyboard state
-  const mathFieldRef = useRef<VisualMathFieldHandle | null>(null);
-  const [isKeypadOpen, setIsKeypadOpen] = useState(false);
+  // Single shared SmartDockedKeypad target binding across equation, construct, scanned conditions & tangent fields
+  const fieldHandlesRef = useRef<Map<string, VisualMathFieldHandle>>(new Map());
+  const fieldContainersRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const activeFieldIdRef = useRef<string | null>(null);
+  const [activeFieldId, setActiveFieldId] = useState<string | null>(null);
+
+  const registerFieldHandle = useCallback(
+    (fieldId: string) => (handle: VisualMathFieldHandle | null) => {
+      if (handle) {
+        fieldHandlesRef.current.set(fieldId, handle);
+      } else {
+        fieldHandlesRef.current.delete(fieldId);
+      }
+    },
+    []
+  );
+
+  const registerFieldContainer = useCallback(
+    (fieldId: string) => (el: HTMLDivElement | null) => {
+      if (el) {
+        fieldContainersRef.current.set(fieldId, el);
+      } else {
+        fieldContainersRef.current.delete(fieldId);
+      }
+    },
+    []
+  );
+
+  const activateField = useCallback((fieldId: string) => {
+    activeFieldIdRef.current = fieldId;
+    setActiveFieldId(fieldId);
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        const container = fieldContainersRef.current.get(fieldId);
+        container?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  }, []);
+
+  const closeKeypad = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (currentId) {
+      fieldHandlesRef.current.get(currentId)?.blur();
+    }
+    activeFieldIdRef.current = null;
+    setActiveFieldId(null);
+  }, []);
+
+  const handleKeypadInsert = useCallback((tpl: string) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.insert(tpl);
+  }, []);
+
+  const handleKeypadCommand = useCallback((cmd: MathEditCommand) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.executeCommand(cmd);
+  }, []);
+
+  const handleKeypadClear = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.clear();
+  }, []);
 
   // Scan-to-Fill OCR state (strictly localized warnings)
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -256,20 +317,33 @@ export const ConicsWorkspace = forwardRef<
     [hasUnknownQueries]
   );
 
+  const isKeypadOpen =
+    activeFieldId !== null && entryTab === "manual" && solution === null;
+
   useImperativeHandle(ref, () => ({
     insertLatex(latex: string) {
       setSolution(null);
       setEntryTab("manual");
+      setErrorMessage(null);
+      const currentId = activeFieldIdRef.current;
+      const activeHandle = currentId
+        ? fieldHandlesRef.current.get(currentId)
+        : null;
+      if (activeHandle) {
+        activeHandle.insert(latex);
+        return;
+      }
       setManualSubMode("analyze");
       setInputMode("equation");
-      setErrorMessage(null);
-      if (mathFieldRef.current) {
-        mathFieldRef.current.insert(latex);
+      const eqHandle = fieldHandlesRef.current.get("equation");
+      if (eqHandle) {
+        eqHandle.insert(latex);
       } else {
         setEquation((prev) => prev + latex);
       }
     },
     resetSolutionView() {
+      closeKeypad();
       setSolution(null);
       setErrorMessage(null);
       setEntryTab("manual");
@@ -277,26 +351,17 @@ export const ConicsWorkspace = forwardRef<
     },
   }));
 
-  const closeKeypad = useCallback(() => {
-    setIsKeypadOpen(false);
-    mathFieldRef.current?.blur();
-  }, []);
-
-  // Close docked keypad cleanly if the user switches away from manual equation entry
+  // Close docked keypad cleanly if the user switches to scan tab or solutions view
   useEffect(() => {
-    if (
-      entryTab !== "manual" ||
-      manualSubMode !== "analyze" ||
-      inputMode !== "equation" ||
-      solution !== null
-    ) {
+    if (entryTab !== "manual" || solution !== null) {
       const raf = window.requestAnimationFrame(() => {
-        setIsKeypadOpen(false);
+        activeFieldIdRef.current = null;
+        setActiveFieldId(null);
       });
       return () => window.cancelAnimationFrame(raf);
     }
     return undefined;
-  }, [entryTab, manualSubMode, inputMode, solution]);
+  }, [entryTab, solution]);
 
   const applyScannedConic = useCallback(
     (data: ConicScanResponse) => {
@@ -452,6 +517,9 @@ export const ConicsWorkspace = forwardRef<
   }, [entryTab, handleScanFile]);
 
   function handleRemoveQuestion(itemId: string) {
+    if (activeFieldIdRef.current?.startsWith("tan:")) {
+      closeKeypad();
+    }
     setErrorMessage(null);
     setQuestionsByType((prev) => ({
       ...prev,
@@ -660,19 +728,20 @@ export const ConicsWorkspace = forwardRef<
           return { cond: null, error: t.conicConstructMissingError };
         }
         if (f.ellipseAxesMode === "intercepts") {
-          if (
-            !req(f.xInt1) ||
-            !req(f.xInt2) ||
-            !req(f.yInt1) ||
-            !req(f.yInt2)
-          ) {
+          if (!req(f.xInt1) || !req(f.yInt1)) {
             return { cond: null, error: t.conicConstructMissingError };
           }
+          const xInts = req(f.xInt2)
+            ? [f.xInt1.trim(), f.xInt2.trim()]
+            : [f.xInt1.trim()];
+          const yInts = req(f.yInt2)
+            ? [f.yInt1.trim(), f.yInt2.trim()]
+            : [f.yInt1.trim()];
           return {
             cond: {
               center: { label: "I", x: f.p1x.trim(), y: f.p1y.trim() },
-              x_intercepts: [f.xInt1.trim(), f.xInt2.trim()],
-              y_intercepts: [f.yInt1.trim(), f.yInt2.trim()],
+              x_intercepts: xInts,
+              y_intercepts: yInts,
             },
             error: null,
           };
@@ -970,6 +1039,32 @@ export const ConicsWorkspace = forwardRef<
     setErrorMessage(null);
   };
 
+  function renderMathInputBox(
+    fieldId: string,
+    value: string,
+    onChangeValue: (nextLatex: string) => void,
+    placeholder: string,
+    ariaLabel: string
+  ) {
+    return (
+      <div
+        ref={registerFieldContainer(fieldId)}
+        className={FIELD_WRAPPER_CLASS}
+      >
+        <VisualMathField
+          ref={registerFieldHandle(fieldId)}
+          value={value}
+          placeholder={placeholder}
+          ariaLabel={ariaLabel}
+          isActive={activeFieldId === fieldId}
+          onChange={onChangeValue}
+          onActivate={() => activateField(fieldId)}
+          onSubmit={() => void handleSolve()}
+        />
+      </div>
+    );
+  }
+
   function renderPointPairRow(
     label: string,
     xField: "p1x" | "p2x" | "p3x" | "p4x",
@@ -979,25 +1074,23 @@ export const ConicsWorkspace = forwardRef<
   ) {
     return (
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="khmer-safe w-20 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
+        <span className="khmer-safe w-16 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
           {label}
         </span>
-        <input
-          type="text"
-          value={constructForm[xField]}
-          onChange={(e) => updateConstructField(xField, e.target.value)}
-          placeholder={xPlaceholder}
-          aria-label={`${label} x`}
-          className={INPUT_CLASS}
-        />
-        <input
-          type="text"
-          value={constructForm[yField]}
-          onChange={(e) => updateConstructField(yField, e.target.value)}
-          placeholder={yPlaceholder}
-          aria-label={`${label} y`}
-          className={INPUT_CLASS}
-        />
+        {renderMathInputBox(
+          `c:${xField}`,
+          constructForm[xField],
+          (val) => updateConstructField(xField, val),
+          xPlaceholder,
+          `${label} x`
+        )}
+        {renderMathInputBox(
+          `c:${yField}`,
+          constructForm[yField],
+          (val) => updateConstructField(yField, val),
+          yPlaceholder,
+          `${label} y`
+        )}
       </div>
     );
   }
@@ -1370,6 +1463,7 @@ export const ConicsWorkspace = forwardRef<
                 type="button"
                 aria-pressed={manualSubMode === "analyze"}
                 onClick={() => {
+                  closeKeypad();
                   setManualSubMode("analyze");
                   setInputMode("equation");
                   setErrorMessage(null);
@@ -1432,21 +1526,23 @@ export const ConicsWorkspace = forwardRef<
 
             {/* ANALYZE MODE (`សិក្សាសមីការ`) — Clean single `វាយបញ្ចូល` box */}
             {manualSubMode === "analyze" ? (
-              <VisualMathField
-                ref={mathFieldRef}
-                value={equation}
-                placeholder={t.conicEquationPlaceholder}
-                ariaLabel={`${t.conicTypeLabels[conicType]} equation`}
-                isActive={isKeypadOpen}
-                showClearButton
-                clearAriaLabel={t.clearButton}
-                onChange={(nextLatex) => {
-                  setEquation(nextLatex);
-                  setErrorMessage(null);
-                }}
-                onActivate={() => setIsKeypadOpen(true)}
-                onSubmit={() => void handleSolve()}
-              />
+              <div ref={registerFieldContainer("equation")} className="min-w-0">
+                <VisualMathField
+                  ref={registerFieldHandle("equation")}
+                  value={equation}
+                  placeholder={t.conicEquationPlaceholder}
+                  ariaLabel={`${t.conicTypeLabels[conicType]} equation`}
+                  isActive={activeFieldId === "equation"}
+                  showClearButton
+                  clearAriaLabel={t.clearButton}
+                  onChange={(nextLatex) => {
+                    setEquation(nextLatex);
+                    setErrorMessage(null);
+                  }}
+                  onActivate={() => activateField("equation")}
+                  onSubmit={() => void handleSolve()}
+                />
+              </div>
             ) : inputMode === "conditions" && conditions ? (
               /* Scanned Inverse / Conditions Editor */
               <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
@@ -1457,6 +1553,7 @@ export const ConicsWorkspace = forwardRef<
                   <button
                     type="button"
                     onClick={() => {
+                      closeKeypad();
                       setConditions(null);
                       setInputMode("construct");
                       setErrorMessage(null);
@@ -1469,74 +1566,65 @@ export const ConicsWorkspace = forwardRef<
 
                 {conditionPointRows.map((row) => (
                   <div key={row.key} className="flex min-w-0 items-center gap-1.5">
-                    <span className="khmer-safe w-20 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
+                    <span className="khmer-safe w-16 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
                       {language === "km" ? row.titleKm : row.titleEn} {row.label}
                     </span>
-                    <input
-                      type="text"
-                      value={row.x}
-                      onChange={(e) =>
-                        updateConditionPoint(row.key, "x", e.target.value)
-                      }
-                      aria-label={`${row.label} x`}
-                      className={INPUT_CLASS}
-                    />
-                    <input
-                      type="text"
-                      value={row.y}
-                      onChange={(e) =>
-                        updateConditionPoint(row.key, "y", e.target.value)
-                      }
-                      aria-label={`${row.label} y`}
-                      className={INPUT_CLASS}
-                    />
+                    {renderMathInputBox(
+                      `scan:${row.key}:x`,
+                      row.x,
+                      (val) => updateConditionPoint(row.key, "x", val),
+                      "x",
+                      `${row.label} x`
+                    )}
+                    {renderMathInputBox(
+                      `scan:${row.key}:y`,
+                      row.y,
+                      (val) => updateConditionPoint(row.key, "y", val),
+                      "y",
+                      `${row.label} y`
+                    )}
                   </div>
                 ))}
 
                 {conditions.directrix && (
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="khmer-safe w-20 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
+                    <span className="khmer-safe w-16 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                       D: {conditions.directrix.axis} =
                     </span>
-                    <input
-                      type="text"
-                      value={String(conditions.directrix.value)}
-                      onChange={(e) =>
+                    {renderMathInputBox(
+                      "scan:directrix",
+                      String(conditions.directrix.value),
+                      (val) =>
                         updateConditionDirectrix(
                           conditions.directrix?.axis ?? "x",
-                          e.target.value
-                        )
-                      }
-                      aria-label="Directrix value"
-                      className={INPUT_CLASS}
-                    />
+                          val
+                        ),
+                      "d",
+                      "Directrix value"
+                    )}
                   </div>
                 )}
 
                 {conditions.unknown_point_queries &&
                   conditions.unknown_point_queries.map((q, qIdx) => (
                     <div key={qIdx} className="flex min-w-0 items-center gap-1.5">
-                      <span className="khmer-safe w-20 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
+                      <span className="khmer-safe w-16 shrink-0 truncate text-xs font-semibold text-[var(--fh-muted)]">
                         {q.label}
                       </span>
-                      <input
-                        type="text"
-                        value={String(q.x)}
-                        onChange={(e) =>
-                          updateUnknownQuery(qIdx, "x", e.target.value)
-                        }
-                        aria-label={`${q.label} x`}
-                        className={INPUT_CLASS}
-                      />
-                      <input
-                        type="text"
-                        value={String(q.y)}
-                        onChange={(e) =>
-                          updateUnknownQuery(qIdx, "y", e.target.value)
-                        }
-                        aria-label={`${q.label} y`}
-                        className={INPUT_CLASS}
-                      />
+                      {renderMathInputBox(
+                        `scan:unk:${qIdx}:x`,
+                        String(q.x),
+                        (val) => updateUnknownQuery(qIdx, "x", val),
+                        "x",
+                        `${q.label} x`
+                      )}
+                      {renderMathInputBox(
+                        `scan:unk:${qIdx}:y`,
+                        String(q.y),
+                        (val) => updateUnknownQuery(qIdx, "y", val),
+                        "y",
+                        `${q.label} y`
+                      )}
                     </div>
                   ))}
 
@@ -1559,6 +1647,7 @@ export const ConicsWorkspace = forwardRef<
                         key={ct}
                         type="button"
                         onClick={() => {
+                          closeKeypad();
                           onConicTypeChange(ct);
                           setErrorMessage(null);
                         }}
@@ -1582,12 +1671,13 @@ export const ConicsWorkspace = forwardRef<
                   {conicType === "parabola" ? (
                     <select
                       value={constructForm.parabolaPreset}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        closeKeypad();
                         updateConstructField(
                           "parabolaPreset",
                           e.target.value as ParabolaPreset
-                        )
-                      }
+                        );
+                      }}
                       className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                     >
                       <option value="focus_directrix">
@@ -1603,12 +1693,13 @@ export const ConicsWorkspace = forwardRef<
                   ) : conicType === "ellipse" ? (
                     <select
                       value={constructForm.ellipsePreset}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        closeKeypad();
                         updateConstructField(
                           "ellipsePreset",
                           e.target.value as EllipsePreset
-                        )
-                      }
+                        );
+                      }}
                       className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                     >
                       <option value="foci_sum">
@@ -1627,12 +1718,13 @@ export const ConicsWorkspace = forwardRef<
                   ) : (
                     <select
                       value={constructForm.hyperbolaPreset}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        closeKeypad();
                         updateConstructField(
                           "hyperbolaPreset",
                           e.target.value as HyperbolaPreset
-                        )
-                      }
+                        );
+                      }}
                       className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                     >
                       <option value="foci_diff">
@@ -1660,7 +1752,7 @@ export const ConicsWorkspace = forwardRef<
                     <>
                       {renderPointPairRow("F(x, y)", "p1x", "p1y", "3", "0")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="khmer-safe w-20 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="khmer-safe w-16 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                           D:
                         </span>
                         <select
@@ -1672,24 +1764,18 @@ export const ConicsWorkspace = forwardRef<
                               e.target.value as "x" | "y"
                             )
                           }
-                          className="min-h-[44px] w-20 shrink-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          className="min-h-[48px] w-16 shrink-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         >
                           <option value="x">x =</option>
                           <option value="y">y =</option>
                         </select>
-                        <input
-                          type="text"
-                          value={constructForm.directrixValue}
-                          onChange={(e) =>
-                            updateConstructField(
-                              "directrixValue",
-                              e.target.value
-                            )
-                          }
-                          placeholder="-3"
-                          aria-label="Directrix value"
-                          className={INPUT_CLASS}
-                        />
+                        {renderMathInputBox(
+                          "c:directrixValue",
+                          constructForm.directrixValue,
+                          (val) => updateConstructField("directrixValue", val),
+                          "-3",
+                          "Directrix value"
+                        )}
                       </div>
                     </>
                   )}
@@ -1708,7 +1794,7 @@ export const ConicsWorkspace = forwardRef<
                       {renderPointPairRow("S(h, k)", "p1x", "p1y", "3", "-5")}
                       {renderPointPairRow("A(x, y)", "p2x", "p2y", "5", "3")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="khmer-safe w-20 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="khmer-safe w-16 shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                           {t.conicConstructAxisLabel}
                         </span>
                         <div className="grid min-w-0 flex-1 grid-cols-2 gap-1">
@@ -1743,19 +1829,16 @@ export const ConicsWorkspace = forwardRef<
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "0", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "4", "0")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           2a =
                         </span>
-                        <input
-                          type="text"
-                          value={constructForm.scalar1}
-                          onChange={(e) =>
-                            updateConstructField("scalar1", e.target.value)
-                          }
-                          placeholder="10"
-                          aria-label="Distance sum 2a"
-                          className={INPUT_CLASS}
-                        />
+                        {renderMathInputBox(
+                          "c:scalar1",
+                          constructForm.scalar1,
+                          (val) => updateConstructField("scalar1", val),
+                          "10",
+                          "Distance sum 2a"
+                        )}
                       </div>
                     </>
                   )}
@@ -1777,9 +1860,10 @@ export const ConicsWorkspace = forwardRef<
                       <div className="grid grid-cols-2 gap-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateConstructField("ellipseAxesMode", "semi_axes")
-                          }
+                          onClick={() => {
+                            closeKeypad();
+                            updateConstructField("ellipseAxesMode", "semi_axes");
+                          }}
                           className={`khmer-safe min-h-[44px] rounded-xl border px-2 text-xs font-bold transition-colors ${
                             constructForm.ellipseAxesMode === "semi_axes"
                               ? "border-[#0075ff] bg-[#0075ff]/10 text-[#0075ff] dark:border-[#ffffff] dark:bg-[#ffffff]/10 dark:text-[#ffffff]"
@@ -1790,12 +1874,13 @@ export const ConicsWorkspace = forwardRef<
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            closeKeypad();
                             updateConstructField(
                               "ellipseAxesMode",
                               "intercepts"
-                            )
-                          }
+                            );
+                          }}
                           className={`khmer-safe min-h-[44px] rounded-xl border px-2 text-xs font-bold transition-colors ${
                             constructForm.ellipseAxesMode === "intercepts"
                               ? "border-[#0075ff] bg-[#0075ff]/10 text-[#0075ff] dark:border-[#ffffff] dark:bg-[#ffffff]/10 dark:text-[#ffffff]"
@@ -1808,29 +1893,23 @@ export const ConicsWorkspace = forwardRef<
                       {constructForm.ellipseAxesMode === "semi_axes" ? (
                         <>
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               a, b
                             </span>
-                            <input
-                              type="text"
-                              value={constructForm.scalar1}
-                              onChange={(e) =>
-                                updateConstructField("scalar1", e.target.value)
-                              }
-                              placeholder="a"
-                              aria-label="Semi-major axis a"
-                              className={INPUT_CLASS}
-                            />
-                            <input
-                              type="text"
-                              value={constructForm.scalar2}
-                              onChange={(e) =>
-                                updateConstructField("scalar2", e.target.value)
-                              }
-                              placeholder="b"
-                              aria-label="Semi-minor axis b"
-                              className={INPUT_CLASS}
-                            />
+                            {renderMathInputBox(
+                              "c:scalar1",
+                              constructForm.scalar1,
+                              (val) => updateConstructField("scalar1", val),
+                              "a",
+                              "Semi-major axis a"
+                            )}
+                            {renderMathInputBox(
+                              "c:scalar2",
+                              constructForm.scalar2,
+                              (val) => updateConstructField("scalar2", val),
+                              "b",
+                              "Semi-minor axis b"
+                            )}
                           </div>
                           <div className="grid grid-cols-2 gap-1">
                             {(
@@ -1858,54 +1937,42 @@ export const ConicsWorkspace = forwardRef<
                       ) : (
                         <>
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               Ox: x₁, x₂
                             </span>
-                            <input
-                              type="text"
-                              value={constructForm.xInt1}
-                              onChange={(e) =>
-                                updateConstructField("xInt1", e.target.value)
-                              }
-                              placeholder="-5"
-                              aria-label="x-intercept 1"
-                              className={INPUT_CLASS}
-                            />
-                            <input
-                              type="text"
-                              value={constructForm.xInt2}
-                              onChange={(e) =>
-                                updateConstructField("xInt2", e.target.value)
-                              }
-                              placeholder="5"
-                              aria-label="x-intercept 2"
-                              className={INPUT_CLASS}
-                            />
+                            {renderMathInputBox(
+                              "c:xInt1",
+                              constructForm.xInt1,
+                              (val) => updateConstructField("xInt1", val),
+                              "-5",
+                              "x-intercept 1"
+                            )}
+                            {renderMathInputBox(
+                              "c:xInt2",
+                              constructForm.xInt2,
+                              (val) => updateConstructField("xInt2", val),
+                              "5",
+                              "x-intercept 2"
+                            )}
                           </div>
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                            <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                               Oy: y₁, y₂
                             </span>
-                            <input
-                              type="text"
-                              value={constructForm.yInt1}
-                              onChange={(e) =>
-                                updateConstructField("yInt1", e.target.value)
-                              }
-                              placeholder="-3"
-                              aria-label="y-intercept 1"
-                              className={INPUT_CLASS}
-                            />
-                            <input
-                              type="text"
-                              value={constructForm.yInt2}
-                              onChange={(e) =>
-                                updateConstructField("yInt2", e.target.value)
-                              }
-                              placeholder="3"
-                              aria-label="y-intercept 2"
-                              className={INPUT_CLASS}
-                            />
+                            {renderMathInputBox(
+                              "c:yInt1",
+                              constructForm.yInt1,
+                              (val) => updateConstructField("yInt1", val),
+                              "-3",
+                              "y-intercept 1"
+                            )}
+                            {renderMathInputBox(
+                              "c:yInt2",
+                              constructForm.yInt2,
+                              (val) => updateConstructField("yInt2", val),
+                              "3",
+                              "y-intercept 2"
+                            )}
                           </div>
                         </>
                       )}
@@ -1927,19 +1994,16 @@ export const ConicsWorkspace = forwardRef<
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "-5", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "5", "0")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           2a =
                         </span>
-                        <input
-                          type="text"
-                          value={constructForm.scalar1}
-                          onChange={(e) =>
-                            updateConstructField("scalar1", e.target.value)
-                          }
-                          placeholder="6"
-                          aria-label="Distance difference 2a"
-                          className={INPUT_CLASS}
-                        />
+                        {renderMathInputBox(
+                          "c:scalar1",
+                          constructForm.scalar1,
+                          (val) => updateConstructField("scalar1", val),
+                          "6",
+                          "Distance difference 2a"
+                        )}
                       </div>
                     </>
                   )}
@@ -1960,19 +2024,16 @@ export const ConicsWorkspace = forwardRef<
                       {renderPointPairRow("V₁(x, y)", "p1x", "p1y", "-3", "0")}
                       {renderPointPairRow("V₂(x, y)", "p2x", "p2y", "3", "0")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           m / eq
                         </span>
-                        <input
-                          type="text"
-                          value={constructForm.asymptoteExpr}
-                          onChange={(e) =>
-                            updateConstructField("asymptoteExpr", e.target.value)
-                          }
-                          placeholder="y = ±2(x - 4)"
-                          aria-label="Asymptote slope or equation"
-                          className={INPUT_CLASS}
-                        />
+                        {renderMathInputBox(
+                          "c:asymptoteExpr",
+                          constructForm.asymptoteExpr,
+                          (val) => updateConstructField("asymptoteExpr", val),
+                          "y = ±2(x - 4)",
+                          "Asymptote slope or equation"
+                        )}
                       </div>
                     </>
                   )}
@@ -1983,19 +2044,16 @@ export const ConicsWorkspace = forwardRef<
                       {renderPointPairRow("F₁(x, y)", "p1x", "p1y", "0", "0")}
                       {renderPointPairRow("F₂(x, y)", "p2x", "p2y", "8", "0")}
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
+                        <span className="w-16 shrink-0 font-mono text-xs font-semibold text-[var(--fh-muted)]">
                           m / eq
                         </span>
-                        <input
-                          type="text"
-                          value={constructForm.asymptoteExpr}
-                          onChange={(e) =>
-                            updateConstructField("asymptoteExpr", e.target.value)
-                          }
-                          placeholder="y = ±2(x - 4)"
-                          aria-label="Asymptote slope or equation"
-                          className={INPUT_CLASS}
-                        />
+                        {renderMathInputBox(
+                          "c:asymptoteExpr",
+                          constructForm.asymptoteExpr,
+                          (val) => updateConstructField("asymptoteExpr", val),
+                          "y = ±2(x - 4)",
+                          "Asymptote slope or equation"
+                        )}
                       </div>
                     </>
                   )}
@@ -2061,6 +2119,9 @@ export const ConicsWorkspace = forwardRef<
                                 key={modeVal}
                                 type="button"
                                 onClick={() => {
+                                  if (activeFieldIdRef.current?.startsWith("tan:")) {
+                                    closeKeypad();
+                                  }
                                   setTangentForm((prev) => ({
                                     ...prev,
                                     mode: modeVal,
@@ -2084,34 +2145,32 @@ export const ConicsWorkspace = forwardRef<
                               <span className="khmer-safe shrink-0 text-xs font-semibold text-[var(--fh-muted)]">
                                 {t.conicTangentPointLabel}
                               </span>
-                              <input
-                                type="text"
-                                value={tangentForm.x0}
-                                onChange={(e) => {
+                              {renderMathInputBox(
+                                "tan:x0",
+                                tangentForm.x0,
+                                (val) => {
                                   setTangentForm((prev) => ({
                                     ...prev,
-                                    x0: e.target.value,
+                                    x0: val,
                                   }));
                                   setErrorMessage(null);
-                                }}
-                                placeholder="x₀"
-                                aria-label="Tangent point x0"
-                                className={INPUT_CLASS}
-                              />
-                              <input
-                                type="text"
-                                value={tangentForm.y0}
-                                onChange={(e) => {
+                                },
+                                "x₀",
+                                "Tangent point x0"
+                              )}
+                              {renderMathInputBox(
+                                "tan:y0",
+                                tangentForm.y0,
+                                (val) => {
                                   setTangentForm((prev) => ({
                                     ...prev,
-                                    y0: e.target.value,
+                                    y0: val,
                                   }));
                                   setErrorMessage(null);
-                                }}
-                                placeholder="y₀"
-                                aria-label="Tangent point y0"
-                                className={INPUT_CLASS}
-                              />
+                                },
+                                "y₀",
+                                "Tangent point y0"
+                              )}
                             </div>
                           ) : (
                             <div className="flex min-w-0 flex-col gap-1.5">
@@ -2119,48 +2178,45 @@ export const ConicsWorkspace = forwardRef<
                                 {t.conicTangentLineLabel}
                               </span>
                               <div className="grid grid-cols-3 gap-1.5">
-                                <input
-                                  type="text"
-                                  value={tangentForm.lineA}
-                                  onChange={(e) => {
+                                {renderMathInputBox(
+                                  "tan:lineA",
+                                  tangentForm.lineA,
+                                  (val) => {
                                     setTangentForm((prev) => ({
                                       ...prev,
-                                      lineA: e.target.value,
+                                      lineA: val,
                                     }));
                                     setErrorMessage(null);
-                                  }}
-                                  placeholder="a"
-                                  aria-label="Line coefficient a"
-                                  className={INPUT_CLASS}
-                                />
-                                <input
-                                  type="text"
-                                  value={tangentForm.lineB}
-                                  onChange={(e) => {
+                                  },
+                                  "a",
+                                  "Line coefficient a"
+                                )}
+                                {renderMathInputBox(
+                                  "tan:lineB",
+                                  tangentForm.lineB,
+                                  (val) => {
                                     setTangentForm((prev) => ({
                                       ...prev,
-                                      lineB: e.target.value,
+                                      lineB: val,
                                     }));
                                     setErrorMessage(null);
-                                  }}
-                                  placeholder="b"
-                                  aria-label="Line coefficient b"
-                                  className={INPUT_CLASS}
-                                />
-                                <input
-                                  type="text"
-                                  value={tangentForm.lineC}
-                                  onChange={(e) => {
+                                  },
+                                  "b",
+                                  "Line coefficient b"
+                                )}
+                                {renderMathInputBox(
+                                  "tan:lineC",
+                                  tangentForm.lineC,
+                                  (val) => {
                                     setTangentForm((prev) => ({
                                       ...prev,
-                                      lineC: e.target.value,
+                                      lineC: val,
                                     }));
                                     setErrorMessage(null);
-                                  }}
-                                  placeholder="c"
-                                  aria-label="Line constant c"
-                                  className={INPUT_CLASS}
-                                />
+                                  },
+                                  "c",
+                                  "Line constant c"
+                                )}
                               </div>
                             </div>
                           )}
@@ -2247,23 +2303,14 @@ export const ConicsWorkspace = forwardRef<
         )}
       </div>
 
-      {/* Existing Khcalc Smart Docked Math Keyboard (NO custom keyboard built) */}
+      {/* Existing Khcalc Smart Docked Math Keyboard shared across all Conics inputs */}
       <SmartDockedKeypad
-        mode={
-          isKeypadOpen &&
-          entryTab === "manual" &&
-          manualSubMode === "analyze" &&
-          inputMode === "equation"
-            ? "math"
-            : null
-        }
+        mode={isKeypadOpen ? "math" : null}
         lastMode="math"
         language={language}
-        onInsertMath={(tpl: string) => mathFieldRef.current?.insert(tpl)}
-        onMathCommand={(cmd: MathEditCommand) =>
-          mathFieldRef.current?.executeCommand(cmd)
-        }
-        onClearMath={() => mathFieldRef.current?.clear()}
+        onInsertMath={handleKeypadInsert}
+        onMathCommand={handleKeypadCommand}
+        onClearMath={handleKeypadClear}
         onInsertDomainToken={() => {}}
         onDone={closeKeypad}
       />
