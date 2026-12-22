@@ -633,3 +633,94 @@ def test_ocr_preserves_function_name_g_new_tasks_and_localizes_warnings(
     assert solved["function_name"] == "g"
     assert r"\\log" not in json.dumps(solved)
 
+
+# ---------------------------------------------------------------------------
+# 8. Batch B: OCR Mapping for Symmetry, Relative Position, Inflection, Tangent Condition
+# ---------------------------------------------------------------------------
+def test_ocr_maps_batch_b_tasks_and_pipes_to_solver(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fs_gemini(
+        monkeypatch,
+        _MockResponse(
+            200,
+            _gemini_json_body(
+                {
+                    "status": "ok",
+                    "confidence": "high",
+                    "function_name": "f",
+                    "primary_function": {
+                        "name": "f",
+                        "latex": r"1 + (x - 2)e^x",
+                        "domain_override": None,
+                    },
+                    "auxiliary_function": None,
+                    "hints": [],
+                    "tasks": [
+                        {
+                            "id": "b1",
+                            "label": "1",
+                            "target_fn": "f",
+                            "type": "symmetry",
+                            "params": {"mode": "center", "a": "0", "b": "0"},
+                        },
+                        {
+                            "id": "b2",
+                            "label": "2",
+                            "target_fn": "f",
+                            "type": "relative_position",
+                            "params": {},
+                        },
+                        {
+                            "id": "b3",
+                            "label": "3",
+                            "target_fn": "f",
+                            "type": "inflection_point",
+                            "params": {},
+                        },
+                        {
+                            "id": "b4",
+                            "label": "4",
+                            "target_fn": "f",
+                            "type": "tangent_condition",
+                            "params": {"relation": "parallel", "line_expr": "y = -x"},
+                        },
+                    ],
+                    "warnings": [],
+                }
+            ),
+        ),
+    )
+
+    resp = client.post(
+        "/api/ocr/function-study",
+        json={"image_base64": SAMPLE_IMAGE_B64, "mime_type": "image/jpeg"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [t["type"] for t in body["tasks"]] == [
+        "symmetry",
+        "relative_position",
+        "inflection_point",
+        "tangent_condition",
+    ]
+    assert body["tasks"][3]["params"] == {"relation": "parallel", "line_expr": "y = -x"}
+
+    solve_resp = client.post(
+        "/api/function-study",
+        json={
+            "function_name": body["function_name"],
+            "primary_function": body["primary_function"],
+            "auxiliary_function": body.get("auxiliary_function"),
+            "hints": body["hints"],
+            "tasks": body["tasks"],
+        },
+    )
+    assert solve_resp.status_code == 200
+    solved = solve_resp.json()
+    assert solved["status"] == "solved"
+    by_id = {r["id"]: r for r in solved["results"]}
+    assert by_id["b3"]["data"]["inflection_points"][0]["x_latex"] == "0"
+    assert by_id["b3"]["data"]["inflection_points"][0]["y_latex"] == "-1"
+
+

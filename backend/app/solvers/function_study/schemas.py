@@ -82,6 +82,9 @@ CanonicalTaskType = Literal[
     "sign_study",
     "auxiliary_derivative",
     "area",
+    "symmetry",
+    "inflection_point",
+    "tangent_condition",
 ]
 
 

@@ -301,6 +301,9 @@ export interface UiStrings {
     sign_study: string;
     auxiliary_derivative: string;
     area: string;
+    symmetry: string;
+    inflection_point: string;
+    tangent_condition: string;
   };
   fsSheetTitle: string;
   fsSheetPartType: string;
@@ -310,12 +313,24 @@ export interface UiStrings {
   fsSheetCancel: string;
   fsParamTargetExpr: string;
   fsParamLineEq: string;
+  fsParamRefCurveOptional: string;
   fsParamCompareMode: string;
   fsParamCompareLine: string;
   fsParamCompareFn: string;
   fsParamTangentMode: string;
   fsParamTangentAtX: string;
   fsParamTangentParallel: string;
+  fsParamTanCondRelation: string;
+  fsParamTanCondSlope: string;
+  fsParamTanCondParallel: string;
+  fsParamTanCondPerp: string;
+  fsParamTanCondSlopeInput: string;
+  fsParamTanCondLineInput: string;
+  fsParamSymMode: string;
+  fsParamSymCenter: string;
+  fsParamSymAxis: string;
+  fsParamSymA: string;
+  fsParamSymB: string;
   fsParamAbscissa: string;
   fsParamSlope: string;
   fsParamIntervalA: string;
@@ -642,6 +657,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       sign_study: "សិក្សាសញ្ញា",
       auxiliary_derivative: "ដេរីវេនៃអនុគមន៍ជំនួយ",
       area: "ផ្ទៃក្រឡា",
+      symmetry: "ផ្ចិតឆ្លុះ ឬ អ័ក្សឆ្លុះ",
+      inflection_point: "ចំណុចរបត់",
+      tangent_condition: "បន្ទាត់ប៉ះតាមលក្ខខណ្ឌ",
     },
     fsSheetTitle: "បន្ថែមសំណួររង",
     fsSheetPartType: "ប្រភេទសំណួរ",
@@ -651,12 +669,24 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsSheetCancel: "បោះបង់",
     fsParamTargetExpr: "កន្សោមគោលដៅ (LaTeX)",
     fsParamLineEq: "សមីការបន្ទាត់ (ឧ. y = x + 1)",
+    fsParamRefCurveOptional: "បន្ទាត់ ឬក្រាបយោង (ទុកទទេ = អាស៊ីមតូតស្វ័យប្រវត្តិ)",
     fsParamCompareMode: "ធៀបជាមួយ",
-    fsParamCompareLine: "បន្ទាត់",
+    fsParamCompareLine: "បន្ទាត់ / ក្រាប",
     fsParamCompareFn: "អនុគមន៍ជំនួយ",
     fsParamTangentMode: "លក្ខខណ្ឌបន្ទាត់ប៉ះ",
     fsParamTangentAtX: "ត្រង់អាប់ស៊ីស",
     fsParamTangentParallel: "ស្របនឹងបន្ទាត់ ឬមេគុណប្រាប់ទិស",
+    fsParamTanCondRelation: "លក្ខខណ្ឌមេគុណប្រាប់ទិស",
+    fsParamTanCondSlope: "មេគុណ m",
+    fsParamTanCondParallel: "ស្រប (∥)",
+    fsParamTanCondPerp: "កែង (⊥)",
+    fsParamTanCondSlopeInput: "តម្លៃមេគុណប្រាប់ទិស m (ឧ. -5/3)",
+    fsParamTanCondLineInput: "សមីការបន្ទាត់យោង (ឧ. y = x)",
+    fsParamSymMode: "ប្រភេទភាពឆ្លុះ",
+    fsParamSymCenter: "ផ្ចិតឆ្លុះ I(a, b)",
+    fsParamSymAxis: "អ័ក្សឆ្លុះ x = a",
+    fsParamSymA: "តម្លៃ a (អាប់ស៊ីស)",
+    fsParamSymB: "តម្លៃ b (អរដោនេ)",
     fsParamAbscissa: "តម្លៃអាប់ស៊ីស (ឧ. 0 ឬ 1)",
     fsParamSlope: "មេគុណប្រាប់ទិស ឬសមីការបន្ទាត់ (ឧ. 2 ឬ y = 2x + 1)",
     fsParamIntervalA: "ចុងឆ្វេង a",
@@ -981,6 +1011,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       sign_study: "Sign of Function",
       auxiliary_derivative: "Auxiliary Derivative",
       area: "Area Under Curve",
+      symmetry: "Symmetry Center / Axis",
+      inflection_point: "Inflection Point",
+      tangent_condition: "Tangent by Slope / Line",
     },
     fsSheetTitle: "Add Sub-question",
     fsSheetPartType: "Question Type",
@@ -990,12 +1023,24 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     fsSheetCancel: "Cancel",
     fsParamTargetExpr: "Target expression (LaTeX)",
     fsParamLineEq: "Line equation (e.g. y = x + 1)",
+    fsParamRefCurveOptional: "Reference line or curve (blank = auto asymptote)",
     fsParamCompareMode: "Compare with",
-    fsParamCompareLine: "Line",
+    fsParamCompareLine: "Line / Curve",
     fsParamCompareFn: "Auxiliary function",
     fsParamTangentMode: "Tangent condition",
     fsParamTangentAtX: "At abscissa x₀",
     fsParamTangentParallel: "Parallel to slope / line",
+    fsParamTanCondRelation: "Slope / line condition",
+    fsParamTanCondSlope: "Slope m",
+    fsParamTanCondParallel: "Parallel (∥)",
+    fsParamTanCondPerp: "Perpendicular (⊥)",
+    fsParamTanCondSlopeInput: "Target slope m (e.g. -5/3)",
+    fsParamTanCondLineInput: "Reference line (e.g. y = x)",
+    fsParamSymMode: "Symmetry type",
+    fsParamSymCenter: "Center I(a, b)",
+    fsParamSymAxis: "Axis x = a",
+    fsParamSymA: "Value a (x-coord)",
+    fsParamSymB: "Value b (y-coord)",
     fsParamAbscissa: "Abscissa x₀ (e.g. 0 or 1)",
     fsParamSlope: "Slope or line equation (e.g. 2 or y = 2x + 1)",
     fsParamIntervalA: "Left endpoint a",

@@ -81,6 +81,9 @@ CANONICAL_TASK_TYPES: frozenset[str] = frozenset(
         "sign_study",
         "auxiliary_derivative",
         "area",
+        "symmetry",
+        "inflection_point",
+        "tangent_condition",
     }
 )
 
@@ -153,22 +156,25 @@ CRITICAL RULES:
 5. Ordered sub-questions (`tasks`):
    Preserve the exam's exact order and numbering in `label` (e.g. `"1.ក"`, `"1.ខ"`, `"2.ក"`, `"ក."`, `"ខ."`).
    Set `target_fn` to the exact function letter that sub-question asks about (matching `primary_function.name` or `auxiliary_function.name`).
-   Map each sub-question strictly to ONE of these 14 canonical `type` values and exact `params`:
+   Map each sub-question strictly to ONE of these 17 canonical `type` values and exact `params`:
    - `"domain"`: find domain (`រកដែនកំណត់`) -> `params: {}`
    - `"parity"`: study even/odd parity (`សិក្សាភាពគូ ឬសេស` / `បង្ហាញថា ... ជាអនុគមន៍សេស/គូ`) -> `params: {}`
+   - `"symmetry"`: prove center of symmetry `I(a, b)` / `O(0, 0)` (`បង្ហាញថា I(a, b) ជាផ្ចិតឆ្លុះ` / `O(0,0) ជាផ្ចិតឆ្លុះ`) or axis of symmetry `x = a` (`បង្ហាញថា x = a ជាអ័ក្សឆ្លុះ`) -> `params: {"mode": "center", "a": "1", "b": "0"}` or `{"mode": "axis", "a": "2"}`
    - `"sign_study"`: study sign of the function (`សិក្សាសញ្ញា` / `កំណត់សញ្ញានៃ g(x)`) -> `params: {}`
    - `"rewrite_verify"`: show/verify equivalent form (`បង្ហាញថា f(x) = ...`) -> `params: {"target_latex": "<RHS_latex>"}`
    - `"limits"`: compute limits at boundaries (`គណនាលីមីតត្រង់ចុងដែនកំណត់` / specific targets) -> `params: {}` or `{"targets": ["+oo", "-oo", "1+", "1-"]}`
    - `"asymptotes"`: find or verify asymptotes (`ទាញរកអាស៊ីមតូត` / `បង្ហាញថាបន្ទាត់ y=... ជាអាស៊ីមតូត`) -> `params: {}` or `{"line_latex": "y = ...", "side": "both" | "+oo" | "-oo"}`
-   - `"relative_position"`: relative position of curve vs line or auxiliary function (`សិក្សាទីតាំងធៀប`) -> `params: {"line_latex": "y = ..."}` or `{"compare_fn": "g"}`
+   - `"relative_position"`: relative position of curve vs asymptote, tangent, parabola, or auxiliary function (`សិក្សាទីតាំងធៀប`) -> `params: {"reference_expr": "y = ..."}` or `{"line_latex": "y = ..."}` or `{"compare_fn": "g"}` or `{}` (auto-uses detected asymptote)
    - `"derivative_verify"`: compute or verify derivative (`គណនាដេរីវេ` / `បង្ហាញថា f'(x) = ...` / `f'(x) = g(x)`) -> `params: {}` or `{"target_latex": "<latex>"}` or `{"target_fn_ref": "g"}`
    - `"auxiliary_derivative"`: derivative of an auxiliary function defined from the main function (e.g. `គេឱ្យ h(x) = x g(x) គណនា h'(x)`) -> `params: {"aux_name": "h", "expr_latex": "h(x) = x g(x)"}` (optional `"target_latex"` if proving a given formula)
    - `"variation_table"`: study sign & variation table (`សិក្សាអថេរភាព និងសង់តារាងអថេរភាព`) -> `params: {}`
-   - `"tangent_line"`: tangent line equation (`សរសេរសមីការបន្ទាត់ប៉ះ`) -> `params: {"mode": "at_x", "x0": "0"}` or `{"mode": "parallel_to", "slope": "2"}` or `{"mode": "parallel_to", "line_latex": "y = 2x + 1"}`
+   - `"inflection_point"`: find inflection point(s) & concavity (`រកចំណុចរបត់` / `សិក្សាភាពផត`) -> `params: {}`
+   - `"tangent_line"`: tangent line at a given abscissa (`សរសេរសមីការបន្ទាត់ប៉ះត្រង់ x = ...`) -> `params: {"mode": "at_x", "x0": "0"}`
+   - `"tangent_condition"`: tangent line with a given slope, parallel to a line, or perpendicular to a line (`បន្ទាត់ប៉ះមានមេគុណប្រាប់ទិស m = ...` / `ស្របនឹងបន្ទាត់` / `កែងនឹងបន្ទាត់`) -> `params: {"relation": "slope", "slope": "-5/3"}` or `{"relation": "parallel", "line_expr": "y = x"}` or `{"relation": "perpendicular", "line_expr": "y = 2x + 1"}`
    - `"ivt_root"`: prove equation has a unique root on interval (`បង្ហាញថាសមីការ ... មានឫសតែមួយក្នុងចន្លោះ ...`) -> `params: {"a": "0", "b": "1", "require_unique": true}`
    - `"evaluate_points"`: compute function values at given x (`គណនា f(0), f(1)`) -> `params: {"points": ["0", "1"]}`
    - `"area"`: compute bounded area (`គណនាផ្ទៃក្រឡា` between curve, x-axis or line `y = ...`, `x = a`, `x = b`) -> `params: {"a": "0", "b": "1"}` (plus optional `"line_latex": "y = ..."` if not the x-axis)
-   If a sub-question asks only to sketch/draw the graph (`សង់ក្រាប (C)`), omit it from `tasks` (the app graphs automatically). If another sub-question does not fit any of the 14 types cleanly, omit it and add a short explanation in `warnings`.
+   If a sub-question asks only to sketch/draw the graph (`សង់ក្រាប (C)`), omit it from `tasks` (the app graphs automatically). If another sub-question does not fit any of the 17 types cleanly, omit it and add a short explanation in `warnings`.
 6. LaTeX hygiene:
    - NEVER wrap LaTeX in `$`, `$$`, `\\[`, `\\]`, markdown fences, or `\\displaystyle`.
    - NEVER leave Khmer text inside any `latex`, `expr_latex`, `target_latex`, or `line_latex` field.
@@ -548,8 +554,22 @@ def _sanitize_task_params(
     """
     params = raw_params if isinstance(raw_params, dict) else {}
 
-    if task_type in ("domain", "parity", "sign_study"):
+    if task_type in ("domain", "parity", "sign_study", "inflection_point"):
         return {}, None
+
+    if task_type == "symmetry":
+        raw_mode = str(params.get("mode", "")).strip().lower()
+        a_val = sanitize_fs_latex(
+            params.get("a", params.get("x0", params.get("axis_x"))),
+            max_len=64,
+        )
+        b_val = sanitize_fs_latex(
+            params.get("b", params.get("y0")),
+            max_len=64,
+        )
+        if raw_mode in ("axis", "line") or ("axis_x" in params and not b_val):
+            return {"mode": "axis", "a": a_val or "0"}, None
+        return {"mode": "center", "a": a_val or "0", "b": b_val or "0"}, None
 
     if task_type == "rewrite_verify":
         target = sanitize_fs_latex(params.get("target_latex"), strip_fn_lhs=True)
@@ -584,10 +604,14 @@ def _sanitize_task_params(
         valid_fns = {primary_fn_name, *([aux_fn_name] if has_auxiliary and aux_fn_name else [])}
         if compare_fn in valid_fns and compare_fn != target_fn:
             return {"compare_fn": compare_fn}, None
+        ref_expr = sanitize_fs_latex(params.get("reference_expr"))
+        if ref_expr:
+            return {"reference_expr": ref_expr}, None
         line = sanitize_fs_latex(params.get("line_latex"))
         if line:
             return {"line_latex": line}, None
-        return None, ("ខ្វះសមីការបន្ទាត់សម្រាប់សិក្សាទីតាំងធៀប", "missing line or comparison function for relative_position")
+        # Empty params is now supported: solver auto-uses the detected asymptote
+        return {}, None
 
     if task_type == "derivative_verify":
         ref = str(params.get("target_fn_ref", "")).strip().lower()
@@ -649,6 +673,18 @@ def _sanitize_task_params(
                 return {"mode": "parallel_to", "line_latex": line}, None
             return None, ("ខ្វះមេគុណប្រាប់ទិស ឬបន្ទាត់ស្របសម្រាប់បន្ទាត់ប៉ះ", "missing slope or parallel line for tangent_line")
         return None, ("ទម្រង់បន្ទាត់ប៉ះមិនគាំទ្រ", f"unsupported tangent_line mode '{mode}'")
+
+    if task_type == "tangent_condition":
+        raw_rel = str(params.get("relation", "")).strip().lower()
+        slope = sanitize_fs_latex(params.get("slope"), max_len=64)
+        line = sanitize_fs_latex(params.get("line_expr") or params.get("line_latex"))
+        if raw_rel in ("parallel", "perpendicular") and line:
+            return {"relation": raw_rel, "line_expr": line}, None
+        if slope:
+            return {"relation": "slope", "slope": slope}, None
+        if line:
+            return {"relation": "parallel", "line_expr": line}, None
+        return None, ("ខ្វះមេគុណប្រាប់ទិស ឬសមីការបន្ទាត់យោងសម្រាប់បន្ទាត់ប៉ះ", "missing slope or reference line for tangent_condition")
 
     if task_type == "ivt_root":
         a = sanitize_fs_latex(params.get("a"), max_len=64)

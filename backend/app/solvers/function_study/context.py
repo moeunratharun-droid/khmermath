@@ -363,19 +363,76 @@ def safe_parse_number(raw: Any) -> sp.Expr:
 def safe_parse_line(line_latex: str) -> tuple[sp.Expr, sp.Expr, str]:
     """
     Parse a line equation like `y = -x`, `(L): y = -x`, `(D): y = x + 2`, `y = 1`,
-    or bare RHS `-x` into `(slope_a, intercept_b, clean_line_latex)`.
+    implicit `3x + 5y - 1 = 0`, or bare RHS `-x` into `(slope_a, intercept_b, clean_line_latex)`.
     """
     if not isinstance(line_latex, str) or not line_latex.strip():
         raise SafeParseError("Line equation cannot be empty.")
     s = line_latex.strip()
     # Strip optional label prefix like `(L):` or `(D):` or `(\Delta):`
     s = re.sub(r"^\([^)]{1,12}\)\s*:\s*", "", s)
+
+    # Handle implicit linear equations `ax + by + c = rhs` (when `y` is not isolated as `y = ...`)
+    if "=" in s and not re.match(r"^y\s*=", s):
+        parts = s.split("=")
+        if len(parts) != 2:
+            raise SafeParseError("Line equation must contain at most one '='.")
+        lhs_s, rhs_s = parts[0].strip(), parts[1].strip()
+        y_sym = sp.Symbol("y", real=True)
+        local_xy = dict(_SAFE_LOCALS)
+        local_xy["y"] = y_sym
+        try:
+            def _parse_xy(raw_side: str) -> sp.Expr:
+                if not raw_side or len(raw_side) > MAX_LATEX_LENGTH:
+                    raise SafeParseError("Invalid line side.")
+                if _FORBIDDEN_INPUT_RE.search(raw_side):
+                    raise SafeParseError("Forbidden token in line equation.")
+                for cmd in re.findall(r"\\([a-zA-Z]+)", raw_side):
+                    if cmd not in _ALLOWED_LATEX_CMDS:
+                        raise SafeParseError(f"Unsupported LaTeX command '\\{cmd}'.")
+                t = _preprocess_latex(raw_side)
+                t = _replace_fracs(t)
+                t = _replace_sqrt(t)
+                t = _replace_logs(t)
+                t = _replace_exp_latex(t)
+                t = _replace_braced_exponents(t)
+                t = t.replace("{", "(").replace("}", ")")
+                t = _split_identifier_glues(t)
+                t = re.sub(r"(?<![A-Za-z0-9_])(\d+\.\d+)(?![A-Za-z0-9_])", r"Rational('\1')", t)
+                if not re.fullmatch(r"[A-Za-z0-9_+\-*/^().,'\s]+", t):
+                    raise SafeParseError("Disallowed characters in line equation.")
+                u = parse_expr(
+                    t,
+                    local_dict=local_xy,
+                    global_dict=dict(_SAFE_GLOBALS),
+                    transformations=_SAFE_TRANSFORMATIONS,
+                    evaluate=False,
+                )
+                for sym in u.free_symbols:
+                    if sym not in (X_SYM, y_sym):
+                        raise SafeParseError(f"Unsupported symbol '{sym}' in line equation.")
+                return u.doit()
+
+            diff_xy = sp.expand(_parse_xy(lhs_s) - _parse_xy(rhs_s))
+            poly_xy = sp.Poly(diff_xy, X_SYM, y_sym)
+            if poly_xy.total_degree() > 1:
+                raise SafeParseError("Line must be linear in x and y (degree <= 1).")
+            cy = sp.simplify(poly_xy.coeff_monomial(y_sym))
+            if cy == 0:
+                raise SafeParseError("Vertical line has no finite slope.")
+            cx = sp.simplify(poly_xy.coeff_monomial(X_SYM))
+            c0 = sp.simplify(poly_xy.coeff_monomial(1))
+            a = sp.simplify(-cx / cy)
+            b = sp.simplify(-c0 / cy)
+            line_tex = f"y = {fs_latex(sp.simplify(a * X_SYM + b))}"
+            return a, b, line_tex
+        except SafeParseError:
+            raise
+        except Exception as exc:
+            raise SafeParseError("Line must be linear in x and y.") from exc
+
     s = re.sub(r"^y\s*=\s*", "", s)
     rhs = safe_parse_expr(s, allow_x=True, strip_fn_lhs=False)
     poly_rhs = sp.expand(rhs)
-    if poly_rhs.has(sp.log, sp.exp, sp.sin, sp.cos, sp.tan, sp.cot):
-        # Allow constants like e or ln(2) in coefficients, as long as x is linear
-        pass
     try:
         p = sp.Poly(poly_rhs, X_SYM)
         if p.total_degree() > 1:
@@ -689,12 +746,18 @@ def find_real_roots(
             complete = complete and sub_ok
             continue
 
-        # Special handling for a*log(u) + b = 0
+        # Special handling for a*log(u) + b = 0 (use a Dummy symbol so SymPy diff never raises on Function)
         if fac.has(sp.log) and len(fac.atoms(sp.log)) == 1:
             log_atom = next(iter(fac.atoms(sp.log)))
-            if not (fac.diff(log_atom)).has(X_SYM) and not sp.simplify(fac - fac.diff(log_atom) * log_atom).has(X_SYM):
-                coeff = sp.simplify(fac.diff(log_atom))
-                const = sp.simplify(fac - coeff * log_atom)
+            t_dummy = sp.Dummy("t_log")
+            fac_sub = fac.subs(log_atom, t_dummy)
+            try:
+                coeff = sp.simplify(fac_sub.diff(t_dummy))
+                const = sp.simplify(fac_sub - coeff * t_dummy)
+            except Exception:
+                coeff = X_SYM
+                const = X_SYM
+            if not coeff.has(X_SYM) and not coeff.has(t_dummy) and not const.has(X_SYM) and not const.has(t_dummy):
                 if coeff != 0:
                     target = sp.exp(-const / coeff)
                     sub_roots, sub_ok = find_real_roots(
@@ -1106,12 +1169,134 @@ def _pick_midpoint(a: sp.Expr, b: sp.Expr) -> float:
     return 0.5 * (af + bf)
 
 
+def _limit_sign_at(expr: sp.Expr, pt: sp.Expr, direction: str) -> Optional[int]:
+    """Return +1, -1, 0, or None for the sign of `lim_{x -> pt^dir} expr`."""
+    try:
+        if pt is sp.oo:
+            val = sp.limit(expr, X_SYM, sp.oo)
+        elif pt == -sp.oo:
+            val = sp.limit(expr, X_SYM, -sp.oo)
+        else:
+            val = sp.limit(expr, X_SYM, pt, dir=direction)
+        val = sp.simplify(val)
+    except Exception:
+        return None
+    if val is sp.oo:
+        return 1
+    if val == -sp.oo:
+        return -1
+    if val == 0:
+        return 0
+    fv = _safe_float(val)
+    if fv is None:
+        return None
+    if abs(fv) < 1e-12:
+        return 0
+    return 1 if fv > 0 else -1
+
+
+def _find_roots_via_monotonicity(
+    expr: sp.Expr,
+    domain: DomainInfo,
+    *,
+    positive_exprs: list[sp.Expr],
+    existing_roots: list[sp.Expr],
+    depth: int,
+) -> tuple[list[sp.Expr], bool]:
+    """
+    Rigorous 1-level calculus fallback for transcendental equations such as
+    `x - ln(1 + x) - x^2/2 = 0`:
+      1. Analyze sign intervals of `expr'(x)` on `domain`.
+      2. Collect exact verified roots among `existing_roots`, `d_roots`, and
+         standard clean BacII points (`0, ±1, ±2, ±1/2, e, e-1, 1/e, ±ln 2`).
+      3. On every open strictly-monotonic sub-interval between domain bounds,
+         excluded points, and verified roots, confirm endpoints do NOT have
+         strictly opposite signs — proving no unfound roots remain!
+    """
+    if depth >= 1:
+        return existing_roots, False
+
+    try:
+        d_expr = sp.simplify(sp.together(sp.diff(expr, X_SYM)))
+    except Exception:
+        return existing_roots, False
+
+    d_roots, d_intervals, d_complete = analyze_sign_on_domain(
+        d_expr,
+        domain,
+        positive_exprs=positive_exprs,
+        depth=depth + 1,
+    )
+    if not d_complete or not d_intervals:
+        return existing_roots, False
+
+    excl_floats = [ef for p in domain.excluded_points if (ef := _safe_float(p)) is not None]
+    lo_f = -math.inf if domain.lower_bound == -sp.oo else _bound_float(domain.lower_bound, -math.inf)
+    hi_f = math.inf if domain.upper_bound is sp.oo else _bound_float(domain.upper_bound, math.inf)
+
+    # Check exact candidate roots inside the domain
+    candidates: list[sp.Expr] = [
+        *existing_roots,
+        *d_roots,
+        sp.Integer(0),
+        sp.Integer(1),
+        sp.Integer(-1),
+        sp.Integer(2),
+        sp.Integer(-2),
+        sp.Rational(1, 2),
+        sp.Rational(-1, 2),
+        sp.E,
+        sp.E - 1,
+        1 / sp.E,
+        sp.log(2),
+        -sp.log(2),
+    ]
+    verified_roots: list[sp.Expr] = []
+    for cand in candidates:
+        cf = _safe_float(cand)
+        if cf is None or not (lo_f < cf < hi_f):
+            continue
+        if any(abs(cf - ex) < 1e-8 for ex in excl_floats):
+            continue
+        try:
+            sub_val = sp.simplify(expr.subs(X_SYM, cand))
+            if sub_val == 0:
+                verified_roots.append(sp.simplify(cand))
+        except Exception:
+            continue
+
+    verified_roots = _dedup_sorted_reals(verified_roots)
+
+    # Verify every strictly monotonic sub-interval has no unfound roots
+    for iv in d_intervals:
+        if iv.sign == 0:
+            return verified_roots, False
+        iv_lo = -math.inf if iv.left == -sp.oo else _bound_float(iv.left, -math.inf)
+        iv_hi = math.inf if iv.right is sp.oo else _bound_float(iv.right, math.inf)
+        inner_roots = [
+            r for r in verified_roots if (rf := _safe_float(r)) is not None and iv_lo < rf < iv_hi
+        ]
+        cuts = [iv.left, *inner_roots, iv.right]
+        for idx in range(len(cuts) - 1):
+            c_a, c_b = cuts[idx], cuts[idx + 1]
+            s_a = _limit_sign_at(expr, c_a, "+")
+            s_b = _limit_sign_at(expr, c_b, "-")
+            if s_a is None or s_b is None:
+                return verified_roots, False
+            # Opposite strict signs on a continuous monotonic interval means an unfound root exists
+            if s_a * s_b < 0:
+                return verified_roots, False
+
+    return verified_roots, True
+
+
 def analyze_sign_on_domain(
     expr: sp.Expr,
     domain: DomainInfo,
     *,
     positive_exprs: Optional[list[sp.Expr]] = None,
     known_global_sign: Optional[Literal[1, -1]] = None,
+    depth: int = 0,
 ) -> tuple[list[sp.Expr], list[SignInterval], bool]:
     """
     Partition `domain` by all real roots of `expr = 0` and excluded points,
@@ -1139,6 +1324,18 @@ def analyze_sign_on_domain(
             if any(abs(rf - ex) < 1e-8 for ex in excl_floats):
                 continue
             roots.append(r)
+
+        if not complete and depth < 1:
+            mono_roots, mono_complete = _find_roots_via_monotonicity(
+                expr,
+                domain,
+                positive_exprs=pos_list,
+                existing_roots=roots,
+                depth=depth,
+            )
+            if mono_complete:
+                roots = mono_roots
+                complete = True
 
     # Build cut points across each domain interval
     intervals_out: list[SignInterval] = []
@@ -1192,6 +1389,7 @@ class FunctionRecord:
     derivative_expr: Optional[sp.Expr] = None
     proven_sign: Optional[Literal[1, -1]] = None
     deriv_linked_fn: Optional[str] = None
+    detected_asymptotes: list[tuple[sp.Expr, str, str]] = field(default_factory=list)
 
 
 @dataclass

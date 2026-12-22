@@ -205,7 +205,13 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
               }`}
             >
               <span className="h-2 w-2 rounded-full bg-[var(--fh-cta-bg)]" />
-              <MathDisplay latex="(C_f)" />
+              <MathDisplay
+                latex={
+                  primaryCurve.name.startsWith("(")
+                    ? primaryCurve.name
+                    : `(C_${primaryCurve.name})`
+                }
+              />
             </button>
           )}
 
@@ -478,7 +484,9 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
                     stroke="var(--fh-muted)"
                     strokeWidth="1.5"
                     strokeDasharray="6 4"
-                  />
+                  >
+                    <title>{asym.label}</title>
+                  </line>
                 );
               })}
 

@@ -11,12 +11,15 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
 
 export type CustomPartType =
+  | "symmetry"
+  | "relative_position"
+  | "inflection_point"
+  | "tangent_condition"
   | "parity"
   | "sign_study"
   | "auxiliary_derivative"
   | "area"
   | "rewrite_verify"
-  | "relative_position"
   | "tangent_line"
   | "ivt_root"
   | "evaluate_points"
@@ -24,12 +27,15 @@ export type CustomPartType =
   | "asymptotes";
 
 const CUSTOM_PART_TYPES: CustomPartType[] = [
+  "symmetry",
+  "relative_position",
+  "inflection_point",
+  "tangent_condition",
   "parity",
   "sign_study",
   "auxiliary_derivative",
   "area",
   "rewrite_verify",
-  "relative_position",
   "tangent_line",
   "ivt_root",
   "evaluate_points",
@@ -85,6 +91,14 @@ export function AddPartSheet({
   );
   const [x0, setX0] = useState("0");
   const [slopeOrLine, setSlopeOrLine] = useState("");
+  const [symMode, setSymMode] = useState<"center" | "axis">("center");
+  const [symA, setSymA] = useState("0");
+  const [symB, setSymB] = useState("0");
+  const [tanCondRelation, setTanCondRelation] = useState<
+    "slope" | "parallel" | "perpendicular"
+  >("parallel");
+  const [tanCondSlope, setTanCondSlope] = useState("");
+  const [tanCondLine, setTanCondLine] = useState("");
   const [ivtA, setIvtA] = useState("0");
   const [ivtB, setIvtB] = useState("1");
   const [requireUnique, setRequireUnique] = useState(true);
@@ -149,8 +163,33 @@ export function AddPartSheet({
 
     const params: Record<string, unknown> = {};
 
-    if (partType === "parity" || partType === "sign_study") {
+    if (
+      partType === "parity" ||
+      partType === "sign_study" ||
+      partType === "inflection_point"
+    ) {
       // No extra parameters required
+    } else if (partType === "symmetry") {
+      params.mode = symMode;
+      params.a = symA.trim() || "0";
+      if (symMode === "center") {
+        params.b = symB.trim() || "0";
+      }
+    } else if (partType === "tangent_condition") {
+      params.relation = tanCondRelation;
+      if (tanCondRelation === "slope") {
+        if (!tanCondSlope.trim()) {
+          setValidationError(t.fsParamValidationMissing);
+          return;
+        }
+        params.slope = tanCondSlope.trim();
+      } else {
+        if (!tanCondLine.trim()) {
+          setValidationError(t.fsParamValidationMissing);
+          return;
+        }
+        params.line_expr = tanCondLine.trim();
+      }
     } else if (partType === "auxiliary_derivative") {
       if (!auxDerivExpr.trim()) {
         setValidationError(t.fsParamValidationMissing);
@@ -183,13 +222,10 @@ export function AddPartSheet({
     } else if (partType === "relative_position") {
       if (compareMode === "fn" && hasAuxiliary) {
         params.compare_fn = otherFn;
-      } else {
-        if (!lineLatex.trim()) {
-          setValidationError(t.fsParamValidationMissing);
-          return;
-        }
-        params.line_latex = lineLatex.trim();
+      } else if (lineLatex.trim()) {
+        params.reference_expr = lineLatex.trim();
       }
+      // Blank reference_expr is supported: solver auto-uses detected asymptote
     } else if (partType === "tangent_line") {
       params.mode = tangentMode;
       if (tangentMode === "at_x") {
@@ -385,6 +421,149 @@ export function AddPartSheet({
           </div>
 
           {/* Dynamic Parameters by Part Type */}
+          {partType === "symmetry" && (
+            <div className="flex flex-col gap-2.5">
+              <div>
+                <span className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]">
+                  {t.fsParamSymMode}
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setSymMode("center")}
+                    className={`khmer-safe min-h-[38px] rounded-lg px-2 text-xs font-bold transition-colors ${
+                      symMode === "center"
+                        ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                        : "text-[var(--fh-muted)]"
+                    }`}
+                  >
+                    {t.fsParamSymCenter}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSymMode("axis")}
+                    className={`khmer-safe min-h-[38px] rounded-lg px-2 text-xs font-bold transition-colors ${
+                      symMode === "axis"
+                        ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                        : "text-[var(--fh-muted)]"
+                    }`}
+                  >
+                    {t.fsParamSymAxis}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className={
+                  symMode === "center" ? "grid grid-cols-2 gap-2.5" : ""
+                }
+              >
+                <div>
+                  <label
+                    htmlFor="fs-param-sym-a"
+                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  >
+                    {t.fsParamSymA}
+                  </label>
+                  <input
+                    id="fs-param-sym-a"
+                    type="text"
+                    value={symA}
+                    onChange={(e) => setSymA(e.target.value)}
+                    placeholder="0"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  />
+                </div>
+                {symMode === "center" && (
+                  <div>
+                    <label
+                      htmlFor="fs-param-sym-b"
+                      className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    >
+                      {t.fsParamSymB}
+                    </label>
+                    <input
+                      id="fs-param-sym-b"
+                      type="text"
+                      value={symB}
+                      onChange={(e) => setSymB(e.target.value)}
+                      placeholder="0"
+                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {partType === "tangent_condition" && (
+            <div className="flex flex-col gap-2.5">
+              <div>
+                <span className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]">
+                  {t.fsParamTanCondRelation}
+                </span>
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
+                  {(
+                    [
+                      { id: "slope", label: t.fsParamTanCondSlope },
+                      { id: "parallel", label: t.fsParamTanCondParallel },
+                      { id: "perpendicular", label: t.fsParamTanCondPerp },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTanCondRelation(opt.id)}
+                      className={`khmer-safe min-h-[38px] rounded-lg px-1.5 text-xs font-bold transition-colors ${
+                        tanCondRelation === opt.id
+                          ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                          : "text-[var(--fh-muted)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {tanCondRelation === "slope" ? (
+                <div>
+                  <label
+                    htmlFor="fs-param-tc-slope"
+                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  >
+                    {t.fsParamTanCondSlopeInput}
+                  </label>
+                  <input
+                    id="fs-param-tc-slope"
+                    type="text"
+                    value={tanCondSlope}
+                    onChange={(e) => setTanCondSlope(e.target.value)}
+                    placeholder="-5/3"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="fs-param-tc-line"
+                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  >
+                    {t.fsParamTanCondLineInput}
+                  </label>
+                  <input
+                    id="fs-param-tc-line"
+                    type="text"
+                    value={tanCondLine}
+                    onChange={(e) => setTanCondLine(e.target.value)}
+                    placeholder="y = x"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           {partType === "auxiliary_derivative" && (
             <div className="flex flex-col gap-2.5">
               <div>
@@ -545,14 +724,14 @@ export function AddPartSheet({
                     htmlFor="fs-param-rel-line"
                     className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
                   >
-                    {t.fsParamLineEq}
+                    {t.fsParamRefCurveOptional}
                   </label>
                   <input
                     id="fs-param-rel-line"
                     type="text"
                     value={lineLatex}
                     onChange={(e) => setLineLatex(e.target.value)}
-                    placeholder="y = x + 1"
+                    placeholder="y = x + 2"
                     className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
                   />
                 </div>

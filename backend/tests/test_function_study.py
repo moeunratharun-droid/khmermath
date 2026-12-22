@@ -819,3 +819,281 @@ def test_parity_even_and_asymmetric_and_area_sign_split():
     assert body["results"][1]["data"]["area_latex"] == "2"
     assert math.isclose(body["results"][1]["data"]["area_approx"], 2.0, abs_tol=1e-6)
 
+
+# ---------------------------------------------------------------------------
+# Batch B BacII Regression Suite:
+#   - Two-sided oblique asymptotes
+#   - Symmetry center / axis
+#   - Relative position (parabola + auto-asymptote)
+#   - Inflection point & concavity
+#   - Tangent by slope / parallel / perpendicular
+# ---------------------------------------------------------------------------
+
+def test_batch_b_two_sided_oblique_asymptotes_exp_and_ln():
+    # 1. f(x) = x - 1 + 3/(e^x + 1) -> y = x - 1 (+oo), y = x + 2 (-oo)
+    res1 = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x - 1 + \frac{3}{e^x + 1}"},
+            "tasks": [
+                {"id": "a1", "label": "1", "target_fn": "f", "type": "asymptotes", "params": {}}
+            ],
+        },
+    )
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert body1["status"] == "solved"
+    asym_res1 = body1["results"][0]
+    assert asym_res1["data"]["two_sided_distinct"] is True
+    asym_list1 = asym_res1["data"]["asymptotes"]
+    assert len(asym_list1) == 2
+    by_side1 = {item["side_key"]: item["latex"] for item in asym_list1}
+    assert by_side1["+oo"] == "y = x - 1"
+    assert by_side1["-oo"] == "y = x + 2"
+    assert r"ខាង " in asym_res1["final_latex"]
+    # Both dashed oblique asymptotes must be present in plot_data.asymptotes
+    plot_asyms1 = body1["plot_data"]["asymptotes"]
+    assert len(plot_asyms1) == 2
+    assert {ln["latex"] for ln in plot_asyms1} == {"y = x - 1", "y = x + 2"}
+    assert all(len(ln["points"]) == 2 for ln in plot_asyms1)
+    _assert_plot_json_finite(body1["plot_data"])
+
+    # 2. f(x) = ln(1 + e^(-x)) + (1/3)x -> y = x/3 (+oo), y = -2x/3 (-oo), zero \log
+    res2 = client.post(
+        "/api/function-study",
+        json={
+            "function_name": "g",
+            "primary_function": {"name": "g", "latex": r"\ln(1 + e^{-x}) + \frac{1}{3}x"},
+            "tasks": [
+                {"id": "a2", "label": "1", "target_fn": "g", "type": "asymptotes", "params": {}}
+            ],
+        },
+    )
+    assert res2.status_code == 200
+    body2 = res2.json()
+    assert r"\\log" not in json.dumps(body2)
+    asym_res2 = body2["results"][0]
+    assert asym_res2["data"]["two_sided_distinct"] is True
+    by_side2 = {item["side_key"]: item for item in asym_res2["data"]["asymptotes"]}
+    assert by_side2["+oo"]["slope_latex"].replace(" ", "") == r"\frac{1}{3}"
+    assert by_side2["-oo"]["slope_latex"].replace(" ", "") == r"-\frac{2}{3}"
+    assert len(body2["plot_data"]["asymptotes"]) == 2
+
+
+def test_batch_b_symmetry_center_origin_and_axis():
+    # 1. Center of symmetry I(1, 0) for f(x) = (x^2 - 2x + 2)/(x - 1)
+    res_center = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"\frac{x^2 - 2x + 2}{x - 1}"},
+            "tasks": [
+                {
+                    "id": "s1",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "symmetry",
+                    "params": {"mode": "center", "a": "1", "b": "0"},
+                }
+            ],
+        },
+    )
+    assert res_center.status_code == 200
+    c_data = res_center.json()["results"][0]["data"]
+    assert c_data["mode"] == "center"
+    assert c_data["symmetric_domain"] is True
+    assert c_data["is_symmetric"] is True
+
+    # 2. Origin symmetry O(0, 0) for g(x) = ln((5 - x)/(5 + x)) with zero \log
+    res_origin = client.post(
+        "/api/function-study",
+        json={
+            "function_name": "g",
+            "primary_function": {"name": "g", "latex": r"\ln\left(\frac{5 - x}{5 + x}\right)"},
+            "tasks": [
+                {
+                    "id": "s2",
+                    "label": "1",
+                    "target_fn": "g",
+                    "type": "symmetry",
+                    "params": {"mode": "center", "a": "0", "b": "0"},
+                }
+            ],
+        },
+    )
+    assert res_origin.status_code == 200
+    orig_body = res_origin.json()
+    assert r"\\log" not in json.dumps(orig_body)
+    assert orig_body["results"][0]["data"]["is_symmetric"] is True
+    assert "O" in orig_body["results"][0]["final_latex"]
+
+    # 3. Axis of symmetry x = 2 for f(x) = (x^2 - 4x)/(x^2 - 4x + 3)
+    res_axis = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"\frac{x^2 - 4x}{x^2 - 4x + 3}"},
+            "tasks": [
+                {
+                    "id": "s3",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "symmetry",
+                    "params": {"mode": "axis", "a": "2"},
+                }
+            ],
+        },
+    )
+    assert res_axis.status_code == 200
+    a_data = res_axis.json()["results"][0]["data"]
+    assert a_data["mode"] == "axis"
+    assert a_data["symmetric_domain"] is True
+    assert a_data["is_symmetric"] is True
+
+
+def test_batch_b_relative_position_parabola_and_auto_asymptote():
+    # 1. f(x) = x - ln(1 + x) vs parabola y = (1/2)x^2 -> intersection (0, 0), above (-1, 0), below (0, +oo)
+    res_parab = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x - \ln(1 + x)"},
+            "tasks": [
+                {
+                    "id": "rp1",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "relative_position",
+                    "params": {"reference_expr": r"y = \frac{1}{2}x^2"},
+                }
+            ],
+        },
+    )
+    assert res_parab.status_code == 200
+    body_p = res_parab.json()
+    assert r"\\log" not in json.dumps(body_p)
+    rp_p = body_p["results"][0]
+    assert rp_p["status"] == "solved"
+    assert rp_p["data"]["intersections"] == [{"x_latex": "0", "y_latex": "0"}]
+    assert "(-1, 0)" in rp_p["data"]["above_intervals"]
+    assert r"(0, +\infty)" in rp_p["data"]["below_intervals"]
+
+    # 2. f(x) = x + 2 + 4/(x - 1) with omitted reference_expr -> auto-detects asymptote y = x + 2
+    res_auto = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x + 2 + \frac{4}{x - 1}"},
+            "tasks": [
+                {
+                    "id": "rp2",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "relative_position",
+                    "params": {},
+                }
+            ],
+        },
+    )
+    assert res_auto.status_code == 200
+    rp_a = res_auto.json()["results"][0]
+    assert rp_a["status"] == "solved"
+    assert rp_a["data"]["reference_latex"] == "x + 2"
+    assert rp_a["data"]["intersections"] == []
+    assert r"(1, +\infty)" in rp_a["data"]["above_intervals"]
+    assert r"(-\infty, 1)" in rp_a["data"]["below_intervals"]
+
+
+def test_batch_b_inflection_point_and_no_inflection_case():
+    # 1. f(x) = 1 + (x - 2)e^x -> f''(x) = x e^x = 0 => I(0, -1)
+    res_inf = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"1 + (x - 2)e^x"},
+            "tasks": [
+                {"id": "ip1", "label": "1", "target_fn": "f", "type": "inflection_point", "params": {}}
+            ],
+        },
+    )
+    assert res_inf.status_code == 200
+    ip_res = res_inf.json()["results"][0]
+    assert ip_res["status"] == "solved"
+    assert ip_res["data"]["inflection_points"] == [
+        {"x_latex": "0", "y_latex": "-1", "y_approx": -1.0}
+    ]
+    assert r"(-\infty, 0)" in ip_res["data"]["concave_down_intervals"]
+    assert r"(0, +\infty)" in ip_res["data"]["concave_up_intervals"]
+    assert r"I\left(0, -1\right)" in ip_res["final_latex"]
+
+    # 2. f(x) = x^4 -> f''(x) = 12x^2 >= 0 (no sign change -> no inflection point)
+    res_none = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x^4"},
+            "tasks": [
+                {"id": "ip2", "label": "1", "target_fn": "f", "type": "inflection_point", "params": {}}
+            ],
+        },
+    )
+    assert res_none.status_code == 200
+    none_res = res_none.json()["results"][0]
+    assert none_res["status"] == "solved"
+    assert none_res["data"]["inflection_points"] == []
+    assert "គ្មានចំណុចរបត់" in none_res["final_latex"]
+
+
+def test_batch_b_tangent_condition_parallel_slope_and_perpendicular():
+    # 1. Parallel to y = x for f(x) = x + 2 ln(x+1)/(x+1) -> x0 = e - 1, tangent y = x + 2/e, zero \log
+    res_par = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x + \frac{2\ln(x + 1)}{x + 1}"},
+            "tasks": [
+                {
+                    "id": "tc1",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "tangent_condition",
+                    "params": {"relation": "parallel", "line_expr": "y = x"},
+                }
+            ],
+        },
+    )
+    assert res_par.status_code == 200
+    body_par = res_par.json()
+    assert r"\\log" not in json.dumps(body_par)
+    tc1 = body_par["results"][0]
+    assert tc1["status"] == "solved"
+    assert tc1["data"]["target_slope_latex"] == "1"
+    assert len(tc1["data"]["tangents"]) == 1
+    assert tc1["data"]["tangents"][0]["x_latex"] == "-1 + e" or tc1["data"]["tangents"][0]["x_latex"] == "e - 1"
+    assert len(body_par["plot_data"]["tangents"]) == 1
+
+    # 2. Direct slope m = -5/3 and perpendicular to y = (3/5)x + 1 -> same slope m = -5/3
+    res_slope = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"\frac{5}{3(x - 1)}"},
+            "tasks": [
+                {
+                    "id": "tc2",
+                    "label": "1",
+                    "target_fn": "f",
+                    "type": "tangent_condition",
+                    "params": {"relation": "slope", "slope": r"-\frac{5}{3}"},
+                },
+                {
+                    "id": "tc3",
+                    "label": "2",
+                    "target_fn": "f",
+                    "type": "tangent_condition",
+                    "params": {"relation": "perpendicular", "line_expr": r"y = \frac{3}{5}x + 1"},
+                },
+            ],
+        },
+    )
+    assert res_slope.status_code == 200
+    by_id = {r["id"]: r for r in res_slope.json()["results"]}
+    assert by_id["tc2"]["status"] == "solved"
+    assert [t["x_latex"] for t in by_id["tc2"]["data"]["tangents"]] == ["0", "2"]
+    assert by_id["tc3"]["status"] == "solved"
+    assert by_id["tc3"]["data"]["target_slope_latex"].replace(" ", "") == r"-\frac{5}{3}"
+    assert [t["x_latex"] for t in by_id["tc3"]["data"]["tangents"]] == ["0", "2"]
+
+

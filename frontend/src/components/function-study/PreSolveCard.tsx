@@ -51,6 +51,28 @@ interface PreSolveCardProps {
 
 function summarizeTaskParams(task: BuilderTaskItem): string {
   const p = task.params;
+  if (task.type === "symmetry") {
+    const aStr = p.a !== undefined ? String(p.a) : "0";
+    if (p.mode === "axis") {
+      return `x = ${aStr}`;
+    }
+    const bStr = p.b !== undefined ? String(p.b) : "0";
+    return aStr === "0" && bStr === "0" ? "O(0, 0)" : `I(${aStr}, ${bStr})`;
+  }
+  if (task.type === "tangent_condition") {
+    if (p.relation === "parallel" && typeof p.line_expr === "string" && p.line_expr) {
+      return `∥ ${p.line_expr}`;
+    }
+    if (p.relation === "perpendicular" && typeof p.line_expr === "string" && p.line_expr) {
+      return `⊥ ${p.line_expr}`;
+    }
+    if (p.slope !== undefined && String(p.slope).trim()) {
+      return `m = ${String(p.slope)}`;
+    }
+  }
+  if (typeof p.reference_expr === "string" && p.reference_expr) {
+    return p.reference_expr;
+  }
   if (typeof p.expr_latex === "string" && p.expr_latex) {
     return p.expr_latex;
   }

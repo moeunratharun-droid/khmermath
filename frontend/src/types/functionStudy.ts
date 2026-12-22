@@ -46,7 +46,10 @@ export type CanonicalTaskType =
   | "parity"
   | "sign_study"
   | "auxiliary_derivative"
-  | "area";
+  | "area"
+  | "symmetry"
+  | "inflection_point"
+  | "tangent_condition";
 
 export interface StudyTaskInput {
   id: string;
