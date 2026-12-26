@@ -166,23 +166,23 @@ function createDefaultConstructForm(): ConstructFormState {
     hyperbolaPreset: "foci_diff",
     orientation: "vertical",
     directrixAxis: "x",
-    directrixValue: "-3",
+    directrixValue: "",
     ellipseAxesMode: "semi_axes",
-    p1x: "0",
-    p1y: "0",
-    p2x: "4",
-    p2y: "0",
-    p3x: "5",
-    p3y: "0",
-    p4x: "-5",
-    p4y: "0",
-    scalar1: "10",
-    scalar2: "3",
-    xInt1: "-5",
-    xInt2: "5",
-    yInt1: "-3",
-    yInt2: "3",
-    asymptoteExpr: "2",
+    p1x: "",
+    p1y: "",
+    p2x: "",
+    p2y: "",
+    p3x: "",
+    p3y: "",
+    p4x: "",
+    p4y: "",
+    scalar1: "",
+    scalar2: "",
+    xInt1: "",
+    xInt2: "",
+    yInt1: "",
+    yInt2: "",
+    asymptoteExpr: "",
   };
 }
 
@@ -1905,14 +1905,14 @@ export const ConicsWorkspace = forwardRef<
                               "c:scalar1",
                               constructForm.scalar1,
                               (val) => updateConstructField("scalar1", val),
-                              "a",
+                              "5",
                               "Semi-major axis a"
                             )}
                             {renderMathInputBox(
                               "c:scalar2",
                               constructForm.scalar2,
                               (val) => updateConstructField("scalar2", val),
-                              "b",
+                              "3",
                               "Semi-minor axis b"
                             )}
                             </div>

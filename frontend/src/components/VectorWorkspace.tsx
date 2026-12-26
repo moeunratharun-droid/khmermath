@@ -71,11 +71,17 @@ function localizeVectorScanWarning(
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
+const POINT_COORD_PLACEHOLDERS: Record<string, { x: string; y: string; z: string }> = {
+  A: { x: "1", y: "-2", z: "0" },
+  B: { x: "-2", y: "0", z: "-1" },
+  C: { x: "-2", y: "-1", z: "2" },
+};
+
 function createDefaultPoints(): PointRow[] {
   return [
-    { label: "A", x: "1", y: "-2", z: "0" },
-    { label: "B", x: "-2", y: "0", z: "-1" },
-    { label: "C", x: "-2", y: "-1", z: "2" },
+    { label: "A", x: "", y: "", z: "" },
+    { label: "B", x: "", y: "", z: "" },
+    { label: "C", x: "", y: "", z: "" },
   ];
 }
 
@@ -1222,7 +1228,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   function handleAddPoint() {
     if (points.length >= 16) return;
     const nextLabel = nextUnusedLetter(pointLabels);
-    setPoints((prev) => [...prev, { label: nextLabel, x: "0", y: "0", z: "0" }]);
+    setPoints((prev) => [...prev, { label: nextLabel, x: "", y: "", z: "" }]);
     setErrorMessage(null);
   }
 
@@ -1793,7 +1799,13 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
 
                 {/* Editable Point Rows */}
                 <div className="flex flex-col gap-2">
-                  {points.map((pt) => (
+                  {points.map((pt) => {
+                    const ph = POINT_COORD_PLACEHOLDERS[pt.label] ?? {
+                      x: "0",
+                      y: "0",
+                      z: "0",
+                    };
+                    return (
                     <div key={pt.label} className="flex items-center gap-1.5">
                       <span className="w-6 shrink-0 text-center text-sm font-bold text-[var(--fh-text)]">
                         {pt.label}
@@ -1806,7 +1818,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                           handlePointCoordChange(pt.label, "x", e.target.value)
                         }
                         aria-label={`${pt.label} x`}
-                        placeholder="0"
+                        placeholder={ph.x}
                         className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                       />
                       <input
@@ -1817,7 +1829,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                           handlePointCoordChange(pt.label, "y", e.target.value)
                         }
                         aria-label={`${pt.label} y`}
-                        placeholder="0"
+                        placeholder={ph.y}
                         className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                       />
                       {dimension === 3 && (
@@ -1829,7 +1841,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                             handlePointCoordChange(pt.label, "z", e.target.value)
                           }
                           aria-label={`${pt.label} z`}
-                          placeholder="0"
+                          placeholder={ph.z}
                           className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       )}
@@ -1843,7 +1855,8 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                         ✕
                       </button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
 

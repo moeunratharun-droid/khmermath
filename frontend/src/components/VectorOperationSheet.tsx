@@ -187,8 +187,8 @@ function VectorSheetForm({
       });
     }
     return [
-      { coeff: "2", from: p0, to: p1 },
-      { coeff: "-1", from: p0, to: p2 },
+      { coeff: "", from: p0, to: p1 },
+      { coeff: "", from: p0, to: p2 },
     ];
   });
 
@@ -267,7 +267,7 @@ function VectorSheetForm({
         String(initialOp.normal[2]),
       ];
     }
-    return ["1", "-2", "1"];
+    return ["", "", ""];
   });
   const [planePerpPair, setPlanePerpPair] = useState<[string, string]>(() => {
     if (initialOp?.kind === "plane_equation") {
@@ -306,12 +306,12 @@ function VectorSheetForm({
   const [lineDir, setLineDir] = useState<[string, string, string]>(() => {
     if (initialOp?.kind === "line_equation" && initialOp.direction) {
       return [
-        String(initialOp.direction[0] ?? "1"),
-        String(initialOp.direction[1] ?? "2"),
-        String(initialOp.direction[2] ?? "-1"),
+        String(initialOp.direction[0] ?? ""),
+        String(initialOp.direction[1] ?? ""),
+        String(initialOp.direction[2] ?? ""),
       ];
     }
-    return ["1", "2", "-1"];
+    return ["", "", ""];
   });
   const [lineVecPair, setLineVecPair] = useState<[string, string]>(() => {
     if (initialOp?.kind === "line_equation" && (initialOp.vec || initialOp.u)) {
@@ -347,7 +347,7 @@ function VectorSheetForm({
         String(initialOp.plane_coeffs[3]),
       ];
     }
-    return ["3", "-1", "-2", "-1"];
+    return ["", "", "", ""];
   });
   const [distPlanePts, setDistPlanePts] = useState<[string, string, string]>(() => {
     if (
@@ -382,7 +382,7 @@ function VectorSheetForm({
   const [sphereRadius, setSphereRadius] = useState<string>(() =>
     initialOp?.kind === "sphere_equation" && initialOp.radius != null
       ? String(initialOp.radius)
-      : "3"
+      : ""
   );
   const [sphereSurfPt, setSphereSurfPt] = useState<string>(() =>
     pickPoint(
@@ -1164,7 +1164,7 @@ function VectorSheetForm({
                             setPlaneNormal(next);
                           }}
                           aria-label={`Normal ${axis}`}
-                          placeholder={axis}
+                          placeholder={(["1", "-2", "1"] as const)[idx]}
                           className="min-h-[40px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       ))}
@@ -1240,7 +1240,7 @@ function VectorSheetForm({
                               setLineDir(next);
                             }}
                             aria-label={`Direction ${axis}`}
-                            placeholder={axis}
+                            placeholder={(["1", "2", "-1"] as const)[idx]}
                             className="min-h-[40px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                           />
                         )
@@ -1305,7 +1305,7 @@ function VectorSheetForm({
                             setDistCoeffs(next);
                           }}
                           aria-label={`Plane coefficient ${axis}`}
-                          placeholder="0"
+                          placeholder={(["3", "-1", "-2", "-1"] as const)[idx]}
                           className="min-h-[40px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-1.5 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       </div>

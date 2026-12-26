@@ -46,6 +46,7 @@
 - **UI Polish — Phase 1:**
   - [x] Hide placeholder on focus (global across all 5 tabs)
   - [x] Smart exponent logic for `□²` and `□^□` (global across all 5 tabs)
+  - [x] Clean default input values in Vectors & Conics (placeholders instead of hardcoded numbers + empty-submission validation)
 
 ---
 
