@@ -26,7 +26,6 @@ import { scanFunctionStudyExercise, solveFunctionStudy } from "@/lib/api";
 import { prepareFunctionStudyImage } from "@/lib/imagePrep";
 import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
-import { PreSolveCard } from "@/components/function-study/PreSolveCard";
 import { AddPartSheet } from "@/components/function-study/AddPartSheet";
 import { SolutionCards } from "@/components/function-study/SolutionCards";
 import { FunctionGraph } from "@/components/function-study/FunctionGraph";
@@ -53,12 +52,84 @@ type EntryTab = "manual" | "scan";
 type ActiveFieldTarget =
   | "manual-primary"
   | "manual-aux"
-  | "presolve-primary"
-  | "presolve-aux"
   | "manual-primary-domain"
   | "manual-aux-domain"
-  | "presolve-domain"
   | null;
+
+const KHMER_CHAR_RE = /[\u1780-\u17FF]/;
+
+function summarizeTaskParams(task: BuilderTaskItem): string {
+  const p = task.params;
+  if (task.type === "root_discussion") {
+    const param =
+      typeof p.param_name === "string" && p.param_name.trim()
+        ? p.param_name.trim()
+        : "k";
+    return `${task.target_fn}(x) = ${param}`;
+  }
+  if (task.type === "symmetry") {
+    const aStr = p.a !== undefined ? String(p.a) : "0";
+    if (p.mode === "axis") {
+      return `x = ${aStr}`;
+    }
+    const bStr = p.b !== undefined ? String(p.b) : "0";
+    return aStr === "0" && bStr === "0" ? "O(0, 0)" : `I(${aStr}, ${bStr})`;
+  }
+  if (task.type === "tangent_condition") {
+    if (
+      p.relation === "parallel" &&
+      typeof p.line_expr === "string" &&
+      p.line_expr
+    ) {
+      return `∥ ${p.line_expr}`;
+    }
+    if (
+      p.relation === "perpendicular" &&
+      typeof p.line_expr === "string" &&
+      p.line_expr
+    ) {
+      return `⊥ ${p.line_expr}`;
+    }
+    if (p.slope !== undefined && String(p.slope).trim()) {
+      return `m = ${String(p.slope)}`;
+    }
+  }
+  if (typeof p.reference_expr === "string" && p.reference_expr) {
+    return p.reference_expr;
+  }
+  if (typeof p.expr_latex === "string" && p.expr_latex) {
+    return p.expr_latex;
+  }
+  if (typeof p.target_latex === "string" && p.target_latex) {
+    return p.target_latex;
+  }
+  if (typeof p.target_fn_ref === "string" && p.target_fn_ref) {
+    return `= ${p.target_fn_ref}(x)`;
+  }
+  if (typeof p.compare_fn === "string" && p.compare_fn) {
+    return `vs ${p.compare_fn}(x)`;
+  }
+  if (p.a !== undefined && p.b !== undefined) {
+    const linePart =
+      typeof p.line_latex === "string" && p.line_latex
+        ? `, ${p.line_latex}`
+        : "";
+    return `[${String(p.a)}, ${String(p.b)}]${linePart}`;
+  }
+  if (typeof p.line_latex === "string" && p.line_latex) {
+    return p.line_latex;
+  }
+  if (p.mode === "at_x" && p.x0 !== undefined) {
+    return `x₀ = ${String(p.x0)}`;
+  }
+  if (p.mode === "parallel_to" && p.slope !== undefined) {
+    return `m = ${String(p.slope)}`;
+  }
+  if (Array.isArray(p.points) && p.points.length > 0) {
+    return p.points.map(String).join(", ");
+  }
+  return "";
+}
 
 const KHMER_SUB_LABELS = [
   "1.ក",
@@ -153,16 +224,13 @@ export const FunctionStudyWorkspace = forwardRef<
   // Interactive visual math field refs & domain input refs
   const manualPrimaryRef = useRef<VisualMathFieldHandle | null>(null);
   const manualAuxRef = useRef<VisualMathFieldHandle | null>(null);
-  const presolvePrimaryRef = useRef<VisualMathFieldHandle | null>(null);
-  const presolveAuxRef = useRef<VisualMathFieldHandle | null>(null);
   const manualPrimaryDomainRef = useRef<HTMLInputElement | null>(null);
   const manualAuxDomainRef = useRef<HTMLInputElement | null>(null);
-  const presolveDomainRef = useRef<HTMLInputElement | null>(null);
 
   // Live exam photo scan state (Batch 6C)
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
-  const preSolveContainerRef = useRef<HTMLDivElement | null>(null);
+  const scannedEditorRef = useRef<HTMLDivElement | null>(null);
   const [isScanningPhoto, setIsScanningPhoto] = useState(false);
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -171,6 +239,7 @@ export const FunctionStudyWorkspace = forwardRef<
     useState<FunctionStudyOcrConfidence | null>(null);
   const [ocrWarningsKm, setOcrWarningsKm] = useState<string[]>([]);
   const [ocrWarningsEn, setOcrWarningsEn] = useState<string[]>([]);
+  const [showOcrNotice, setShowOcrNotice] = useState(false);
 
   // Function definitions (preserves scanned/chosen function letter `f`, `g`, `h`, ...)
   const [primaryFnName, setPrimaryFnName] = useState<string>("f");
@@ -193,9 +262,8 @@ export const FunctionStudyWorkspace = forwardRef<
   const [draftHintValue, setDraftHintValue] = useState("");
   const [draftHintNote, setDraftHintNote] = useState("");
 
-  // Tasks + Review card expansion + Add Part modal
+  // Tasks + Add Part modal
   const [tasks, setTasks] = useState<BuilderTaskItem[]>(createDefaultTasks);
-  const [isPreSolveExpanded, setIsPreSolveExpanded] = useState(false);
   const [isAddPartOpen, setIsAddPartOpen] = useState(false);
 
   // API state
@@ -220,11 +288,8 @@ export const FunctionStudyWorkspace = forwardRef<
   const closeDock = useCallback(() => {
     manualPrimaryRef.current?.blur();
     manualAuxRef.current?.blur();
-    presolvePrimaryRef.current?.blur();
-    presolveAuxRef.current?.blur();
     manualPrimaryDomainRef.current?.blur();
     manualAuxDomainRef.current?.blur();
-    presolveDomainRef.current?.blur();
     setActiveField(null);
   }, []);
 
@@ -234,10 +299,6 @@ export const FunctionStudyWorkspace = forwardRef<
         return manualPrimaryRef.current;
       case "manual-aux":
         return manualAuxRef.current;
-      case "presolve-primary":
-        return presolvePrimaryRef.current;
-      case "presolve-aux":
-        return presolveAuxRef.current;
       default:
         return null;
     }
@@ -275,9 +336,7 @@ export const FunctionStudyWorkspace = forwardRef<
           ? manualPrimaryDomainRef.current
           : activeField === "manual-aux-domain"
             ? manualAuxDomainRef.current
-            : activeField === "presolve-domain"
-              ? presolveDomainRef.current
-              : null;
+            : null;
 
       const currentVal = isAuxDomain ? auxDomain : primaryDomain;
       const setter = isAuxDomain ? setAuxDomain : setPrimaryDomain;
@@ -326,40 +385,9 @@ export const FunctionStudyWorkspace = forwardRef<
     return `1.${tasks.length + 1}`;
   }, [tasks]);
 
-  function handleToggleCoreTask(coreDef: (typeof CORE_TASK_DEFS)[number]) {
-    closeDock();
-    setTasks((prev) => {
-      const existing = prev.find((item) => item.id === coreDef.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.id === coreDef.id ? { ...item, enabled: !item.enabled } : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          id: coreDef.id,
-          label: coreDef.defaultLabel,
-          target_fn: "f",
-          type: coreDef.type,
-          params: {},
-          enabled: true,
-          isCore: true,
-        },
-      ];
-    });
-  }
-
-  function handleToggleTaskById(id: string) {
-    setTasks((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, enabled: !item.enabled } : item
-      )
-    );
-  }
-
   function handleDeleteTask(id: string) {
     setTasks((prev) => prev.filter((item) => item.id !== id));
+    setErrorMessage(null);
   }
 
   function handleAddPart(newTask: BuilderTaskItem) {
@@ -410,6 +438,7 @@ export const FunctionStudyWorkspace = forwardRef<
     setOcrConfidence(null);
     setOcrWarningsKm([]);
     setOcrWarningsEn([]);
+    setShowOcrNotice(false);
     closeDock();
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (uploadInputRef.current) uploadInputRef.current.value = "";
@@ -471,12 +500,15 @@ export const FunctionStudyWorkspace = forwardRef<
         setOcrConfidence(res.confidence);
         setOcrWarningsKm(res.warningsKm ?? res.warnings);
         setOcrWarningsEn(res.warningsEn ?? res.warnings);
-        setIsPreSolveExpanded(false);
+        setShowOcrNotice(
+          res.confidence === "low" ||
+            (res.warningsKm ?? res.warnings).length > 0
+        );
         setResponse(null);
         setHasScannedDraft(true);
 
         window.requestAnimationFrame(() => {
-          preSolveContainerRef.current?.scrollIntoView({
+          scannedEditorRef.current?.scrollIntoView({
             behavior: "smooth",
             block: "nearest",
           });
@@ -614,114 +646,123 @@ export const FunctionStudyWorkspace = forwardRef<
     );
   }
 
+  const localizedOcrWarnings = Array.from(
+    new Set(
+      activeOcrWarnings.map((w) =>
+        language === "km" && !KHMER_CHAR_RE.test(w)
+          ? t.fsScanWarningFallback
+          : w
+      )
+    )
+  );
+
+  const isSolveDisabled =
+    isSolving || !primaryLatex.trim() || tasks.length === 0;
+  const showFlatWorkspace =
+    entryTab === "manual" || (hasScannedDraft && !isScanningPhoto);
+
   return (
     <>
       <div
-        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3 ${bottomDockSpacer}`}
+        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3.5 ${bottomDockSpacer}`}
       >
-        {/* Clean Segmented Method Switcher: Manual Input | Scan Problem */}
-          <div
-            role="tablist"
-            aria-label="Function study input method"
-            className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-1"
+        {/* Underline Method Tabs (matching ConicsWorkspace.tsx) */}
+        <div
+          role="tablist"
+          aria-label="Function study input method"
+          className="grid grid-cols-2 border-b border-[var(--fh-border)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryTab === "manual"}
+            onClick={() => {
+              closeDock();
+              setEntryTab("manual");
+              setScanError(null);
+              setErrorMessage(null);
+            }}
+            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold leading-normal transition-colors sm:text-sm ${
+              entryTab === "manual"
+                ? "text-[#0075ff] dark:text-[#ffffff]"
+                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={entryTab === "manual"}
-              onClick={() => {
-                closeDock();
-                setEntryTab("manual");
-                setScanError(null);
-                setErrorMessage(null);
-                setIsPreSolveExpanded(false);
-              }}
-              className={`khmer-safe flex min-h-[42px] items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-bold leading-normal transition-colors sm:text-sm ${
-                entryTab === "manual"
-                  ? "bg-[#0075ff] text-[#ffffff] shadow-xs dark:bg-[#ffffff] dark:text-[#000000] dark:shadow-none"
-                  : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-              }`}
-            >
-              <span className="truncate">{t.fsManualTab}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={entryTab === "scan"}
-              onClick={() => {
-                closeDock();
-                setEntryTab("scan");
-                setErrorMessage(null);
-                setIsPreSolveExpanded(false);
-              }}
-              className={`khmer-safe flex min-h-[42px] items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-bold leading-normal transition-colors sm:text-sm ${
-                entryTab === "scan"
-                  ? "bg-[#0075ff] text-[#ffffff] shadow-xs dark:bg-[#ffffff] dark:text-[#000000] dark:shadow-none"
-                  : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-              }`}
-            >
-              <span className="truncate">{t.fsScanTab}</span>
-            </button>
-          </div>
+            <span className="truncate">{t.fsManualTab}</span>
+            {entryTab === "manual" && (
+              <span
+                aria-hidden="true"
+                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryTab === "scan"}
+            onClick={() => {
+              closeDock();
+              setEntryTab("scan");
+              setErrorMessage(null);
+            }}
+            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold leading-normal transition-colors sm:text-sm ${
+              entryTab === "scan"
+                ? "text-[#0075ff] dark:text-[#ffffff]"
+                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+            }`}
+          >
+            <span className="truncate">{t.fsScanTab}</span>
+            {entryTab === "scan" && (
+              <span
+                aria-hidden="true"
+                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+              />
+            )}
+          </button>
+        </div>
 
-          {/* SCAN TAB — Clean: Heading + Camera/Upload Controls ONLY */}
-          {entryTab === "scan" ? (
-            <>
-              <section className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-5">
-                <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
+        {/* Hidden Native File Inputs (Camera Capture + Gallery Upload) */}
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => void handleScanFileSelected(e)}
+        />
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void handleScanFileSelected(e)}
+        />
+
+        {/* SCAN TAB — Photo Preview / Capture Controls */}
+        {entryTab === "scan" && (
+          <section className="flex flex-col gap-3">
+            {scanPreviewUrl ? (
+              <OcrScanPreviewCard
+                language={language}
+                previewUrl={scanPreviewUrl}
+                altText={t.fsScanHeading}
+                isScanning={isScanningPhoto}
+                onRetake={() => cameraInputRef.current?.click()}
+                onReplace={() => uploadInputRef.current?.click()}
+                onRemove={handleResetScan}
+              />
+            ) : (
+              <div className="rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-4">
+                <h2 className="khmer-safe text-base font-bold leading-normal text-[var(--fh-text)]">
                   {t.fsScanHeading}
                 </h2>
 
-                {/* Hidden Native File Inputs (Camera Capture + Gallery Upload) */}
-                <input
-                  ref={cameraInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => void handleScanFileSelected(e)}
-                />
-                <input
-                  ref={uploadInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => void handleScanFileSelected(e)}
-                />
-
-                {/* Compact Image Thumbnail Preview with Retake / Replace / Remove */}
-                {scanPreviewUrl && (
-                  <div className="mt-3">
-                    <OcrScanPreviewCard
-                      language={language}
-                      previewUrl={scanPreviewUrl}
-                      altText={t.fsScanHeading}
-                      isScanning={isScanningPhoto}
-                      onRetake={() => cameraInputRef.current?.click()}
-                      onReplace={() => uploadInputRef.current?.click()}
-                      onRemove={handleResetScan}
-                    />
-                  </div>
-                )}
-
-                {/* Loading State */}
-                {isScanningPhoto ? (
-                  <div
-                    role="status"
-                    className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--fh-cta-bg)] border-t-transparent"
-                    />
-                    <span>{t.fsScanReadingStatus}</span>
-                  </div>
-                ) : !scanPreviewUrl ? (
+                {!isScanningPhoto && (
                   <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
-                      className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+                      className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 py-2 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
                     >
                       <svg
                         className="h-4 w-4 shrink-0"
@@ -761,501 +802,512 @@ export const FunctionStudyWorkspace = forwardRef<
                       <span>{t.fsScanUploadPhotoButton}</span>
                     </button>
                   </div>
-                ) : null}
-
-                {/* Clean Error / No-Function-Study Recovery Card */}
-                {!isScanningPhoto && scanError && (
-                  <div
-                    role="alert"
-                    className="mt-3.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
-                  >
-                    <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
-                      {scanError}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleResetScan();
-                          uploadInputRef.current?.click();
-                        }}
-                        className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--fh-cta-bg)] px-3.5 text-xs font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
-                      >
-                        {t.fsScanRetryButton}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setScanError(null);
-                          setEntryTab("manual");
-                        }}
-                        className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3.5 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
-                      >
-                        {t.fsSwitchToManualButton}
-                      </button>
-                    </div>
-                  </div>
                 )}
-              </section>
+              </div>
+            )}
 
-              {/* Populated Review Card After Successful Photo Scan (uses unified visual math editor when expanded) */}
-              {hasScannedDraft && !isScanningPhoto && (
-                <div ref={preSolveContainerRef}>
-                  <PreSolveCard
-                    language={language}
-                    primaryFnName={primaryFnName}
-                    auxFnName={auxFnName}
-                    isExpanded={isPreSolveExpanded}
-                    onToggleExpand={() => {
-                      if (isPreSolveExpanded) closeDock();
-                      setIsPreSolveExpanded((v) => !v);
-                    }}
-                    primaryLatex={primaryLatex}
-                    onPrimaryLatexChange={(val) => {
-                      setPrimaryLatex(val);
-                      setErrorMessage(null);
-                    }}
-                    primaryDomain={primaryDomain}
-                    onPrimaryDomainChange={setPrimaryDomain}
-                    hasAuxiliary={hasAuxiliary}
-                    auxLatex={auxLatex}
-                    onAuxLatexChange={setAuxLatex}
-                    hints={hints}
-                    onRemoveHint={handleRemoveHint}
-                    tasks={tasks}
-                    onToggleTask={handleToggleTaskById}
-                    onDeleteTask={handleDeleteTask}
-                    onOpenAddPart={() => {
-                      closeDock();
-                      setIsAddPartOpen(true);
-                    }}
-                    onSolve={() => void handleSolve()}
-                    isSolving={isSolving}
-                    ocrReviewNotice={
-                      ocrConfidence === "low" || activeOcrWarnings.length > 0
-                    }
-                    ocrWarnings={activeOcrWarnings}
-                    primaryFieldRef={presolvePrimaryRef}
-                    auxFieldRef={presolveAuxRef}
-                    domainInputRef={presolveDomainRef}
-                    isPrimaryActive={activeField === "presolve-primary"}
-                    isAuxActive={activeField === "presolve-aux"}
-                    isDomainActive={activeField === "presolve-domain"}
-                    onActivatePrimaryFn={() =>
-                      activateField("presolve-primary")
-                    }
-                    onActivateAuxFn={() => activateField("presolve-aux")}
-                    onActivateDomain={() => activateField("presolve-domain")}
-                    onCloseDock={closeDock}
-                  />
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {/* MANUAL TAB: Unified Visual Math Inputs + Auxiliary g(x) + Hints + Core Chips */}
-              <section className="flex flex-col gap-3 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
-                {/* Primary Function f(x) */}
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor="fs-primary-fn"
-                        className="khmer-safe text-xs font-bold leading-normal text-[var(--fh-text)]"
-                      >
-                        {t.fsPrimaryFnTitle}
-                      </label>
-                      <div
-                        role="group"
-                        aria-label="Function letter"
-                        className="inline-flex min-h-[40px] items-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
-                      >
-                        {(["f", "g", "h"] as const).map((letter) => (
-                          <button
-                            key={letter}
-                            type="button"
-                            aria-pressed={primaryFnName === letter}
-                            onClick={() => setPrimaryFnName(letter)}
-                            className={`min-h-[34px] min-w-[32px] rounded-lg px-2 font-serif text-xs font-bold italic transition-colors ${
-                              primaryFnName === letter
-                                ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
-                                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                            }`}
-                          >
-                            {letter}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {!hasAuxiliary && (
-                      <button
-                        type="button"
-                        onClick={() => setHasAuxiliary(true)}
-                        className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-1.5 text-xs font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
-                      >
-                        <span>
-                          {language === "km"
-                            ? t.fsAuxFnAddButton
-                            : "+ Auxiliary"}
-                        </span>
-                        <MathDisplay latex={`${auxFnName}(x)`} />
-                      </button>
-                    )}
-                  </div>
+            {/* Loading State */}
+            {isScanningPhoto && (
+              <div
+                role="status"
+                className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-[#0075ff] border-t-transparent dark:border-[#ffffff] dark:border-t-transparent"
+                />
+                <span>{t.fsScanReadingStatus}</span>
+              </div>
+            )}
 
-                  {/* Single Unified Interactive Visual Math Box (no separate preview, no keyboard icon) */}
-                  <div className="mt-1.5">
-                    <VisualMathField
-                      id="fs-primary-fn"
-                      ref={manualPrimaryRef}
-                      prefixLatex={`${primaryFnName}(x) =`}
-                      value={primaryLatex}
-                      placeholder={t.fsPrimaryFnPlaceholder}
-                      ariaLabel={t.fsPrimaryFnTitle}
-                      isActive={activeField === "manual-primary"}
-                      onChange={(val) => {
-                        setPrimaryLatex(val);
-                        setErrorMessage(null);
-                      }}
-                      onActivate={() => activateField("manual-primary")}
-                      onSubmit={closeDock}
-                    />
-                  </div>
-
-                  {/* Optional Domain Input (triggers compact 1-row Quick Domain strip on tap/focus) */}
-                  <div className="mt-2">
-                    <input
-                      ref={manualPrimaryDomainRef}
-                      type="text"
-                      value={primaryDomain}
-                      onChange={(e) => setPrimaryDomain(e.target.value)}
-                      onFocus={() => activateField("manual-primary-domain")}
-                      onClick={() => activateField("manual-primary-domain")}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          closeDock();
-                        }
-                      }}
-                      placeholder={t.fsDomainPlaceholder}
-                      aria-label={t.fsDomainOptionalLabel}
-                      className={`khmer-safe min-h-[44px] w-full rounded-xl border bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:outline-none ${
-                        activeField === "manual-primary-domain"
-                          ? "border-[#0075ff] dark:border-[#FAFAFA]"
-                          : "border-[var(--fh-border)] focus:border-[#0075ff] dark:focus:border-[#FAFAFA]"
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Optional Auxiliary Function g(x) */}
-                {hasAuxiliary && (
-                  <div className="border-t border-[var(--fh-border)] pt-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="fs-aux-fn"
-                        className="khmer-safe flex items-center gap-1.5 text-xs font-bold text-[var(--fh-text)]"
-                      >
-                        <span>{t.fsAuxFnTitle}</span>
-                        <MathDisplay latex={`${auxFnName}(x)`} />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (
-                            activeField === "manual-aux" ||
-                            activeField === "manual-aux-domain"
-                          ) {
-                            closeDock();
-                          }
-                          setHasAuxiliary(false);
-                          setAuxLatex("");
-                          setAuxDomain("");
-                        }}
-                        className="khmer-safe min-h-[34px] rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-[11px] font-semibold text-[var(--fh-muted)] hover:text-red-600 dark:hover:text-red-400"
-                      >
-                        {t.fsAuxFnRemoveButton}
-                      </button>
-                    </div>
-
-                    <div className="mt-1.5">
-                      <VisualMathField
-                        id="fs-aux-fn"
-                        ref={manualAuxRef}
-                        prefixLatex={`${auxFnName}(x) =`}
-                        value={auxLatex}
-                        placeholder={t.fsAuxFnPlaceholder}
-                        ariaLabel={t.fsAuxFnTitle}
-                        isActive={activeField === "manual-aux"}
-                        onChange={setAuxLatex}
-                        onActivate={() => activateField("manual-aux")}
-                        onSubmit={closeDock}
-                      />
-                    </div>
-
-                    <input
-                      ref={manualAuxDomainRef}
-                      type="text"
-                      value={auxDomain}
-                      onChange={(e) => setAuxDomain(e.target.value)}
-                      onFocus={() => activateField("manual-aux-domain")}
-                      onClick={() => activateField("manual-aux-domain")}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          closeDock();
-                        }
-                      }}
-                      placeholder={t.fsDomainPlaceholder}
-                      aria-label={t.fsDomainOptionalLabel}
-                      className={`khmer-safe mt-2 min-h-[44px] w-full rounded-xl border bg-[var(--fh-canvas)] px-3 text-xs text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:outline-none ${
-                        activeField === "manual-aux-domain"
-                          ? "border-[#0075ff] dark:border-[#FAFAFA]"
-                          : "border-[var(--fh-border)] focus:border-[#0075ff] dark:focus:border-[#FAFAFA]"
-                      }`}
-                    />
-                  </div>
-                )}
-
-                {/* Quick-Toggle Chips for Core Study Tasks + Add Part */}
-                <div className="border-t border-[var(--fh-border)] pt-2.5">
-                  <span className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]">
-                    {t.fsCoreTasksLabel}
-                  </span>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {CORE_TASK_DEFS.map((coreDef) => {
-                      const found = tasks.find(
-                        (item) => item.id === coreDef.id
-                      );
-                      const active = Boolean(found?.enabled);
-                      return (
-                        <button
-                          key={coreDef.id}
-                          type="button"
-                          onClick={() => handleToggleCoreTask(coreDef)}
-                          aria-pressed={active}
-                          className={`khmer-safe min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-semibold leading-normal transition-colors ${
-                            active
-                              ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
-                              : "border-[var(--fh-border)] bg-[var(--fh-elevated)] text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                          }`}
-                        >
-                          {t.fsTaskLabels[coreDef.type]}
-                        </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeDock();
-                        setIsAddPartOpen(true);
-                      }}
-                      className="khmer-safe min-h-[40px] rounded-xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-1.5 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
-                    >
-                      {t.fsAddPartButton}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Flat Collapsible Given / Hints Section (no nested double borders) */}
-                <div className="border-t border-[var(--fh-border)] pt-2">
+            {/* Clean Error / No-Function-Study Recovery Card */}
+            {!isScanningPhoto && scanError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
+              >
+                <p className="khmer-safe text-xs font-medium leading-normal text-[var(--fh-text)]">
+                  {scanError}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      closeDock();
-                      setHintsOpen((v) => !v);
+                      handleResetScan();
+                      uploadInputRef.current?.click();
                     }}
-                    aria-expanded={hintsOpen}
-                    className="khmer-safe flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:text-[#0075ff] dark:hover:text-[#ffffff]"
+                    className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#0075ff] px-3.5 text-xs font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
                   >
-                    <span className="min-w-0 truncate">{t.fsHintsTitle}</span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      {hints.length > 0 && (
-                        <span className="text-xs font-semibold text-[var(--fh-muted)]">
-                          {hints.length}
-                        </span>
-                      )}
-                      <span className="text-[var(--fh-muted)]" aria-hidden="true">
-                        {hintsOpen ? "▴" : "▾"}
-                      </span>
-                    </span>
+                    {t.fsScanRetryButton}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScanError(null);
+                      setEntryTab("manual");
+                    }}
+                    className="khmer-safe inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3.5 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
+                  >
+                    {t.fsSwitchToManualButton}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
-                  {/* Always show active Given items right below the row so students see what is given */}
-                  {hints.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {hints.map((h) => (
-                        <span
-                          key={h.id}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs text-[var(--fh-text)]"
-                        >
-                          <span className="max-w-[180px] truncate font-mono text-[11px]">
-                            {h.expr_latex || h.text_km}
-                            {h.value !== undefined && h.value !== null
-                              ? ` = ${h.value}`
-                              : ""}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveHint(h.id)}
-                            aria-label="Remove hint"
-                            className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--fh-muted)] hover:bg-[var(--fh-surface)] hover:text-red-600 dark:hover:text-red-400"
+        {/* Compact Scanned Image Reference when viewing Manual Tab after a Scan */}
+        {entryTab === "manual" && scanPreviewUrl && (
+          <OcrScanPreviewCard
+            language={language}
+            previewUrl={scanPreviewUrl}
+            altText={t.fsScanHeading}
+            compact
+            onReplace={() => {
+              setScanError(null);
+              setEntryTab("scan");
+            }}
+            onRemove={handleResetScan}
+          />
+        )}
+
+        {/* SHARED FLAT INPUTS + PRIMARY SOLVE CTA + NUMBERED QUESTIONS LIST */}
+        {showFlatWorkspace && (
+          <div ref={scannedEditorRef} className="flex flex-col gap-3.5">
+            {/* Subtle Dismissible OCR Notice (only when low confidence or localized warnings exist) */}
+            {showOcrNotice &&
+              (ocrConfidence === "low" || localizedOcrWarnings.length > 0) && (
+                <div
+                  role="status"
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-2.5 text-xs text-[var(--fh-text)]"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="khmer-safe font-medium leading-normal text-[var(--fh-text)]">
+                      {t.fsScanLowConfidenceNotice}
+                    </p>
+                    {localizedOcrWarnings.length > 0 && (
+                      <ul className="flex flex-col gap-0.5">
+                        {localizedOcrWarnings.map((warning, idx) => (
+                          <li
+                            key={idx}
+                            className="khmer-safe break-words text-[11px] leading-normal text-[var(--fh-muted)]"
                           >
-                            ✕
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                            • {warning}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOcrNotice(false)}
+                    aria-label={t.vecScanDismissLabel}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] hover:bg-black/5 hover:text-[var(--fh-text)] dark:hover:bg-white/10"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
 
-                  {hintsOpen && (
-                    <div className="mt-2 flex flex-col gap-2">
-                      <select
-                        value={draftHintKind}
-                        onChange={(e) => {
-                          setDraftHintKind(e.target.value as StudyHintKind);
-                          setDraftHintTarget("");
-                          setDraftHintValue("");
-                          setDraftHintNote("");
-                        }}
-                        aria-label={t.fsHintKindLabel}
-                        className="khmer-safe min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs font-semibold leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+            {/* Flat Primary Function Inputs */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="fs-primary-fn"
+                    className="khmer-safe text-xs font-bold leading-normal text-[var(--fh-text)]"
+                  >
+                    {t.fsPrimaryFnTitle}
+                  </label>
+                  <div
+                    role="group"
+                    aria-label="Function letter"
+                    className="inline-flex items-center gap-0.5 border-b border-[var(--fh-border)]"
+                  >
+                    {(["f", "g", "h"] as const).map((letter) => (
+                      <button
+                        key={letter}
+                        type="button"
+                        aria-pressed={primaryFnName === letter}
+                        onClick={() => setPrimaryFnName(letter)}
+                        className={`relative min-h-[40px] min-w-[36px] px-2 font-serif text-sm font-bold italic transition-colors ${
+                          primaryFnName === letter
+                            ? "text-[#0075ff] dark:text-[#ffffff]"
+                            : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
+                        }`}
                       >
-                        <option value="positive_expr">
-                          {t.fsHintPositiveExpr}
-                        </option>
-                        <option value="limit_given">
-                          {t.fsHintLimitGiven}
-                        </option>
-                        <option value="approx_value">
-                          {t.fsHintApproxValue}
-                        </option>
-                        <option value="raw_note">{t.fsHintRawNote}</option>
-                      </select>
+                        {letter}
+                        {primaryFnName === letter && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-1 bottom-0 left-1 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+                          />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                      {draftHintKind !== "raw_note" ? (
+                {!hasAuxiliary && (
+                  <button
+                    type="button"
+                    onClick={() => setHasAuxiliary(true)}
+                    className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold leading-normal text-[#0075ff] transition-colors hover:bg-[#0075ff]/5 dark:text-[#ffffff] dark:hover:bg-[#ffffff]/10"
+                  >
+                    <span>
+                      {language === "km" ? t.fsAuxFnAddButton : "+ Auxiliary"}
+                    </span>
+                    <MathDisplay latex={`${auxFnName}(x)`} />
+                  </button>
+                )}
+              </div>
+
+              <VisualMathField
+                id="fs-primary-fn"
+                ref={manualPrimaryRef}
+                prefixLatex={`${primaryFnName}(x) =`}
+                value={primaryLatex}
+                placeholder={t.fsPrimaryFnPlaceholder}
+                ariaLabel={t.fsPrimaryFnTitle}
+                isActive={activeField === "manual-primary"}
+                onChange={(val) => {
+                  setPrimaryLatex(val);
+                  setErrorMessage(null);
+                }}
+                onActivate={() => activateField("manual-primary")}
+                onSubmit={closeDock}
+              />
+
+              <input
+                ref={manualPrimaryDomainRef}
+                type="text"
+                value={primaryDomain}
+                onChange={(e) => setPrimaryDomain(e.target.value)}
+                onFocus={() => activateField("manual-primary-domain")}
+                onClick={() => activateField("manual-primary-domain")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    closeDock();
+                  }
+                }}
+                placeholder={t.fsDomainPlaceholder}
+                aria-label={t.fsDomainOptionalLabel}
+                className={`khmer-safe min-h-[44px] w-full rounded-xl border bg-[var(--fh-canvas)] px-3 text-xs leading-normal text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:outline-none ${
+                  activeField === "manual-primary-domain"
+                    ? "border-[#0075ff] dark:border-[#FAFAFA]"
+                    : "border-[var(--fh-border)] focus:border-[#0075ff] dark:focus:border-[#FAFAFA]"
+                }`}
+              />
+
+              {/* Optional Auxiliary Function g(x) */}
+              {hasAuxiliary && (
+                <div className="flex flex-col gap-2 border-t border-[var(--fh-border)] pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="fs-aux-fn"
+                      className="khmer-safe flex items-center gap-1.5 text-xs font-bold leading-normal text-[var(--fh-text)]"
+                    >
+                      <span>{t.fsAuxFnTitle}</span>
+                      <MathDisplay latex={`${auxFnName}(x)`} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          activeField === "manual-aux" ||
+                          activeField === "manual-aux-domain"
+                        ) {
+                          closeDock();
+                        }
+                        setHasAuxiliary(false);
+                        setAuxLatex("");
+                        setAuxDomain("");
+                      }}
+                      className="khmer-safe min-h-[40px] rounded-lg px-2 text-xs font-semibold leading-normal text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 dark:hover:text-red-400"
+                    >
+                      {t.fsAuxFnRemoveButton}
+                    </button>
+                  </div>
+
+                  <VisualMathField
+                    id="fs-aux-fn"
+                    ref={manualAuxRef}
+                    prefixLatex={`${auxFnName}(x) =`}
+                    value={auxLatex}
+                    placeholder={t.fsAuxFnPlaceholder}
+                    ariaLabel={t.fsAuxFnTitle}
+                    isActive={activeField === "manual-aux"}
+                    onChange={setAuxLatex}
+                    onActivate={() => activateField("manual-aux")}
+                    onSubmit={closeDock}
+                  />
+
+                  <input
+                    ref={manualAuxDomainRef}
+                    type="text"
+                    value={auxDomain}
+                    onChange={(e) => setAuxDomain(e.target.value)}
+                    onFocus={() => activateField("manual-aux-domain")}
+                    onClick={() => activateField("manual-aux-domain")}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        closeDock();
+                      }
+                    }}
+                    placeholder={t.fsDomainPlaceholder}
+                    aria-label={t.fsDomainOptionalLabel}
+                    className={`khmer-safe min-h-[44px] w-full rounded-xl border bg-[var(--fh-canvas)] px-3 text-xs leading-normal text-[var(--fh-text)] placeholder:text-[var(--fh-muted)]/75 focus:outline-none ${
+                      activeField === "manual-aux-domain"
+                        ? "border-[#0075ff] dark:border-[#FAFAFA]"
+                        : "border-[var(--fh-border)] focus:border-[#0075ff] dark:focus:border-[#FAFAFA]"
+                    }`}
+                  />
+                </div>
+              )}
+
+              {/* Flat Collapsible Given / Hints Section */}
+              <div className="border-t border-[var(--fh-border)] pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeDock();
+                    setHintsOpen((v) => !v);
+                  }}
+                  aria-expanded={hintsOpen}
+                  className="khmer-safe flex min-h-[42px] w-full items-center justify-between gap-2 px-0.5 py-1 text-left text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:text-[#0075ff] dark:hover:text-[#ffffff]"
+                >
+                  <span className="min-w-0 truncate">{t.fsHintsTitle}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {hints.length > 0 && (
+                      <span className="text-xs font-semibold text-[var(--fh-muted)]">
+                        {hints.length}
+                      </span>
+                    )}
+                    <span
+                      className="text-[var(--fh-muted)]"
+                      aria-hidden="true"
+                    >
+                      {hintsOpen ? "▴" : "▾"}
+                    </span>
+                  </span>
+                </button>
+
+                {hints.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {hints.map((h) => (
+                      <span
+                        key={h.id}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-transparent px-2.5 text-xs text-[var(--fh-text)]"
+                      >
+                        <span className="max-w-[180px] truncate font-mono text-[11px]">
+                          {h.expr_latex || h.text_km}
+                          {h.value !== undefined && h.value !== null
+                            ? ` = ${h.value}`
+                            : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveHint(h.id)}
+                          aria-label="Remove hint"
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-sm text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-red-600 dark:hover:text-red-400"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {hintsOpen && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    <select
+                      value={draftHintKind}
+                      onChange={(e) => {
+                        setDraftHintKind(e.target.value as StudyHintKind);
+                        setDraftHintTarget("");
+                        setDraftHintValue("");
+                        setDraftHintNote("");
+                      }}
+                      aria-label={t.fsHintKindLabel}
+                      className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs font-semibold leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                    >
+                      <option value="positive_expr">
+                        {t.fsHintPositiveExpr}
+                      </option>
+                      <option value="limit_given">
+                        {t.fsHintLimitGiven}
+                      </option>
+                      <option value="approx_value">
+                        {t.fsHintApproxValue}
+                      </option>
+                      <option value="raw_note">{t.fsHintRawNote}</option>
+                    </select>
+
+                    {draftHintKind !== "raw_note" ? (
+                      <input
+                        type="text"
+                        value={draftHintExpr}
+                        onChange={(e) => setDraftHintExpr(e.target.value)}
+                        placeholder={t.fsHintExprPlaceholder}
+                        className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={draftHintNote}
+                        onChange={(e) => setDraftHintNote(e.target.value)}
+                        placeholder={t.fsHintNotePlaceholder}
+                        className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      />
+                    )}
+
+                    {draftHintKind === "limit_given" && (
+                      <div className="grid grid-cols-2 gap-2">
                         <input
                           type="text"
-                          value={draftHintExpr}
-                          onChange={(e) => setDraftHintExpr(e.target.value)}
-                          placeholder={t.fsHintExprPlaceholder}
-                          className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          value={draftHintTarget}
+                          onChange={(e) => setDraftHintTarget(e.target.value)}
+                          placeholder={t.fsHintTargetPlaceholder}
+                          className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
-                      ) : (
-                        <input
-                          type="text"
-                          value={draftHintNote}
-                          onChange={(e) => setDraftHintNote(e.target.value)}
-                          placeholder={t.fsHintNotePlaceholder}
-                          className="khmer-safe min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                        />
-                      )}
-
-                      {draftHintKind === "limit_given" && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            type="text"
-                            value={draftHintTarget}
-                            onChange={(e) => setDraftHintTarget(e.target.value)}
-                            placeholder={t.fsHintTargetPlaceholder}
-                            className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                          />
-                          <input
-                            type="number"
-                            step="any"
-                            value={draftHintValue}
-                            onChange={(e) => setDraftHintValue(e.target.value)}
-                            placeholder={t.fsHintValuePlaceholder}
-                            className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                          />
-                        </div>
-                      )}
-
-                      {draftHintKind === "approx_value" && (
                         <input
                           type="number"
                           step="any"
                           value={draftHintValue}
                           onChange={(e) => setDraftHintValue(e.target.value)}
                           placeholder={t.fsHintValuePlaceholder}
-                          className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
-                      )}
+                      </div>
+                    )}
 
-                      <button
-                        type="button"
-                        onClick={handleAddHint}
-                        className="khmer-safe min-h-[42px] rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-2 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
-                      >
-                        {t.fsHintsAddButton}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </section>
+                    {draftHintKind === "approx_value" && (
+                      <input
+                        type="number"
+                        step="any"
+                        value={draftHintValue}
+                        onChange={(e) => setDraftHintValue(e.target.value)}
+                        placeholder={t.fsHintValuePlaceholder}
+                        className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      />
+                    )}
 
-              {/* Review Card (Focused Question Checklist + Solve CTA; avoids duplicating Manual inputs) */}
-              <PreSolveCard
-                language={language}
-                primaryFnName={primaryFnName}
-                auxFnName={auxFnName}
-                hideFunctionEditor
-                isExpanded={isPreSolveExpanded}
-                onToggleExpand={() => {
-                  if (isPreSolveExpanded) closeDock();
-                  setIsPreSolveExpanded((v) => !v);
-                }}
-                primaryLatex={primaryLatex}
-                onPrimaryLatexChange={(val) => {
-                  setPrimaryLatex(val);
-                  setErrorMessage(null);
-                }}
-                primaryDomain={primaryDomain}
-                onPrimaryDomainChange={setPrimaryDomain}
-                hasAuxiliary={hasAuxiliary}
-                auxLatex={auxLatex}
-                onAuxLatexChange={setAuxLatex}
-                hints={hints}
-                onRemoveHint={handleRemoveHint}
-                tasks={tasks}
-                onToggleTask={handleToggleTaskById}
-                onDeleteTask={handleDeleteTask}
-                onOpenAddPart={() => {
-                  closeDock();
-                  setIsAddPartOpen(true);
-                }}
-                onSolve={() => void handleSolve()}
-                isSolving={isSolving}
-                ocrReviewNotice={
-                  ocrConfidence === "low" || activeOcrWarnings.length > 0
-                }
-                ocrWarnings={activeOcrWarnings}
-                primaryFieldRef={presolvePrimaryRef}
-                auxFieldRef={presolveAuxRef}
-                domainInputRef={presolveDomainRef}
-                isPrimaryActive={activeField === "presolve-primary"}
-                isAuxActive={activeField === "presolve-aux"}
-                isDomainActive={activeField === "presolve-domain"}
-                onActivatePrimaryFn={() => activateField("presolve-primary")}
-                onActivateAuxFn={() => activateField("presolve-aux")}
-                onActivateDomain={() => activateField("presolve-domain")}
-                onCloseDock={closeDock}
-              />
-            </>
-          )}
-
-          {/* Bilingual Error Banner */}
-          {errorMessage && (
-            <div
-              role="alert"
-              className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
-            >
-              {errorMessage}
+                    <button
+                      type="button"
+                      onClick={handleAddHint}
+                      className="khmer-safe min-h-[44px] rounded-xl border border-[var(--fh-border)] bg-transparent px-3 py-2 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+                    >
+                      {t.fsHintsAddButton}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
 
-        {/* Preset B Spring Bottom Sheet / Desktop Modal for Adding Parameterized Sub-questions */}
+            {/* Primary Full-Width Solve CTA (single solid primary button on screen) */}
+            <button
+              type="button"
+              disabled={isSolveDisabled}
+              onClick={() => void handleSolve()}
+              className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+            >
+              {isSolving ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                  />
+                  <span>{t.fsSolvingButton}</span>
+                </>
+              ) : (
+                <span>{t.fsSolveButton}</span>
+              )}
+            </button>
+
+            {/* Bilingual Error Banner */}
+            {errorMessage && (
+              <div
+                role="alert"
+                className="khmer-safe rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold leading-normal text-red-600 dark:text-red-400"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            {/* Flat Numbered `សំណួរ` List (matching Conics hairline hierarchy) */}
+            <section className="flex flex-col gap-2 pt-0.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <h2 className="khmer-safe text-xs font-bold leading-normal text-[var(--fh-text)]">
+                  {t.fsCoreTasksLabel}
+                </h2>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span className="khmer-safe text-xs leading-normal text-[var(--fh-muted)]">
+                    {tasks.length} {t.fsActivePartsUnit}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeDock();
+                      setIsAddPartOpen(true);
+                    }}
+                    className="khmer-safe inline-flex min-h-[40px] items-center rounded-lg px-2 text-xs font-bold leading-normal text-[#0075ff] transition-colors hover:bg-[#0075ff]/5 active:scale-[0.99] dark:text-[#ffffff] dark:hover:bg-[#ffffff]/10"
+                  >
+                    {t.fsAddPartButton}
+                  </button>
+                </div>
+              </div>
+
+              {tasks.length > 0 ? (
+                <ol className="flex flex-col divide-y divide-[var(--fh-border)] border-y border-[var(--fh-border)]">
+                  {tasks.map((task, idx) => {
+                    const paramSummary = summarizeTaskParams(task);
+                    return (
+                      <li key={task.id} className="min-w-0 py-0.5">
+                        <div className="flex min-h-[44px] min-w-0 items-center justify-between gap-2">
+                          <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm leading-normal text-[var(--fh-text)]">
+                            <span className="shrink-0 font-bold text-[var(--fh-text)]">
+                              {idx + 1}.
+                            </span>
+                            <span className="min-w-0 truncate font-medium">
+                              {t.fsTaskLabels[task.type as CanonicalTaskType] ??
+                                task.type}
+                            </span>
+                            {hasAuxiliary && auxLatex.trim() && (
+                              <span className="shrink-0 font-serif text-xs italic text-[var(--fh-muted)]">
+                                ({task.target_fn})
+                              </span>
+                            )}
+                            {paramSummary && (
+                              <span className="max-w-[120px] shrink-0 truncate font-mono text-[11px] text-[var(--fh-muted)]">
+                                {paramSummary}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTask(task.id)}
+                            aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="khmer-safe border-y border-[var(--fh-border)] py-3 text-xs leading-normal text-[var(--fh-muted)]">
+                  {t.vecEmptyQuestionsHint}
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* Preset B Spring Bottom Sheet / Desktop Modal for Adding Core or Custom Sub-questions */}
         <AddPartSheet
           isOpen={isAddPartOpen}
           language={language}

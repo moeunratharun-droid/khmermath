@@ -11,6 +11,11 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
 
 export type CustomPartType =
+  | "domain"
+  | "limits"
+  | "asymptotes"
+  | "derivative_verify"
+  | "variation_table"
   | "root_discussion"
   | "symmetry"
   | "relative_position"
@@ -23,11 +28,14 @@ export type CustomPartType =
   | "rewrite_verify"
   | "tangent_line"
   | "ivt_root"
-  | "evaluate_points"
-  | "derivative_verify"
-  | "asymptotes";
+  | "evaluate_points";
 
 const CUSTOM_PART_TYPES: CustomPartType[] = [
+  "domain",
+  "limits",
+  "asymptotes",
+  "derivative_verify",
+  "variation_table",
   "root_discussion",
   "symmetry",
   "relative_position",
@@ -41,8 +49,6 @@ const CUSTOM_PART_TYPES: CustomPartType[] = [
   "tangent_line",
   "ivt_root",
   "evaluate_points",
-  "derivative_verify",
-  "asymptotes",
 ];
 
 interface AddPartSheetProps {
@@ -106,7 +112,7 @@ export function AddPartSheet({
   const [requireUnique, setRequireUnique] = useState(true);
   const [pointsRaw, setPointsRaw] = useState("0, 1, 2");
   const [derivMode, setDerivMode] = useState<"compute" | "expr" | "aux">(
-    "expr"
+    "compute"
   );
   const [rootParam, setRootParam] = useState<"k" | "m">("k");
 
@@ -167,6 +173,9 @@ export function AddPartSheet({
     const params: Record<string, unknown> = {};
 
     if (
+      partType === "domain" ||
+      partType === "limits" ||
+      partType === "variation_table" ||
       partType === "parity" ||
       partType === "sign_study" ||
       partType === "inflection_point"
