@@ -366,6 +366,19 @@ export const ConicsWorkspace = forwardRef<
     return undefined;
   }, [entryTab, solution]);
 
+  // Close docked keypad and clear stale errors when conicType changes from Header dropdown
+  const prevConicTypeRef = useRef<ConicType>(conicType);
+  useEffect(() => {
+    if (prevConicTypeRef.current === conicType) return undefined;
+    prevConicTypeRef.current = conicType;
+    const raf = window.requestAnimationFrame(() => {
+      activeFieldIdRef.current = null;
+      setActiveFieldId(null);
+      setErrorMessage(null);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [conicType]);
+
   const applyScannedConic = useCallback(
     (data: ConicScanResponse) => {
       const nextType: ConicType = data.conic_type ?? conicType;
@@ -1644,30 +1657,6 @@ export const ConicsWorkspace = forwardRef<
             ) : (
               /* CONSTRUCT MODE (`រកសមីការ`) — Clean Compact Condition Form */
               <section className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
-                {/* Conic Type Selector */}
-                <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
-                  {(["parabola", "ellipse", "hyperbola"] as ConicType[]).map(
-                    (ct) => (
-                      <button
-                        key={ct}
-                        type="button"
-                        onClick={() => {
-                          closeKeypad();
-                          onConicTypeChange(ct);
-                          setErrorMessage(null);
-                        }}
-                        className={`khmer-safe min-h-[44px] rounded-lg px-1.5 text-xs font-bold transition-colors ${
-                          conicType === ct
-                            ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#F4F4F5] dark:text-[#09090B]"
-                            : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                        }`}
-                      >
-                        {t.conicTypeLabels[ct]}
-                      </button>
-                    )
-                  )}
-                </div>
-
                 {/* Preset Selector */}
                 <label className="flex min-w-0 flex-col gap-1.5">
                   <span className="khmer-safe text-xs font-semibold leading-relaxed text-[var(--fh-muted)]">
