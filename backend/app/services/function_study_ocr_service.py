@@ -84,6 +84,7 @@ CANONICAL_TASK_TYPES: frozenset[str] = frozenset(
         "symmetry",
         "inflection_point",
         "tangent_condition",
+        "root_discussion",
     }
 )
 
@@ -172,6 +173,7 @@ CRITICAL RULES:
    - `"tangent_line"`: tangent line at a given abscissa (`សរសេរសមីការបន្ទាត់ប៉ះត្រង់ x = ...`) -> `params: {"mode": "at_x", "x0": "0"}`
    - `"tangent_condition"`: tangent line with a given slope, parallel to a line, or perpendicular to a line (`បន្ទាត់ប៉ះមានមេគុណប្រាប់ទិស m = ...` / `ស្របនឹងបន្ទាត់` / `កែងនឹងបន្ទាត់`) -> `params: {"relation": "slope", "slope": "-5/3"}` or `{"relation": "parallel", "line_expr": "y = x"}` or `{"relation": "perpendicular", "line_expr": "y = 2x + 1"}`
    - `"ivt_root"`: prove equation has a unique root on interval (`បង្ហាញថាសមីការ ... មានឫសតែមួយក្នុងចន្លោះ ...`) -> `params: {"a": "0", "b": "1", "require_unique": true}`
+   - `"root_discussion"`: discuss number of real roots of `f(x) = k` or `f(x) = m` (`ពិភាក្សាចំនួនឫសនៃសមីការ f(x) = k តាមតម្លៃនៃ k`) -> `params: {"param_name": "k"}` (or `"m"`)
    - `"evaluate_points"`: compute function values at given x (`គណនា f(0), f(1)`) -> `params: {"points": ["0", "1"]}`
    - `"area"`: compute bounded area (`គណនាផ្ទៃក្រឡា` between curve, x-axis or line `y = ...`, `x = a`, `x = b`) -> `params: {"a": "0", "b": "1"}` (plus optional `"line_latex": "y = ..."` if not the x-axis)
    If a sub-question asks only to sketch/draw the graph (`សង់ក្រាប (C)`), omit it from `tasks` (the app graphs automatically). If another sub-question does not fit any of the 17 types cleanly, omit it and add a short explanation in `warnings`.
@@ -556,6 +558,11 @@ def _sanitize_task_params(
 
     if task_type in ("domain", "parity", "sign_study", "inflection_point"):
         return {}, None
+
+    if task_type == "root_discussion":
+        raw_p = str(params.get("param_name", params.get("param", "k"))).strip().lower()
+        clean_p = raw_p if re.fullmatch(r"[a-z]", raw_p) and raw_p not in ("x", "e", "i") else "k"
+        return {"param_name": clean_p}, None
 
     if task_type == "symmetry":
         raw_mode = str(params.get("mode", "")).strip().lower()

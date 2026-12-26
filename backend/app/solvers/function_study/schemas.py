@@ -85,6 +85,7 @@ CanonicalTaskType = Literal[
     "symmetry",
     "inflection_point",
     "tangent_condition",
+    "root_discussion",
 ]
 
 

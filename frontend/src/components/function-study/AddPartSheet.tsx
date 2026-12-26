@@ -11,6 +11,7 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
 
 export type CustomPartType =
+  | "root_discussion"
   | "symmetry"
   | "relative_position"
   | "inflection_point"
@@ -27,6 +28,7 @@ export type CustomPartType =
   | "asymptotes";
 
 const CUSTOM_PART_TYPES: CustomPartType[] = [
+  "root_discussion",
   "symmetry",
   "relative_position",
   "inflection_point",
@@ -106,6 +108,7 @@ export function AddPartSheet({
   const [derivMode, setDerivMode] = useState<"compute" | "expr" | "aux">(
     "expr"
   );
+  const [rootParam, setRootParam] = useState<"k" | "m">("k");
 
   const isMounted = isOpen || shouldKeepMounted;
 
@@ -169,6 +172,8 @@ export function AddPartSheet({
       partType === "inflection_point"
     ) {
       // No extra parameters required
+    } else if (partType === "root_discussion") {
+      params.param_name = rootParam;
     } else if (partType === "symmetry") {
       params.mode = symMode;
       params.a = symA.trim() || "0";
@@ -421,6 +426,31 @@ export function AddPartSheet({
           </div>
 
           {/* Dynamic Parameters by Part Type */}
+          {partType === "root_discussion" && (
+            <div>
+              <span className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]">
+                {t.fsParamRootParam}
+              </span>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
+                {(["k", "m"] as const).map((pKey) => (
+                  <button
+                    key={pKey}
+                    type="button"
+                    onClick={() => setRootParam(pKey)}
+                    aria-pressed={rootParam === pKey}
+                    className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                      rootParam === pKey
+                        ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
+                        : "text-[var(--fh-muted)]"
+                    }`}
+                  >
+                    <MathDisplay latex={`${activeTargetFn}(x) = ${pKey}`} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {partType === "symmetry" && (
             <div className="flex flex-col gap-2.5">
               <div>

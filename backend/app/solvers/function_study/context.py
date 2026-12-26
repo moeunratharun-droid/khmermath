@@ -1038,13 +1038,13 @@ def extract_domain(
             try:
                 sol = sp.solveset(arg >= 0, X_SYM, domain=sp.S.Reals)
                 if isinstance(sol, sp.Interval):
-                    lo_f = -math.inf if lower == -sp.oo else (_safe_float(lower) or -math.inf)
-                    sol_lo_f = -math.inf if sol.start == -sp.oo else (_safe_float(sol.start) or -math.inf)
+                    lo_f = -math.inf if lower == -sp.oo else _bound_float(lower, -math.inf)
+                    sol_lo_f = -math.inf if sol.start == -sp.oo else _bound_float(sol.start, -math.inf)
                     if sol_lo_f > lo_f:
                         lower = sol.start
                         lower_open = bool(sol.left_open)
-                    hi_f = math.inf if upper is sp.oo else (_safe_float(upper) or math.inf)
-                    sol_hi_f = math.inf if sol.end is sp.oo else (_safe_float(sol.end) or math.inf)
+                    hi_f = math.inf if upper is sp.oo else _bound_float(upper, math.inf)
+                    sol_hi_f = math.inf if sol.end is sp.oo else _bound_float(sol.end, math.inf)
                     if sol_hi_f < hi_f:
                         upper = sol.end
                         upper_open = bool(sol.right_open)

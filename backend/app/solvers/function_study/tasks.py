@@ -16,6 +16,7 @@ import sympy as sp
 
 from app.solvers.function_study.context import (
     SafeParseError,
+    SignInterval,
     StudyContext,
     X_SYM,
     _bound_float,
@@ -3659,6 +3660,453 @@ def handle_tangent_condition(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
     )
 
 
+def _is_valid_real_y(val: Optional[sp.Expr]) -> bool:
+    """Return True iff `val` is a valid extended real SymPy value (`-oo`, `+oo`, or finite real)."""
+    if val is None:
+        return False
+    if val is sp.oo or val == -sp.oo:
+        return True
+    if isinstance(val, sp.AccumBounds):
+        return False
+    if val.has(sp.I, sp.nan, sp.zoo, sp.oo, -sp.oo):
+        return False
+    return _safe_float(val) is not None
+
+
+def _y_compare(a: sp.Expr, b: sp.Expr) -> int:
+    """Compare two extended real SymPy values (`-1`, `0`, `1`)."""
+    if a == -sp.oo:
+        return 0 if b == -sp.oo else -1
+    if a is sp.oo:
+        return 0 if b is sp.oo else 1
+    if b == -sp.oo:
+        return 1
+    if b is sp.oo:
+        return -1
+
+    try:
+        if sp.simplify(a - b) == 0:
+            return 0
+    except Exception:
+        pass
+
+    af = _safe_float(a)
+    bf = _safe_float(b)
+    if af is not None and bf is not None:
+        if abs(af - bf) < 1e-9:
+            return 0
+        return -1 if af < bf else 1
+
+    try:
+        if bool(a < b):
+            return -1
+        if bool(a > b):
+            return 1
+    except Exception:
+        pass
+    return 0
+
+
+def _dedup_sort_y_values(values: list[sp.Expr]) -> list[sp.Expr]:
+    """Return strictly increasing unique finite SymPy y-values."""
+    finite_items: list[tuple[float, sp.Expr]] = []
+    for v in values:
+        if v is sp.oo or v == -sp.oo:
+            continue
+        vf = _safe_float(v)
+        if vf is None:
+            continue
+        finite_items.append((vf, _simplify_nice(v)))
+
+    finite_items.sort(key=lambda item: item[0])
+    out: list[sp.Expr] = []
+    for _, expr in finite_items:
+        if not out or _y_compare(out[-1], expr) != 0:
+            out.append(expr)
+    return out
+
+
+def _is_x_included_in_domain(x_val: sp.Expr, rec_domain: Any) -> bool:
+    """Return True iff finite `x_val` belongs to the real domain `rec_domain`."""
+    if x_val is sp.oo or x_val == -sp.oo:
+        return False
+    xf = _safe_float(x_val)
+    if xf is None:
+        return False
+
+    for ex in rec_domain.excluded_points:
+        ef = _safe_float(ex)
+        if ef is not None and abs(xf - ef) < 1e-8:
+            return False
+
+    if rec_domain.lower_bound != -sp.oo:
+        lo_f = _safe_float(rec_domain.lower_bound)
+        if lo_f is not None:
+            if xf < lo_f - 1e-8:
+                return False
+            if abs(xf - lo_f) < 1e-8 and rec_domain.lower_open:
+                return False
+
+    if rec_domain.upper_bound is not sp.oo:
+        hi_f = _safe_float(rec_domain.upper_bound)
+        if hi_f is not None:
+            if xf > hi_f + 1e-8:
+                return False
+            if abs(xf - hi_f) < 1e-8 and rec_domain.upper_open:
+                return False
+
+    return True
+
+
+def _format_k_interval_latex(
+    param: str,
+    lo: sp.Expr,
+    hi: sp.Expr,
+    lo_open: bool,
+    hi_open: bool,
+) -> str:
+    """Format a single merged interval of parameter `k` into clean MoEYS LaTeX."""
+    if lo == -sp.oo and hi is sp.oo:
+        return rf"\forall {param} \in \mathbb{{R}}"
+    if _y_compare(lo, hi) == 0:
+        return rf"{param} = {_tex(lo)}"
+    if lo == -sp.oo:
+        op = "<" if hi_open else r"\le"
+        return rf"{param} {op} {_tex(hi)}"
+    if hi is sp.oo:
+        op = ">" if lo_open else r"\ge"
+        return rf"{param} {op} {_tex(lo)}"
+    op_l = "<" if lo_open else r"\le"
+    op_r = "<" if hi_open else r"\le"
+    return rf"{_tex(lo)} {op_l} {param} {op_r} {_tex(hi)}"
+
+
+def _format_k_group_latex(
+    param: str,
+    intervals: list[tuple[sp.Expr, sp.Expr, bool, bool]],
+    *,
+    or_word: str,
+    and_word: str,
+) -> str:
+    """Format a union of disjoint k-intervals sharing the same root count."""
+    # Clean shorthand when the union is ℝ minus a small set of isolated points
+    if (
+        len(intervals) >= 2
+        and intervals[0][0] == -sp.oo
+        and intervals[-1][1] is sp.oo
+        and all(
+            lo_op and hi_op for _, _, lo_op, hi_op in intervals
+        )
+        and all(
+            _y_compare(intervals[i][1], intervals[i + 1][0]) == 0
+            for i in range(len(intervals) - 1)
+        )
+    ):
+        excluded_pts = [intervals[i][1] for i in range(len(intervals) - 1)]
+        if len(excluded_pts) == 1:
+            return rf"{param} \neq {_tex(excluded_pts[0])}"
+        return f" \\text{{ {and_word} }} ".join(
+            rf"{param} \neq {_tex(pt)}" for pt in excluded_pts
+        )
+
+    parts = [
+        _format_k_interval_latex(param, lo, hi, lo_op, hi_op)
+        for lo, hi, lo_op, hi_op in intervals
+    ]
+    return f" \\text{{ {or_word} }} ".join(parts)
+
+
+def _describe_root_count(count: int | Literal["inf"]) -> tuple[str, str]:
+    """Return authentic MoEYS Khmer and English root-count descriptions."""
+    if count == "inf":
+        return (
+            "សមីការមានឫសរាប់មិនអស់",
+            "the equation has infinitely many real roots",
+        )
+    if count == 0:
+        return (
+            "សមីការគ្មានឫស",
+            "the equation has no real roots",
+        )
+    if count == 1:
+        return (
+            "សមីការមានឫសតែមួយ",
+            "the equation has 1 real root",
+        )
+    return (
+        f"សមីការមានឫស {count} ផ្សេងគ្នា",
+        f"the equation has {count} distinct real roots",
+    )
+
+
+def handle_root_discussion(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResult:
+    """
+    MoEYS BacII `f(x) = k` Root Discussion (`ពិភាក្សាចំនួនឫសនៃសមីការ f(x) = k តាមតម្លៃនៃ k`).
+
+    Decomposes `D_f` into disjoint open monotone sub-intervals plus included finite
+    boundary/critical points, then runs an exact SymPy sweep-line over critical y-values
+    (local extrema, horizontal asymptotes, jump limits, and removable holes).
+    """
+    rec = ctx.get_fn(task.target_fn)
+    if rec is None:
+        return _unsupported_task(
+            task,
+            "រកមិនឃើញអនុគមន៍សម្រាប់ពិភាក្សាចំនួនឫសទេ។",
+            "Target function not found.",
+        )
+
+    fn = rec.name
+    raw_param = task.params.get("param_name", task.params.get("param", "k"))
+    param = str(raw_param).strip().lower() if raw_param is not None else "k"
+    if not re.fullmatch(r"[a-z]", param) or param in ("x", "e", "i", fn):
+        param = "k"
+
+    deriv = ctx.get_derivative(task.target_fn)
+
+    # Reuse proven sign from linked auxiliary function or global sign proof
+    known_sign: Optional[Literal[1, -1]] = None
+    if rec.deriv_linked_fn is not None:
+        linked_rec = ctx.get_fn(rec.deriv_linked_fn)
+        if linked_rec is not None and linked_rec.proven_sign in (1, -1):
+            known_sign = linked_rec.proven_sign
+
+    if known_sign is None:
+        known_sign = prove_global_sign(deriv, positive_exprs=ctx.positive_exprs)
+
+    if sp.simplify(deriv) == 0:
+        sign_intervals = [
+            SignInterval(
+                left=a,
+                right=b,
+                sign=0,
+                interval_latex=format_interval_latex(a, b, True, True),
+            )
+            for a, b, _, _ in rec.domain.intervals
+        ]
+        complete = bool(sign_intervals)
+    else:
+        _, sign_intervals, complete = analyze_sign_on_domain(
+            deriv,
+            rec.domain,
+            positive_exprs=ctx.positive_exprs,
+            known_global_sign=known_sign,
+        )
+    if not complete or not sign_intervals:
+        return _unsupported_task(
+            task,
+            f"មិនអាចសិក្សាអថេរភាពឱ្យបានពេញលេញដើម្បីពិភាក្សាចំនួនឫសនៃសមីការ {fn}(x) = {param} ទេ។",
+            f"Could not completely determine monotonicity to discuss roots of {fn}(x) = {param}.",
+            status="needs_manual",
+        )
+
+    # 1. Collect image ranges of every open monotone interval + constant intervals
+    open_ranges: list[tuple[sp.Expr, sp.Expr]] = []
+    inf_points: list[sp.Expr] = []
+    boundary_candidates: list[sp.Expr] = []
+
+    for iv in sign_intervals:
+        a, b = iv.left, iv.right
+        boundary_candidates.append(a)
+        boundary_candidates.append(b)
+
+        y_left = _compute_limit_safe(rec.expr, a, "+")
+        y_right = _compute_limit_safe(rec.expr, b, "-")
+        if not _is_valid_real_y(y_left) or not _is_valid_real_y(y_right):
+            return _unsupported_task(
+                task,
+                f"មិនអាចគណនាលីមីតចុងចន្លោះទាំងអស់ដើម្បីពិភាក្សាសមីការ {fn}(x) = {param} បានទេ។",
+                f"Could not verify all endpoint limits for {fn}(x) = {param} root discussion.",
+                status="needs_manual",
+            )
+        assert y_left is not None and y_right is not None
+
+        if iv.sign == 0:
+            # Constant on (a, b): infinitely many roots at y = c
+            c_val = y_left
+            if c_val in (sp.oo, -sp.oo):
+                mid_f = _pick_midpoint(a, b)
+                c_val = _simplify_nice(rec.expr.subs(X_SYM, sp.Rational(str(round(mid_f, 4)))))
+            if _is_valid_real_y(c_val) and c_val not in (sp.oo, -sp.oo):
+                inf_points.append(_simplify_nice(c_val))
+            continue
+
+        y_lo, y_hi = (y_left, y_right) if iv.sign == 1 else (y_right, y_left)
+        cmp = _y_compare(y_lo, y_hi)
+        if cmp > 0:
+            return _unsupported_task(
+                task,
+                f"តម្លៃអនុគមន៍មិនស្របតាមទិសដៅអថេរភាពសម្រាប់ {fn}(x) = {param} ទេ។",
+                f"Endpoint limits were inconsistent with monotonicity for {fn}(x) = {param}.",
+                status="needs_manual",
+            )
+        if cmp == 0:
+            if y_lo not in (sp.oo, -sp.oo):
+                inf_points.append(_simplify_nice(y_lo))
+        else:
+            open_ranges.append((y_lo, y_hi))
+
+    # 2. Collect included finite boundary & interior critical points (deduplicated)
+    included_x_floats: list[float] = []
+    included_y_points: list[sp.Expr] = []
+    for cand_x in boundary_candidates:
+        if not _is_x_included_in_domain(cand_x, rec.domain):
+            continue
+        cf = _safe_float(cand_x)
+        if cf is None or any(abs(cf - seen) < 1e-8 for seen in included_x_floats):
+            continue
+        included_x_floats.append(cf)
+        try:
+            y_val = _simplify_nice(rec.expr.subs(X_SYM, cand_x))
+        except Exception:
+            continue
+        if _is_valid_real_y(y_val) and y_val not in (sp.oo, -sp.oo):
+            included_y_points.append(y_val)
+
+    # 3. Exact sorted unique critical y-values
+    raw_crit_ys: list[sp.Expr] = []
+    for r_lo, r_hi in open_ranges:
+        raw_crit_ys.append(r_lo)
+        raw_crit_ys.append(r_hi)
+    raw_crit_ys.extend(included_y_points)
+    raw_crit_ys.extend(inf_points)
+    crit_ys = _dedup_sort_y_values(raw_crit_ys)
+
+    # 4. Partition ℝ into elementary atomic cells & count roots exactly
+    atomic_cells: list[tuple[sp.Expr, sp.Expr, bool, bool, int | Literal["inf"]]] = []
+
+    def _count_open_cell(c_lo: sp.Expr, c_hi: sp.Expr) -> int:
+        cnt = 0
+        for r_lo, r_hi in open_ranges:
+            if _y_compare(r_lo, c_lo) <= 0 and _y_compare(c_hi, r_hi) <= 0:
+                cnt += 1
+        return cnt
+
+    def _count_point_cell(y_pt: sp.Expr) -> int | Literal["inf"]:
+        for ip in inf_points:
+            if _y_compare(y_pt, ip) == 0:
+                return "inf"
+        cnt = 0
+        for r_lo, r_hi in open_ranges:
+            if _y_compare(r_lo, y_pt) < 0 and _y_compare(y_pt, r_hi) < 0:
+                cnt += 1
+        for yp in included_y_points:
+            if _y_compare(yp, y_pt) == 0:
+                cnt += 1
+        return cnt
+
+    if not crit_ys:
+        atomic_cells.append((-sp.oo, sp.oo, True, True, _count_open_cell(-sp.oo, sp.oo)))
+    else:
+        atomic_cells.append((-sp.oo, crit_ys[0], True, True, _count_open_cell(-sp.oo, crit_ys[0])))
+        for i, y_pt in enumerate(crit_ys):
+            atomic_cells.append((y_pt, y_pt, False, False, _count_point_cell(y_pt)))
+            if i < len(crit_ys) - 1:
+                nxt = crit_ys[i + 1]
+                atomic_cells.append((y_pt, nxt, True, True, _count_open_cell(y_pt, nxt)))
+        atomic_cells.append((crit_ys[-1], sp.oo, True, True, _count_open_cell(crit_ys[-1], sp.oo)))
+
+    # 5. Merge adjacent atomic cells with the exact same root count
+    merged: list[tuple[sp.Expr, sp.Expr, bool, bool, int | Literal["inf"]]] = []
+    for cell in atomic_cells:
+        lo, hi, lo_op, hi_op, cnt = cell
+        if merged and merged[-1][4] == cnt and _y_compare(merged[-1][1], lo) == 0:
+            prev_lo, _, prev_lo_op, _, _ = merged[-1]
+            merged[-1] = (prev_lo, hi, prev_lo_op, hi_op, cnt)
+        else:
+            merged.append(cell)
+
+    # 6. Group merged intervals by root count (ordered: 0, 1, 2, ..., inf)
+    grouped: dict[int | Literal["inf"], list[tuple[sp.Expr, sp.Expr, bool, bool]]] = {}
+    for lo, hi, lo_op, hi_op, cnt in merged:
+        grouped.setdefault(cnt, []).append((lo, hi, lo_op, hi_op))
+
+    def _sort_count_key(c: int | Literal["inf"]) -> tuple[int, int]:
+        return (1, 0) if c == "inf" else (0, int(c))
+
+    cases_data: list[dict[str, Any]] = []
+    summary_lines: list[str] = []
+
+    for cnt in sorted(grouped.keys(), key=_sort_count_key):
+        ivs = grouped[cnt]
+        cond_km = _format_k_group_latex(param, ivs, or_word="ឬ", and_word="និង")
+        cond_en = _format_k_group_latex(param, ivs, or_word="or", and_word="and")
+        desc_km, desc_en = _describe_root_count(cnt)
+
+        cases_data.append(
+            {
+                "condition_latex": cond_km,
+                "condition_latex_en": cond_en,
+                "root_count": cnt,
+                "description_km": desc_km,
+                "description_en": desc_en,
+                "intervals": [
+                    {
+                        "lower_latex": _fmt_x_node(lo),
+                        "upper_latex": _fmt_x_node(hi),
+                        "lower_open": lo_op,
+                        "upper_open": hi_op,
+                    }
+                    for lo, hi, lo_op, hi_op in ivs
+                ],
+            }
+        )
+        summary_lines.append(rf"{cond_km} \Rightarrow \text{{{desc_km}}}")
+
+    # 7. Build concise MoEYS BacII steps (setup + reference values; cases table renders under `ដូចនេះ:`)
+    steps: list[StudyStep] = [
+        StudyStep(
+            connector_km="គេមាន",
+            connector_en="Given",
+            text_km=f"ចំនួនឫសនៃសមីការ {fn}(x) = {param} គឺជាចំនួនចំណុចប្រសព្វរវាងក្រាប (C) និងបន្ទាត់ដេក (d): y = {param} ។",
+            text_en=f"The number of real roots of {fn}(x) = {param} equals the number of intersections between curve (C) and the horizontal line y = {param}.",
+            latex=rf"{fn}(x) = {param}",
+        ),
+        StudyStep(
+            connector_km="តាម",
+            connector_en="From",
+            text_km=f"តារាងអថេរភាពនៃអនុគមន៍ {fn} លើដែនកំណត់:",
+            text_en=f"the variation table of {fn} on its domain:",
+            latex=rf"D_{{{fn}}} = {rec.domain.domain_latex}",
+        ),
+    ]
+
+    if crit_ys:
+        crit_tex = r", \; ".join(rf"y = {_tex(y)}" for y in crit_ys)
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="With",
+                text_km="តម្លៃសំខាន់ៗតាមអ័ក្សអរដោនេ (បរមា អាស៊ីមតូតដេក ឬចុងដែនកំណត់):",
+                text_en="key y-axis thresholds (extrema, horizontal asymptotes, or domain boundaries):",
+                latex=crit_tex,
+            )
+        )
+
+    final_tex = (
+        r"\begin{cases} " + r" \\ ".join(summary_lines) + r" \end{cases}"
+        if len(summary_lines) > 1
+        else (summary_lines[0] if summary_lines else "")
+    )
+
+    return StudyTaskResult(
+        id=task.id,
+        label=task.label,
+        target_fn=rec.name,
+        type=task.type,
+        status="solved",
+        verified=True,
+        summary_km=f"ពិភាក្សាចំនួនឫសនៃសមីការ {fn}(x) = {param} តាមតម្លៃនៃ {param}",
+        summary_en=f"Discuss the number of real roots of {fn}(x) = {param}",
+        final_latex=final_tex,
+        steps=steps,
+        data={
+            "param_name": param,
+            "cases": cases_data,
+            "critical_y_latex": [_tex(y) for y in crit_ys],
+        },
+    )
+
+
 TASK_HANDLERS = {
     "domain": handle_domain,
     "rewrite_verify": handle_rewrite_verify,
@@ -3677,4 +4125,5 @@ TASK_HANDLERS = {
     "symmetry": handle_symmetry,
     "inflection_point": handle_inflection_point,
     "tangent_condition": handle_tangent_condition,
+    "root_discussion": handle_root_discussion,
 }

@@ -49,7 +49,8 @@ export type CanonicalTaskType =
   | "area"
   | "symmetry"
   | "inflection_point"
-  | "tangent_condition";
+  | "tangent_condition"
+  | "root_discussion";
 
 export interface StudyTaskInput {
   id: string;
@@ -113,6 +114,14 @@ export interface VariationTableData {
   directions: string[];
   extrema: ExtremumPoint[];
   skip_endpoint_limits: boolean;
+}
+
+export interface RootDiscussionCase {
+  condition_latex: string;
+  condition_latex_en?: string;
+  root_count: number | "inf";
+  description_km: string;
+  description_en: string;
 }
 
 export interface StudyTaskResult {

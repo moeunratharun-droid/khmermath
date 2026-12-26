@@ -1097,3 +1097,142 @@ def test_batch_b_tangent_condition_parallel_slope_and_perpendicular():
     assert [t["x_latex"] for t in by_id["tc3"]["data"]["tangents"]] == ["0", "2"]
 
 
+# ---------------------------------------------------------------------------
+# f(x) = k ROOT DISCUSSION (`root_discussion`)
+# ---------------------------------------------------------------------------
+
+def _run_root_discussion(latex: str, *, param_name: str = "k", domain_override: str | None = None):
+    req = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=latex, domain_override=domain_override),
+        tasks=[
+            StudyTaskInput(
+                id="rd1",
+                label="5",
+                target_fn="f",
+                type="root_discussion",
+                params={"param_name": param_name},
+            )
+        ],
+    )
+    resp = run_function_study(req)
+    assert resp.status == "solved"
+    res = resp.results[0]
+    assert res.status == "solved"
+    assert res.verified is True
+    return res
+
+
+def test_root_discussion_cubic_extrema():
+    # f(x) = x^3 - 3x: local max (-1, 2), local min (1, -2)
+    res = _run_root_discussion(r"x^3 - 3x")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {1, 2, 3}
+    assert by_count[1]["condition_latex"] == r"k < -2 \text{ ឬ } k > 2"
+    assert by_count[2]["condition_latex"] == r"k = -2 \text{ ឬ } k = 2"
+    assert by_count[3]["condition_latex"] == r"-2 < k < 2"
+    assert "សមីការមានឫសតែមួយ" in by_count[1]["description_km"]
+    assert "2" in by_count[2]["description_km"]
+    assert "3" in by_count[3]["description_km"]
+
+
+def test_root_discussion_strictly_monotone_saddle():
+    # f(x) = x^3: saddle at x = 0 merges cleanly into all k in R -> 1 root
+    res = _run_root_discussion(r"x^3")
+    assert len(res.data["cases"]) == 1
+    case0 = res.data["cases"][0]
+    assert case0["root_count"] == 1
+    assert case0["condition_latex"] == r"\forall k \in \mathbb{R}"
+
+
+def test_root_discussion_rational_va_ha():
+    # f(x) = (2x - 1)/(x - 1): VA x = 1, HA y = 2 -> k = 2 (0 roots), k != 2 (1 root)
+    res = _run_root_discussion(r"\frac{2x - 1}{x - 1}")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {0, 1}
+    assert by_count[0]["condition_latex"] == "k = 2"
+    assert by_count[1]["condition_latex"] == r"k \neq 2"
+
+
+def test_root_discussion_rational_two_extrema_and_va():
+    # f(x) = x + 1/x: max (-1, -2), min (1, 2), VA x = 0
+    res = _run_root_discussion(r"x + \frac{1}{x}")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {0, 1, 2}
+    assert by_count[0]["condition_latex"] == "-2 < k < 2"
+    assert by_count[1]["condition_latex"] == r"k = -2 \text{ ឬ } k = 2"
+    assert by_count[2]["condition_latex"] == r"k < -2 \text{ ឬ } k > 2"
+
+
+def test_root_discussion_bacii_ln_over_x_asymptote_crossed():
+    # f(x) = ln(x)/x on (0, +oo): HA y = 0 (attained at x = 1), max (e, 1/e)
+    res = _run_root_discussion(r"\frac{\ln(x)}{x}")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {0, 1, 2}
+    assert by_count[0]["condition_latex"] == r"k > e^{-1}" or by_count[0]["condition_latex"] == r"k > \frac{1}{e}"
+    # k <= 0 and k = 1/e both yield 1 root
+    assert r"k \le 0" in by_count[1]["condition_latex"]
+    assert "0 < k <" in by_count[2]["condition_latex"]
+
+
+def test_root_discussion_removable_hole():
+    # f(x) = (x^2 - 1)/(x - 1): hole at (1, 2) -> k = 2 (0 roots), k != 2 (1 root)
+    res = _run_root_discussion(r"\frac{x^2 - 1}{x - 1}")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {0, 1}
+    assert by_count[0]["condition_latex"] == "k = 2"
+    assert by_count[1]["condition_latex"] == r"k \neq 2"
+
+
+def test_root_discussion_jump_discontinuity():
+    # f(x) = x + |x|/x: jump from -1 to +1 at x = 0 -> -1 <= k <= 1 (0 roots), k < -1 or k > 1 (1 root)
+    res = _run_root_discussion(r"x + \frac{|x|}{x}")
+    by_count = {c["root_count"]: c for c in res.data["cases"]}
+    assert set(by_count.keys()) == {0, 1}
+    assert by_count[0]["condition_latex"] == r"-1 \le k \le 1"
+    assert by_count[1]["condition_latex"] == r"k < -1 \text{ ឬ } k > 1"
+
+
+def test_root_discussion_closed_boundary_and_constant():
+    # Closed endpoint: f(x) = sqrt(x) on [0, +oo) -> k < 0 (0 roots), k >= 0 (1 root)
+    res_sqrt = _run_root_discussion(r"\sqrt{x}")
+    by_sqrt = {c["root_count"]: c for c in res_sqrt.data["cases"]}
+    assert set(by_sqrt.keys()) == {0, 1}
+    assert by_sqrt[0]["condition_latex"] == "k < 0"
+    assert by_sqrt[1]["condition_latex"] == r"k \ge 0"
+
+    # Constant function: f(x) = 5 -> k != 5 (0 roots), k = 5 (inf roots)
+    res_const = _run_root_discussion("5")
+    by_const = {c["root_count"]: c for c in res_const.data["cases"]}
+    assert set(by_const.keys()) == {0, "inf"}
+    assert by_const[0]["condition_latex"] == r"k \neq 5"
+    assert by_const["inf"]["condition_latex"] == "k = 5"
+
+
+def test_root_discussion_api_custom_param_m():
+    res = client.post(
+        "/api/function-study",
+        json={
+            "primary_function": {"name": "f", "latex": r"x^2 - 4x + 3"},
+            "tasks": [
+                {
+                    "id": "rd_m",
+                    "label": "4",
+                    "target_fn": "f",
+                    "type": "root_discussion",
+                    "params": {"param_name": "m"},
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    task_res = body["results"][0]
+    assert task_res["status"] == "solved"
+    assert task_res["data"]["param_name"] == "m"
+    by_count = {c["root_count"]: c for c in task_res["data"]["cases"]}
+    assert by_count[0]["condition_latex"] == "m < -1"
+    assert by_count[1]["condition_latex"] == "m = -1"
+    assert by_count[2]["condition_latex"] == "m > -1"
+
+
+

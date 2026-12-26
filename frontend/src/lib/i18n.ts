@@ -346,7 +346,11 @@ export interface UiStrings {
     symmetry: string;
     inflection_point: string;
     tangent_condition: string;
+    root_discussion: string;
   };
+  fsRootTableParamCol: string;
+  fsRootTableCountCol: string;
+  fsParamRootParam: string;
   fsSheetTitle: string;
   fsSheetPartType: string;
   fsSheetTargetFn: string;
@@ -744,7 +748,11 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       symmetry: "ផ្ចិតឆ្លុះ ឬ អ័ក្សឆ្លុះ",
       inflection_point: "ចំណុចរបត់",
       tangent_condition: "បន្ទាត់ប៉ះតាមលក្ខខណ្ឌ",
+      root_discussion: "ពិភាក្សាចំនួនឫស f(x) = k",
     },
+    fsRootTableParamCol: "តម្លៃនៃ",
+    fsRootTableCountCol: "ចំនួនឫសនៃសមីការ",
+    fsParamRootParam: "អក្សរប៉ារ៉ាម៉ែត្រ",
     fsSheetTitle: "បន្ថែមសំណួររង",
     fsSheetPartType: "ប្រភេទសំណួរ",
     fsSheetTargetFn: "អនុគមន៍គោលដៅ",
@@ -1140,7 +1148,11 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       symmetry: "Symmetry Center / Axis",
       inflection_point: "Inflection Point",
       tangent_condition: "Tangent by Slope / Line",
+      root_discussion: "Discuss Roots f(x) = k",
     },
+    fsRootTableParamCol: "Value of",
+    fsRootTableCountCol: "Number of real roots",
+    fsParamRootParam: "Parameter letter",
     fsSheetTitle: "Add Sub-question",
     fsSheetPartType: "Question Type",
     fsSheetTargetFn: "Target Function",

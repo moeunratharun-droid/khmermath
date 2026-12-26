@@ -2,6 +2,7 @@
 
 import type { Language } from "@/types/solver";
 import type {
+  RootDiscussionCase,
   StudyHint,
   StudyStep,
   StudyTaskResult,
@@ -305,6 +306,46 @@ function getRelevantApproxHints(
   return combinedLatex.includes("\\approx") ? approxHints : [];
 }
 
+function extractRootDiscussionCases(
+  res: StudyTaskResult
+): { paramName: string; cases: RootDiscussionCase[] } | null {
+  if (res.type !== "root_discussion" || !res.data) return null;
+  const rawCases = res.data.cases;
+  if (!Array.isArray(rawCases) || rawCases.length === 0) return null;
+
+  const cases: RootDiscussionCase[] = [];
+  for (const item of rawCases) {
+    if (
+      item &&
+      typeof item === "object" &&
+      typeof (item as Record<string, unknown>).condition_latex === "string" &&
+      typeof (item as Record<string, unknown>).description_km === "string"
+    ) {
+      const rec = item as Record<string, unknown>;
+      cases.push({
+        condition_latex: String(rec.condition_latex),
+        condition_latex_en:
+          typeof rec.condition_latex_en === "string"
+            ? rec.condition_latex_en
+            : undefined,
+        root_count:
+          rec.root_count === "inf" ? "inf" : Number(rec.root_count ?? 0),
+        description_km: String(rec.description_km),
+        description_en:
+          typeof rec.description_en === "string"
+            ? rec.description_en
+            : String(rec.description_km),
+      });
+    }
+  }
+  if (cases.length === 0) return null;
+  const paramName =
+    typeof res.data.param_name === "string" && res.data.param_name.trim()
+      ? res.data.param_name.trim()
+      : "k";
+  return { paramName, cases };
+}
+
 export function SolutionCards({
   results,
   language,
@@ -397,6 +438,7 @@ export function SolutionCards({
 
           const groupedBlocks = groupStepsForTextbook(filteredSteps, language);
           const alignedConclusionLatex = buildAlignedMathBlock(conclusionLines);
+          const rootDiscussion = extractRootDiscussionCases(res);
 
           const relevantApproxHints = getRelevantApproxHints(res, hints);
           const approxNoteLatex =
@@ -545,8 +587,59 @@ export function SolutionCards({
                     />
                   )}
 
+                  {/* Structured MoEYS f(x) = k Root Discussion Table (zero overflow at 375px) */}
+                  {rootDiscussion && (
+                    <div className="mt-1 flex flex-col gap-2">
+                      <span className="khmer-safe text-sm font-bold text-[var(--fh-text)]">
+                        {t.fsThereforeLabel}:
+                      </span>
+                      <div className="w-full overflow-x-auto no-scrollbar rounded-[2px] border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+                        <table className="w-full border-collapse text-left text-sm text-[var(--fh-text)]">
+                          <thead>
+                            <tr className="border-b border-[var(--fh-border)] bg-[var(--fh-elevated)]">
+                              <th className="khmer-safe border-r border-[var(--fh-border)] px-3 py-2 text-xs font-bold text-[var(--fh-text)]">
+                                {t.fsRootTableParamCol}{" "}
+                                <MathDisplay latex={rootDiscussion.paramName} />
+                              </th>
+                              <th className="khmer-safe px-3 py-2 text-xs font-bold text-[var(--fh-text)]">
+                                {t.fsRootTableCountCol}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--fh-border)]">
+                            {rootDiscussion.cases.map((c, cIdx) => {
+                              const condLatex =
+                                language === "en" && c.condition_latex_en
+                                  ? c.condition_latex_en
+                                  : c.condition_latex;
+                              const descText =
+                                language === "en"
+                                  ? c.description_en
+                                  : c.description_km;
+                              return (
+                                <tr key={cIdx}>
+                                  <td className="border-r border-[var(--fh-border)] px-3 py-2 align-middle">
+                                    <div className="max-w-[165px] overflow-x-auto overflow-y-hidden no-scrollbar sm:max-w-none">
+                                      <MathDisplay
+                                        latex={condLatex}
+                                        className="inline-block whitespace-nowrap"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="khmer-safe break-words px-3 py-2 align-middle text-xs font-medium text-[var(--fh-text)] sm:text-sm">
+                                    {descText}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Conclusion: Plain-Text `ដូចនេះ:` + Sharp 1px Rectangular Box Framing ONLY the Final Answer */}
-                  {hasNonEmptyConclusion && (
+                  {!rootDiscussion && hasNonEmptyConclusion && (
                     <div className="mt-1 flex flex-col gap-1.5">
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                         <span className="khmer-safe shrink-0 text-sm font-bold text-[var(--fh-text)]">

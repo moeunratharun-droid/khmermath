@@ -51,6 +51,13 @@ interface PreSolveCardProps {
 
 function summarizeTaskParams(task: BuilderTaskItem): string {
   const p = task.params;
+  if (task.type === "root_discussion") {
+    const param =
+      typeof p.param_name === "string" && p.param_name.trim()
+        ? p.param_name.trim()
+        : "k";
+    return `${task.target_fn}(x) = ${param}`;
+  }
   if (task.type === "symmetry") {
     const aStr = p.a !== undefined ? String(p.a) : "0";
     if (p.mode === "axis") {
