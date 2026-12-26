@@ -10,6 +10,10 @@ import {
 } from "react";
 import type { MathfieldElement } from "mathlive";
 import { MathDisplay } from "@/components/MathDisplay";
+import {
+  applySmartExponentToText,
+  insertTemplateIntoMathfield,
+} from "@/lib/smartExponent";
 
 export type MathEditCommand =
   | "moveToPreviousChar"
@@ -251,18 +255,15 @@ export const VisualMathField = forwardRef<
     insert(latexTemplate: string) {
       const mf = mathFieldRef.current;
       if (!mf) {
-        const next = lastExternalValueRef.current + latexTemplate;
+        const next = applySmartExponentToText(
+          lastExternalValueRef.current,
+          latexTemplate
+        );
         lastExternalValueRef.current = next;
         onChangeRef.current(next);
         return;
       }
-      mf.focus();
-      mf.insert(latexTemplate, {
-        selectionMode: "placeholder",
-        focus: true,
-        feedback: false,
-      });
-      const next = mf.value;
+      const next = insertTemplateIntoMathfield(mf, latexTemplate);
       lastExternalValueRef.current = next;
       onChangeRef.current(next);
     },

@@ -45,6 +45,7 @@
 - **Version 1 Focus:** Complete **Limits (លីមីត)** thoroughly before expanding systematically across the rest of the focused MoEYS Grades 7–12 roadmap.
 - **UI Polish — Phase 1:**
   - [x] Hide placeholder on focus (global across all 5 tabs)
+  - [x] Smart exponent logic for `□²` and `□^□` (global across all 5 tabs)
 
 ---
 

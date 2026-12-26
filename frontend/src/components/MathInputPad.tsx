@@ -13,6 +13,10 @@ import {
 import type { MathfieldElement } from "mathlive";
 import type { Language } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
+import {
+  applySmartExponentToText,
+  insertTemplateIntoMathfield,
+} from "@/lib/smartExponent";
 import { MathDisplay } from "@/components/MathDisplay";
 
 export interface MathInputPadHandle {
@@ -420,19 +424,13 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
     function handleInsert(latexTemplate: string) {
       const mf = mathFieldRef.current;
       if (!mf) {
-        const next = value + latexTemplate;
+        const next = applySmartExponentToText(value, latexTemplate);
         lastExternalValueRef.current = next;
         onChange(next);
         return;
       }
 
-      mf.focus();
-      mf.insert(latexTemplate, {
-        selectionMode: "placeholder",
-        focus: true,
-        feedback: false,
-      });
-      const next = mf.value;
+      const next = insertTemplateIntoMathfield(mf, latexTemplate);
       lastExternalValueRef.current = next;
       onChange(next);
     }
