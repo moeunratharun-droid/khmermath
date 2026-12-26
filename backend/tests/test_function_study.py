@@ -1235,4 +1235,147 @@ def test_root_discussion_api_custom_param_m():
     assert by_count[2]["condition_latex"] == "m > -1"
 
 
+# ---------------------------------------------------------------------------
+# Phase 2 #2 — BacII Asymptote & Tangent Line Refinements
+# ---------------------------------------------------------------------------
+
+def test_bacii_asymptotes_vertical_open_domain_and_limit_steps():
+    """f(x) = ln(x)/x has VA x = 0 at open domain boundary (0, +oo) and HA y = 0 at +oo."""
+    req = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"\frac{\ln(x)}{x}"),
+        tasks=[StudyTaskInput(id="a_ln", label="1", target_fn="f", type="asymptotes")],
+    )
+    resp = run_function_study(req)
+    assert resp.status == "solved"
+    res = resp.results[0]
+    assert res.status == "solved"
+    kinds = {a["kind"]: a["latex"] for a in res.data["asymptotes"]}
+    assert kinds.get("vertical") == "x = 0"
+    assert kinds.get("horizontal") == "y = 0"
+
+    # Explicit BacII limit justification steps in LaTeX, zero raw `\infty` in Khmer prose
+    all_latex = " ".join(s.latex for s in res.steps)
+    all_text_km = " ".join(s.text_km for s in res.steps)
+    assert r"\lim_{x \to 0^+} f(x) = -\infty" in all_latex
+    assert r"\lim_{x \to +\infty} f(x) = 0" in all_latex
+    assert r"\infty" not in all_text_km
+
+    # Both asymptotes present in plot_data and finite
+    plot_kinds = {a.kind for a in resp.plot_data.asymptotes}
+    assert "vertical_asymptote" in plot_kinds
+    assert "horizontal_asymptote" in plot_kinds
+    _assert_plot_json_finite(resp.plot_data.model_dump())
+
+
+def test_bacii_asymptotes_none_graceful_khmer():
+    """Polynomial has no asymptotes -> graceful Khmer message, empty asymptotes list, no crash."""
+    req = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"x^3 - 3x + 1"),
+        tasks=[StudyTaskInput(id="a_poly", label="1", target_fn="f", type="asymptotes")],
+    )
+    resp = run_function_study(req)
+    assert resp.status == "solved"
+    res = resp.results[0]
+    assert res.status == "solved"
+    assert res.data["asymptotes"] == []
+    assert res.final_latex == r"\emptyset"
+    assert any("គ្មានអាស៊ីមតូត" in s.text_km for s in res.steps)
+    assert resp.plot_data.asymptotes == []
+    _assert_plot_json_finite(resp.plot_data.model_dump())
+
+
+def test_bacii_tangent_point_slope_horizontal_and_out_of_domain():
+    """Verify point-slope derivation, horizontal tangents at extrema/inflection, and out-of-domain guard."""
+    # 1. General point + extremum horizontal tangent on f(x) = x^3 - 3x + 1
+    req = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"x^3 - 3x + 1"),
+        tasks=[
+            StudyTaskInput(
+                id="t_pt",
+                label="2",
+                target_fn="f",
+                type="tangent_line",
+                params={"mode": "at_x", "x0": "2"},
+            ),
+            StudyTaskInput(
+                id="t_ext",
+                label="3",
+                target_fn="f",
+                type="tangent_line",
+                params={"mode": "at_x", "x0": "1"},
+            ),
+        ],
+    )
+    resp = run_function_study(req)
+    assert resp.status == "solved"
+    r_pt, r_ext = resp.results
+    assert r_pt.status == "solved"
+    assert r_pt.data["tangents"][0]["equation_latex"] == "(T): y = 9 x - 15"
+    assert r_pt.data["tangents"][0]["is_horizontal"] is False
+    pt_latex = " ".join(s.latex for s in r_pt.steps)
+    assert "f'(x_0)(x - x_0) + f(x_0)" in pt_latex
+    assert r"9\left(x - 2\right) + 3 = 9 x - 15" in pt_latex
+
+    assert r_ext.status == "solved"
+    assert r_ext.data["tangents"][0]["equation_latex"] == "(T): y = -1"
+    assert r_ext.data["tangents"][0]["is_horizontal"] is True
+    assert any("បន្ទាត់ប៉ះដេក" in s.text_km for s in r_ext.steps)
+
+    # Tangency markers recorded on graph
+    tan_markers = [m for m in resp.plot_data.markers if m.kind == "tangent_point"]
+    assert len(tan_markers) == 2
+    assert {(m.x, m.y) for m in tan_markers} == {(2.0, 3.0), (1.0, -1.0)}
+    _assert_plot_json_finite(resp.plot_data.model_dump())
+
+    # 2. Horizontal inflection point on f(x) = x^3 + mode="horizontal"
+    req_inf = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"x^3"),
+        tasks=[
+            StudyTaskInput(id="ip", label="1", target_fn="f", type="inflection_point"),
+            StudyTaskInput(
+                id="t_h",
+                label="2",
+                target_fn="f",
+                type="tangent_line",
+                params={"mode": "horizontal"},
+            ),
+        ],
+    )
+    resp_inf = run_function_study(req_inf)
+    assert resp_inf.status == "solved"
+    ip_pts = resp_inf.results[0].data["inflection_points"]
+    assert len(ip_pts) == 1
+    assert ip_pts[0]["has_horizontal_tangent"] is True
+    assert ip_pts[0]["tangent_equation_latex"] == "y = 0"
+    assert resp_inf.results[1].data["tangents"][0]["equation_latex"] == "(T): y = 0"
+    assert resp_inf.results[1].data["tangents"][0]["is_horizontal"] is True
+
+    # 3. Requested tangent point outside domain of f(x) = ln(x) -> clean Khmer message, no crash/NaN
+    req_ood = FunctionStudyRequest(
+        primary_function=FunctionDef(name="f", latex=r"\ln(x)"),
+        tasks=[
+            StudyTaskInput(
+                id="t_neg",
+                label="1",
+                target_fn="f",
+                type="tangent_line",
+                params={"mode": "at_x", "x0": "-1"},
+            ),
+            StudyTaskInput(
+                id="t_zero",
+                label="2",
+                target_fn="f",
+                type="tangent_line",
+                params={"mode": "at_x", "x0": "0"},
+            ),
+        ],
+    )
+    resp_ood = run_function_study(req_ood)
+    for res_ood in resp_ood.results:
+        assert res_ood.status == "unsupported"
+        assert res_ood.reason_km and "ដែនកំណត់" in res_ood.reason_km
+    _assert_plot_json_finite(resp_ood.plot_data.model_dump())
+
+
+
 

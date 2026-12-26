@@ -58,6 +58,95 @@ def _fmt_limit_val(val: sp.Expr) -> str:
     return _tex(sp.simplify(val))
 
 
+def _is_finite_real_expr(val: Optional[sp.Expr]) -> bool:
+    """Return True iff `val` simplifies to a finite real SymPy value (no oo, zoo, nan, or I)."""
+    if val is None:
+        return False
+    if val in (sp.oo, -sp.oo, sp.zoo, sp.nan) or isinstance(val, sp.AccumBounds):
+        return False
+    if val.has(sp.oo, -sp.oo, sp.zoo, sp.nan, sp.I):
+        return False
+    return _safe_float(val) is not None
+
+
+def _is_x_in_domain(x_val: sp.Expr, dom: Any) -> bool:
+    """Return True iff finite real `x_val` lies strictly within `dom` (bounds and excluded poles)."""
+    xf = _safe_float(x_val)
+    if xf is None:
+        return False
+    lb = dom.lower_bound
+    if lb != -sp.oo:
+        lbf = _safe_float(lb)
+        if lbf is not None:
+            if dom.lower_open and xf <= lbf + 1e-9:
+                return False
+            if not dom.lower_open and xf < lbf - 1e-9:
+                return False
+    ub = dom.upper_bound
+    if ub is not sp.oo:
+        ubf = _safe_float(ub)
+        if ubf is not None:
+            if dom.upper_open and xf >= ubf - 1e-9:
+                return False
+            if not dom.upper_open and xf > ubf + 1e-9:
+                return False
+    for ex in dom.excluded_points:
+        exf = _safe_float(ex)
+        if exf is not None and abs(xf - exf) < 1e-8:
+            return False
+    return True
+
+
+def _needs_parens_for_sub(expr: sp.Expr) -> bool:
+    """Return True when `expr` needs parentheses after `-` or as a factor."""
+    s = _tex(expr).strip()
+    return s.startswith("-") or isinstance(expr, sp.Add)
+
+
+def _format_point_slope_latex(
+    slope_val: sp.Expr,
+    x_a: sp.Expr,
+    y_a: sp.Expr,
+    rhs_tan: sp.Expr,
+) -> str:
+    """Format clean MoEYS BacII point-slope expansion: `y = m(x - x_0) + y_0 = mx + b`."""
+    x_a_simp = sp.simplify(x_a)
+    y_a_simp = sp.simplify(y_a)
+    slope_simp = sp.simplify(slope_val)
+
+    # `(x - x_0)` factor
+    if x_a_simp == 0:
+        x_factor = "x"
+    elif x_a_simp.is_number and x_a_simp.is_real and _safe_float(x_a_simp) is not None and float(_safe_float(x_a_simp) or 0.0) < 0:
+        x_factor = rf"\left(x + {_tex(sp.simplify(-x_a_simp))}\right)"
+    elif isinstance(x_a_simp, sp.Add):
+        x_factor = rf"\left(x - \left({_tex(x_a_simp)}\right)\right)"
+    else:
+        x_factor = rf"\left(x - {_tex(x_a_simp)}\right)"
+
+    # Slope prefix
+    if slope_simp == 0:
+        slope_part = rf"0 \cdot {x_factor}" if x_factor != "x" else r"0 \cdot x"
+    elif slope_simp == 1 and x_factor != "x":
+        slope_part = rf"1 \cdot {x_factor}"
+    elif slope_simp == -1 and x_factor != "x":
+        slope_part = rf"-1 \cdot {x_factor}"
+    elif _needs_parens_for_sub(slope_simp) and isinstance(slope_simp, sp.Add):
+        slope_part = rf"\left({_tex(slope_simp)}\right){x_factor}"
+    else:
+        slope_part = rf"{_tex(slope_simp)}{x_factor}"
+
+    # `+ y_0` term
+    if y_a_simp == 0:
+        y_part = " + 0"
+    elif y_a_simp.is_number and y_a_simp.is_real and _safe_float(y_a_simp) is not None and float(_safe_float(y_a_simp) or 0.0) < 0:
+        y_part = rf" - {_tex(sp.simplify(-y_a_simp))}"
+    else:
+        y_part = rf" + {_tex(y_a_simp)}"
+
+    return rf"y = {slope_part}{y_part} = {_tex(rhs_tan)}"
+
+
 def _fmt_x_node(x_val: sp.Expr) -> str:
     if x_val is sp.oo:
         return r"+\infty"
@@ -614,25 +703,63 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
     final_items: list[str] = []
     steps = []
 
-    # 1. Vertical asymptotes at finite excluded points
+    # 1. Vertical asymptotes at interior excluded poles AND finite open domain endpoints
+    va_candidates: list[tuple[sp.Expr, bool, bool]] = []
+    seen_va_floats: list[float] = []
+
+    def _add_va_candidate(pt_expr: sp.Expr, check_left: bool, check_right: bool) -> None:
+        pf = _safe_float(pt_expr)
+        if pf is None:
+            return
+        if any(abs(pf - s) < 1e-8 for s in seen_va_floats):
+            return
+        seen_va_floats.append(pf)
+        va_candidates.append((pt_expr, check_left, check_right))
+
     for ex in rec.domain.excluded_points:
-        lim_l = _compute_limit_safe(rec.expr, ex, "-")
-        lim_r = _compute_limit_safe(rec.expr, ex, "+")
-        if lim_l in (sp.oo, -sp.oo) or lim_r in (sp.oo, -sp.oo):
-            va_tex = rf"x = {_tex(ex)}"
+        _add_va_candidate(ex, True, True)
+    if rec.domain.lower_bound != -sp.oo and rec.domain.lower_open:
+        _add_va_candidate(rec.domain.lower_bound, False, True)
+    if rec.domain.upper_bound is not sp.oo and rec.domain.upper_open:
+        _add_va_candidate(rec.domain.upper_bound, True, False)
+
+    va_candidates.sort(key=lambda item: float(_safe_float(item[0]) or 0.0))
+
+    for ex, check_left, check_right in va_candidates:
+        lim_l = _compute_limit_safe(rec.expr, ex, "-") if check_left else None
+        lim_r = _compute_limit_safe(rec.expr, ex, "+") if check_right else None
+        l_inf = lim_l in (sp.oo, -sp.oo)
+        r_inf = lim_r in (sp.oo, -sp.oo)
+        if l_inf or r_inf:
+            ex_tex = _tex(ex)
+            va_tex = rf"x = {ex_tex}"
             found.append(
                 {
                     "kind": "vertical",
                     "latex": va_tex,
-                    "side": _tex(ex),
-                    "side_key": _tex(ex),
+                    "side": ex_tex,
+                    "side_key": ex_tex,
                 }
             )
             final_items.append(va_tex)
+
+            lim_parts: list[str] = []
+            if l_inf and lim_l is not None:
+                lim_parts.append(rf"\lim_{{x \to {ex_tex}^-}} {fn}(x) = {_fmt_limit_val(lim_l)}")
+            if r_inf and lim_r is not None:
+                lim_parts.append(rf"\lim_{{x \to {ex_tex}^+}} {fn}(x) = {_fmt_limit_val(lim_r)}")
+
             steps.append(
                 StudyStep(
                     connector_km="ដោយ",
                     connector_en="Since",
+                    latex=r", \quad ".join(lim_parts),
+                )
+            )
+            steps.append(
+                StudyStep(
+                    connector_km="នោះ",
+                    connector_en="Hence",
                     text_km="មានអាស៊ីមតូតឈរ",
                     text_en="Vertical asymptote",
                     latex=va_tex,
@@ -679,7 +806,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 "latex": eq_tex,
                 "side": r"\pm\infty",
                 "side_key": "both",
-                "side_km": r"ទាំងពីរខាង \pm\infty",
+                "side_km": "ទាំងពីរខាង ±∞",
                 "side_en": "at ±∞",
                 "slope_latex": _tex(m_val),
                 "intercept_latex": _tex(p_val),
@@ -693,9 +820,16 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 StudyStep(
                     connector_km="ដោយ",
                     connector_en="Since",
+                    latex=rf"\lim_{{x \to \pm\infty}} {fn}(x) = {_tex(p_val)}",
+                )
+            )
+            steps.append(
+                StudyStep(
+                    connector_km="នោះ",
+                    connector_en="Hence",
                     text_km="មានអាស៊ីមតូតដេក",
                     text_en="Horizontal asymptote",
-                    latex=rf"\lim_{{x \to \pm\infty}} {fn}(x) = {_tex(p_val)} \Rightarrow {eq_tex}",
+                    latex=eq_tex,
                 )
             )
         else:
@@ -703,7 +837,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 StudyStep(
                     connector_km="គេបាន",
                     connector_en="We get",
-                    latex=rf"m = \lim_{{x \to \pm\infty}} \frac{{{fn}(x)}}{{x}} = {_tex(m_val)}, \quad p = \lim_{{x \to \pm\infty}} \left[{fn}(x) - \left({_tex(m_val * X_SYM)}\right)\right] = {_tex(p_val)}",
+                    latex=rf"a = \lim_{{x \to \pm\infty}} \frac{{{fn}(x)}}{{x}} = {_tex(m_val)}, \quad b = \lim_{{x \to \pm\infty}} \left[{fn}(x) - \left({_tex(m_val * X_SYM)}\right)\right] = {_tex(p_val)}",
                 )
             )
             steps.append(
@@ -740,8 +874,9 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
             kind_inf, m_val, p_val = inf_res
             rhs_line = sp.simplify(m_val * X_SYM + p_val)
             eq_tex = rf"y = {_tex(rhs_line)}"
-            side_km = rf"ខាង {pt_tex}"
-            side_en = f"at {side_key.replace('oo', '∞')}"
+            side_unicode = side_key.replace("oo", "∞")
+            side_km = f"ខាង {side_unicode}"
+            side_en = f"at {side_unicode}"
 
             found.append(
                 {
@@ -767,9 +902,16 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                     StudyStep(
                         connector_km="ដោយ",
                         connector_en="Since",
+                        latex=rf"\lim_{{x \to {pt_tex}}} {fn}(x) = {_tex(p_val)}",
+                    )
+                )
+                steps.append(
+                    StudyStep(
+                        connector_km="នោះ",
+                        connector_en="Hence",
                         text_km=f"មានអាស៊ីមតូតដេក ({side_km})",
                         text_en=f"Horizontal asymptote ({side_en})",
-                        latex=rf"\lim_{{x \to {pt_tex}}} {fn}(x) = {_tex(p_val)} \Rightarrow {eq_tex}",
+                        latex=eq_tex,
                     )
                 )
             else:
@@ -777,9 +919,9 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                     StudyStep(
                         connector_km="គេបាន",
                         connector_en="We get",
-                        text_km=f"ចំពោះ x → {pt_tex}",
-                        text_en=f"As x → {side_key.replace('oo', '∞')}",
-                        latex=rf"m_{{{sub_sym}}} = \lim_{{x \to {pt_tex}}} \frac{{{fn}(x)}}{{x}} = {_tex(m_val)}, \quad p_{{{sub_sym}}} = \lim_{{x \to {pt_tex}}} \left[{fn}(x) - \left({_tex(m_val * X_SYM)}\right)\right] = {_tex(p_val)}",
+                        text_km=f"ចំពោះ x → {side_unicode}",
+                        text_en=f"As x → {side_unicode}",
+                        latex=rf"a_{{{sub_sym}}} = \lim_{{x \to {pt_tex}}} \frac{{{fn}(x)}}{{x}} = {_tex(m_val)}, \quad b_{{{sub_sym}}} = \lim_{{x \to {pt_tex}}} \left[{fn}(x) - \left({_tex(m_val * X_SYM)}\right)\right] = {_tex(p_val)}",
                     )
                 )
                 steps.append(
@@ -798,7 +940,7 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 ctx.add_asymptote(
                     PlotLine(
                         kind="horizontal_asymptote" if kind_inf == "horizontal" else "oblique_asymptote",
-                        label=f"{eq_tex} ({side_key.replace('oo', '∞')})" if two_distinct_inf else eq_tex,
+                        label=f"{eq_tex} ({side_unicode})" if two_distinct_inf else eq_tex,
                         latex=eq_tex,
                         slope=mf,
                         intercept=pf,
@@ -806,6 +948,15 @@ def handle_asymptotes(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskResul
                 )
 
     if not found:
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                text_km=f"គ្មានចំណុចមិនកំណត់ដែលផ្តល់លីមីត ±∞ និងគ្មានលីមីតកំណត់ត្រង់ ±∞",
+                text_en="There are no infinite poles and no finite horizontal or oblique limits at ±∞",
+                latex="",
+            )
+        )
         steps.append(
             StudyStep(
                 connector_km="ដូចនេះ",
@@ -1570,12 +1721,11 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
             x0 = safe_parse_number(task.params["x0"])
         except SafeParseError as exc:
             return _unsupported_task(task, "តម្លៃអាប់ស៊ីសមិនត្រឹមត្រូវទេ។", str(exc))
-        x0_f = _safe_float(x0)
-        if x0_f is None or any(abs(x0_f - ex) < 1e-8 for ex in excl_floats):
+        if not _is_x_in_domain(x0, rec.domain):
             return _unsupported_task(
                 task,
-                "ចំណុចនេះមិនស្ថិតក្នុងដែនកំណត់នៃអនុគមន៍ទេ។",
-                "Point x0 is outside the function domain.",
+                f"ចំណុច x₀ = {_tex(x0)} មិនស្ថិតក្នុងដែនកំណត់នៃអនុគមន៍ ({fn}) ទេ។",
+                f"Point x0 = {_tex(x0)} is outside the domain of ({fn}).",
             )
         tangency_xs = [x0]
         steps.append(
@@ -1583,6 +1733,61 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
                 connector_km="តាមរូបមន្ត",
                 connector_en="By formula",
                 latex=rf"(T): y = {fn}'(x_0)(x - x_0) + {fn}(x_0)",
+            )
+        )
+    elif mode == "horizontal":
+        target_slope = sp.Integer(0)
+        steps.append(
+            StudyStep(
+                connector_km="ដោយ",
+                connector_en="Since",
+                text_km="បន្ទាត់ប៉ះដេកត្រង់ចំណុចដែលដេរីវេស្មើសូន្យ",
+                text_en="Horizontal tangent occurs where the derivative vanishes",
+                latex=rf"{fn}'(x_0) = 0",
+            )
+        )
+        roots, _, complete = analyze_sign_on_domain(
+            deriv,
+            rec.domain,
+            positive_exprs=ctx.positive_exprs,
+        )
+        valid_roots = [r for r in roots if _is_x_in_domain(r, rec.domain)]
+        if not valid_roots:
+            if complete:
+                steps.append(
+                    StudyStep(
+                        connector_km="ដូចនេះ",
+                        connector_en="Therefore",
+                        text_km=f"ក្រាប ({fn}) គ្មានបន្ទាត់ប៉ះដេកទេ។",
+                        text_en=f"The curve ({fn}) has no horizontal tangent.",
+                        latex="",
+                    )
+                )
+                return StudyTaskResult(
+                    id=task.id,
+                    label=task.label,
+                    target_fn=task.target_fn,
+                    type=task.type,
+                    status="solved",
+                    verified=True,
+                    summary_km=f"រកបន្ទាត់ប៉ះដេកនៃក្រាប ({fn})",
+                    summary_en=f"Find horizontal tangent(s) of ({fn})",
+                    final_latex=r"\emptyset",
+                    steps=steps,
+                    data={"tangents": []},
+                )
+            return _unsupported_task(
+                task,
+                "មិនអាចដោះស្រាយរកចំណុចប៉ះដេកបានដោយស្វ័យប្រវត្តិទេ។",
+                "Could not solve for horizontal tangency point(s) automatically.",
+            )
+        tangency_xs = valid_roots
+        roots_tex = r" \text{ ឬ } ".join(rf"x_0 = {_tex(r)}" for r in tangency_xs)
+        steps.append(
+            StudyStep(
+                connector_km="គេបាន",
+                connector_en="We get",
+                latex=rf"{_tex(deriv)} = 0 \iff {roots_tex}",
             )
         )
     elif mode == "parallel_to":
@@ -1613,11 +1818,7 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
             )
         )
         roots, complete = find_real_roots(deriv - target_slope, positive_exprs=ctx.positive_exprs)
-        valid_roots = []
-        for r in roots:
-            rf = _safe_float(r)
-            if rf is not None and not any(abs(rf - ex) < 1e-8 for ex in excl_floats):
-                valid_roots.append(r)
+        valid_roots = [r for r in roots if _is_x_in_domain(r, rec.domain)]
         if not valid_roots:
             return _unsupported_task(
                 task,
@@ -1642,13 +1843,32 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
 
     tangent_records: list[dict[str, Any]] = []
     final_eqs: list[str] = []
+    multi = len(tangency_xs) > 1
 
-    for x_a in tangency_xs:
+    for idx, x_a in enumerate(tangency_xs):
         y_a = _simplify_nice(rec.expr.subs(X_SYM, x_a))
         slope_val = sp.simplify(deriv.subs(X_SYM, x_a)) if target_slope is None else target_slope
+
+        if not _is_finite_real_expr(y_a):
+            return _unsupported_task(
+                task,
+                f"អនុគមន៍មិនកំណត់ត្រង់ x₀ = {_tex(x_a)} ទេ។",
+                f"Function is undefined at x0 = {_tex(x_a)}.",
+            )
+        if not _is_finite_real_expr(slope_val):
+            return _unsupported_task(
+                task,
+                f"ដេរីវេមិនកំណត់ត្រង់ x₀ = {_tex(x_a)} ទេ ដូច្នេះគ្មានបន្ទាត់ប៉ះរាង y = f'(x₀)(x - x₀) + f(x₀) ឡើយ។",
+                f"Derivative is undefined at x0 = {_tex(x_a)}, so no finite-slope tangent line exists.",
+            )
+
+        is_horizontal = sp.simplify(slope_val) == 0
         intercept_val = _simplify_nice(y_a - slope_val * x_a)
         rhs_tan = sp.simplify(slope_val * X_SYM + intercept_val)
-        tan_tex = rf"(T): y = {_tex(rhs_tan)}"
+        t_lbl = f"T_{{{idx + 1}}}" if multi else "T"
+        pt_lbl = f"A_{{{idx + 1}}}" if multi else "A"
+        tan_tex = rf"({t_lbl}): y = {_tex(rhs_tan)}"
+        ps_tex = _format_point_slope_latex(slope_val, x_a, y_a, rhs_tan)
 
         y_approx, _ = ctx.evaluate_approx(y_a)
         b_approx, _ = ctx.evaluate_approx(intercept_val)
@@ -1657,7 +1877,16 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
             StudyStep(
                 connector_km="គេបាន",
                 connector_en="We get",
-                latex=rf"A\left({_tex(x_a)}, {_tex(y_a)}\right), \quad {fn}'({_tex(x_a)}) = {_tex(slope_val)}",
+                latex=rf"{pt_lbl}\left({_tex(x_a)}, {_tex(y_a)}\right), \quad {fn}'({_tex(x_a)}) = {_tex(slope_val)}",
+            )
+        )
+        steps.append(
+            StudyStep(
+                connector_km="នោះ",
+                connector_en="Hence",
+                text_km="បន្ទាត់ប៉ះដេក" if is_horizontal else "",
+                text_en="Horizontal tangent" if is_horizontal else "",
+                latex=rf"({t_lbl}): {ps_tex}",
             )
         )
         steps.append(
@@ -1678,6 +1907,7 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
                 "intercept_latex": _tex(intercept_val),
                 "intercept_approx": b_approx,
                 "equation_latex": tan_tex,
+                "is_horizontal": is_horizontal,
             }
         )
 
@@ -1700,7 +1930,7 @@ def handle_tangent_line(ctx: StudyContext, task: StudyTaskInput) -> StudyTaskRes
             ctx.add_marker(
                 PlotMarker(
                     kind="tangent_point",
-                    label=f"A({_tex(x_a)}, {_tex(y_a)})",
+                    label=f"{pt_lbl}({_tex(x_a)}, {_tex(y_a)})",
                     x=xaf,
                     y=yaf,
                     x_latex=_tex(x_a),
@@ -3316,16 +3546,20 @@ def handle_inflection_point(ctx: StudyContext, task: StudyTaskInput) -> StudyTas
             continue
 
         y_exact = _simplify_nice(rec.expr.subs(X_SYM, cut_x))
+        slope_at_inf = sp.simplify(deriv1.subs(X_SYM, cut_x))
+        has_horiz_tan = _is_finite_real_expr(slope_at_inf) and sp.simplify(slope_at_inf) == 0
         y_approx, _ = ctx.evaluate_approx(y_exact)
         x_tex = _tex(cut_x)
         y_tex = _tex(y_exact)
-        inflection_pts.append(
-            {
-                "x_latex": x_tex,
-                "y_latex": y_tex,
-                "y_approx": y_approx,
-            }
-        )
+        pt_entry: dict[str, Any] = {
+            "x_latex": x_tex,
+            "y_latex": y_tex,
+            "y_approx": y_approx,
+        }
+        if has_horiz_tan:
+            pt_entry["has_horizontal_tangent"] = True
+            pt_entry["tangent_equation_latex"] = rf"y = {y_tex}"
+        inflection_pts.append(pt_entry)
         yf = _safe_float(y_exact)
         if yf is not None:
             ctx.add_marker(
@@ -3573,13 +3807,17 @@ def handle_tangent_condition(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
     tangent_records: list[dict[str, Any]] = []
     final_eqs: list[str] = []
 
+    is_horizontal_cond = sp.simplify(target_slope) == 0
     for idx, x0 in enumerate(valid_roots):
         y0 = _simplify_nice(rec.expr.subs(X_SYM, x0))
+        if not _is_finite_real_expr(y0):
+            continue
         b0 = _simplify_nice(y0 - target_slope * x0)
         rhs_tan = sp.simplify(target_slope * X_SYM + b0)
         t_lbl = "T" if len(valid_roots) == 1 else f"T_{{{idx + 1}}}"
         pt_lbl = "A" if len(valid_roots) == 1 else f"A_{{{idx + 1}}}"
         tan_tex = rf"({t_lbl}): y = {_tex(rhs_tan)}"
+        ps_tex = _format_point_slope_latex(target_slope, x0, y0, rhs_tan)
 
         y_approx, _ = ctx.evaluate_approx(y0)
         b_approx, _ = ctx.evaluate_approx(b0)
@@ -3588,7 +3826,9 @@ def handle_tangent_condition(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             StudyStep(
                 connector_km="នោះ",
                 connector_en="Hence",
-                latex=rf"{pt_lbl}\left({_tex(x0)}, {_tex(y0)}\right), \quad ({t_lbl}): y = {_tex(target_slope)}\left(x - \left({_tex(x0)}\right)\right) + \left({_tex(y0)}\right) = {_tex(rhs_tan)}",
+                text_km="បន្ទាត់ប៉ះដេក" if is_horizontal_cond else "",
+                text_en="Horizontal tangent" if is_horizontal_cond else "",
+                latex=rf"{pt_lbl}\left({_tex(x0)}, {_tex(y0)}\right), \quad ({t_lbl}): {ps_tex}",
             )
         )
 
@@ -3602,6 +3842,7 @@ def handle_tangent_condition(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
                 "intercept_latex": _tex(b0),
                 "intercept_approx": b_approx,
                 "equation_latex": tan_tex,
+                "is_horizontal": is_horizontal_cond,
             }
         )
 
@@ -3623,7 +3864,7 @@ def handle_tangent_condition(ctx: StudyContext, task: StudyTaskInput) -> StudyTa
             ctx.add_marker(
                 PlotMarker(
                     kind="tangent_point",
-                    label=f"A({_tex(x0)}, {_tex(y0)})",
+                    label=f"{pt_lbl}({_tex(x0)}, {_tex(y0)})",
                     x=x0f,
                     y=y0f,
                     x_latex=_tex(x0),

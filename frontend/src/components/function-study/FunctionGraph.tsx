@@ -10,6 +10,14 @@ import {
   formatTickNumber,
   type GraphPoint,
 } from "@/lib/graphViewport";
+import {
+  buildLineLabelAnchors,
+  clipLineToViewport,
+  formatOverlayLabel,
+  placeOverlayLabels,
+  type LabelCandidateGroup,
+  type OverlayPoint,
+} from "@/lib/graphOverlays";
 import { useGraphPanZoom } from "@/lib/useGraphPanZoom";
 import { MathDisplay } from "@/components/MathDisplay";
 
@@ -26,41 +34,32 @@ const PAD_T = 20;
 const PAD_B = 34;
 const PLOT_W = SVG_W - PAD_L - PAD_R;
 const PLOT_H = SVG_H - PAD_T - PAD_B;
+const PLOT_RECT = { x: PAD_L, y: PAD_T, width: PLOT_W, height: PLOT_H };
+const ZOOM_CONTROLS_RESERVED = {
+  x: PAD_L + PLOT_W - 124,
+  y: PAD_T,
+  width: 124,
+  height: 44,
+};
 
-function buildLineEndpoints(
-  line: PlotLine,
-  xMin: number,
-  xMax: number,
-  yMin: number,
-  yMax: number
-): [PlotPoint, PlotPoint] | null {
-  if (line.kind === "vertical_asymptote" && typeof line.x_const === "number") {
-    return [
-      { x: line.x_const, y: yMin },
-      { x: line.x_const, y: yMax },
-    ];
+function formatMarkerOverlayLabel(
+  kind: string,
+  label: string,
+  x: number,
+  y: number
+): string {
+  const coords = `(${formatTickNumber(x)}, ${formatTickNumber(y)})`;
+  if (kind === "tangent_point") {
+    const formatted = formatOverlayLabel(label);
+    // Keep short named point like `A(0, 1)` or `A₁(1, 2)` when readable; fallback to `A(x, y)`
+    if (formatted && formatted.length <= 18) return formatted;
+    const prefix = formatted.match(/^([A-Za-z][₀-₉]?)\(/)?.[1] ?? "A";
+    return `${prefix}${coords}`;
   }
-  if (typeof line.slope === "number" && typeof line.intercept === "number") {
-    const m = line.slope;
-    const b = line.intercept;
-    return [
-      { x: xMin, y: m * xMin + b },
-      { x: xMax, y: m * xMax + b },
-    ];
+  if (kind === "point" && label.startsWith("I(")) {
+    return `I${coords}`;
   }
-  if (line.points.length >= 2) {
-    const first = line.points[0];
-    const last = line.points[line.points.length - 1];
-    if (
-      Number.isFinite(first.x) &&
-      Number.isFinite(first.y) &&
-      Number.isFinite(last.x) &&
-      Number.isFinite(last.y)
-    ) {
-      return [first, last];
-    }
-  }
-  return null;
+  return coords;
 }
 
 export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
@@ -206,6 +205,115 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
 
   const toSvgX = (x: number) => PAD_L + ((x - xMin) / (xMax - xMin || 1)) * PLOT_W;
   const toSvgY = (y: number) => PAD_T + ((yMax - y) / (yMax - yMin || 1)) * PLOT_H;
+
+  // Clip asymptotes & tangents to the live zoomed/panned viewport and place non-overlapping labels
+  const overlayLayout = useMemo(() => {
+    const mapX = (x: number) => PAD_L + ((x - xMin) / (xMax - xMin || 1)) * PLOT_W;
+    const mapY = (y: number) => PAD_T + ((yMax - y) / (yMax - yMin || 1)) * PLOT_H;
+
+    const clippedAsymptotes: Array<{
+      id: string;
+      line: PlotLine;
+      p0: OverlayPoint;
+      p1: OverlayPoint;
+    }> = [];
+    const clippedTangents: Array<{
+      id: string;
+      line: PlotLine;
+      p0: OverlayPoint;
+      p1: OverlayPoint;
+    }> = [];
+    const candidateGroups: LabelCandidateGroup[] = [];
+
+    if (showAsymptotes) {
+      plotData.asymptotes.forEach((asym, idx) => {
+        const seg = clipLineToViewport(asym, viewport);
+        if (!seg) return;
+        const p0 = { x: mapX(seg[0].x), y: mapY(seg[0].y) };
+        const p1 = { x: mapX(seg[1].x), y: mapY(seg[1].y) };
+        const id = `asym-${idx}`;
+        clippedAsymptotes.push({ id, line: asym, p0, p1 });
+        const text = formatOverlayLabel(asym.label || asym.latex);
+        if (text) {
+          candidateGroups.push({
+            id,
+            text,
+            anchors: buildLineLabelAnchors(p0, p1, asym.kind),
+          });
+        }
+      });
+    }
+
+    if (showTangents) {
+      plotData.tangents.forEach((tan, idx) => {
+        const seg = clipLineToViewport(tan, viewport);
+        if (!seg) return;
+        const p0 = { x: mapX(seg[0].x), y: mapY(seg[0].y) };
+        const p1 = { x: mapX(seg[1].x), y: mapY(seg[1].y) };
+        const id = `tan-${idx}`;
+        clippedTangents.push({ id, line: tan, p0, p1 });
+        const text = formatOverlayLabel(tan.label || tan.latex);
+        if (text) {
+          candidateGroups.push({
+            id,
+            text,
+            anchors: buildLineLabelAnchors(p0, p1, "tangent"),
+          });
+        }
+      });
+    }
+
+    if (showMarkers) {
+      plotData.markers.forEach((mk, idx) => {
+        if (
+          !Number.isFinite(mk.x) ||
+          !Number.isFinite(mk.y) ||
+          mk.x < xMin ||
+          mk.x > xMax ||
+          mk.y < yMin ||
+          mk.y > yMax
+        ) {
+          return;
+        }
+        const cx = mapX(mk.x);
+        const cy = mapY(mk.y);
+        const text = formatMarkerOverlayLabel(mk.kind, mk.label, mk.x, mk.y);
+        candidateGroups.push({
+          id: `mk-${idx}`,
+          text,
+          anchors: [
+            { x: cx + 24, y: cy - 15 },
+            { x: cx - 24, y: cy - 15 },
+            { x: cx + 24, y: cy + 16 },
+            { x: cx - 24, y: cy + 16 },
+          ],
+        });
+      });
+    }
+
+    const placedList = placeOverlayLabels(candidateGroups, PLOT_RECT, [
+      ZOOM_CONTROLS_RESERVED,
+    ]);
+    const labelById = new Map(placedList.map((item) => [item.id, item]));
+
+    return {
+      clippedAsymptotes,
+      clippedTangents,
+      labelById,
+    };
+  }, [
+    plotData.asymptotes,
+    plotData.markers,
+    plotData.tangents,
+    showAsymptotes,
+    showMarkers,
+    showTangents,
+    viewport,
+    xMax,
+    xMin,
+    yMax,
+    yMin,
+  ]);
 
   const xTicks = useMemo(() => computeNiceTicks(xMin, xMax, 6), [xMin, xMax]);
   const yTicks = useMemo(() => computeNiceTicks(yMin, yMax, 5), [yMin, yMax]);
@@ -590,43 +698,95 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
 
           {/* Clipped Plot Layers */}
           <g clipPath="url(#fs-graph-clip)">
-            {/* Asymptotes */}
+            {/* Asymptotes (dashed BacII style + non-overlapping labels) */}
             {showAsymptotes &&
-              plotData.asymptotes.map((asym, idx) => {
-                const pair = buildLineEndpoints(asym, xMin, xMax, yMin, yMax);
-                if (!pair) return null;
+              overlayLayout.clippedAsymptotes.map(({ id, line, p0, p1 }) => {
+                const lbl = overlayLayout.labelById.get(id);
                 return (
-                  <line
-                    key={`asym-${idx}`}
-                    x1={toSvgX(pair[0].x)}
-                    y1={toSvgY(pair[0].y)}
-                    x2={toSvgX(pair[1].x)}
-                    y2={toSvgY(pair[1].y)}
-                    stroke="var(--fh-muted)"
-                    strokeWidth="1.5"
-                    strokeDasharray="6 4"
-                  >
-                    <title>{asym.label}</title>
-                  </line>
+                  <g key={id}>
+                    <line
+                      x1={p0.x}
+                      y1={p0.y}
+                      x2={p1.x}
+                      y2={p1.y}
+                      stroke="var(--fh-muted)"
+                      strokeWidth="1.5"
+                      strokeDasharray="6 4"
+                    >
+                      <title>{line.label || line.latex}</title>
+                    </line>
+                    {lbl && (
+                      <g pointerEvents="none">
+                        <rect
+                          x={lbl.x}
+                          y={lbl.y}
+                          width={lbl.width}
+                          height={lbl.height}
+                          rx="3"
+                          fill="var(--fh-surface)"
+                          fillOpacity="0.9"
+                          stroke="var(--fh-border)"
+                          strokeWidth="0.75"
+                        />
+                        <text
+                          x={lbl.textX}
+                          y={lbl.textY}
+                          textAnchor="middle"
+                          fill="var(--fh-muted)"
+                          fontSize="9.5"
+                          fontWeight="600"
+                        >
+                          {lbl.text}
+                        </text>
+                      </g>
+                    )}
+                  </g>
                 );
               })}
 
-            {/* Tangent Lines */}
+            {/* Tangent Lines (solid distinct overlay + non-overlapping labels) */}
             {showTangents &&
-              plotData.tangents.map((tan, idx) => {
-                const pair = buildLineEndpoints(tan, xMin, xMax, yMin, yMax);
-                if (!pair) return null;
+              overlayLayout.clippedTangents.map(({ id, line, p0, p1 }) => {
+                const lbl = overlayLayout.labelById.get(id);
                 return (
-                  <line
-                    key={`tan-${idx}`}
-                    x1={toSvgX(pair[0].x)}
-                    y1={toSvgY(pair[0].y)}
-                    x2={toSvgX(pair[1].x)}
-                    y2={toSvgY(pair[1].y)}
-                    stroke="#D97706"
-                    strokeWidth="1.6"
-                    strokeDasharray="4 3"
-                  />
+                  <g key={id}>
+                    <line
+                      x1={p0.x}
+                      y1={p0.y}
+                      x2={p1.x}
+                      y2={p1.y}
+                      stroke="#D97706"
+                      strokeWidth="1.8"
+                    >
+                      <title>{line.label || line.latex}</title>
+                    </line>
+                    {lbl && (
+                      <g pointerEvents="none">
+                        <rect
+                          x={lbl.x}
+                          y={lbl.y}
+                          width={lbl.width}
+                          height={lbl.height}
+                          rx="3"
+                          fill="var(--fh-surface)"
+                          fillOpacity="0.92"
+                          stroke="#D97706"
+                          strokeOpacity="0.5"
+                          strokeWidth="0.8"
+                        />
+                        <text
+                          x={lbl.textX}
+                          y={lbl.textY}
+                          textAnchor="middle"
+                          fill="#D97706"
+                          fontSize="9.5"
+                          fontWeight="700"
+                        >
+                          {lbl.text}
+                        </text>
+                      </g>
+                    )}
+                  </g>
                 );
               })}
 
@@ -640,31 +800,84 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
               primaryCurve &&
               renderSegments(primaryCurve.segments, "var(--fh-cta-bg)", 2.5)}
 
-            {/* Key Markers */}
+            {/* Key Markers (with BacII horizontal tangent ticks at extrema & distinct tangency dots) */}
             {showMarkers &&
               plotData.markers.map((mk, idx) => {
-                if (!Number.isFinite(mk.x) || !Number.isFinite(mk.y)) return null;
+                if (
+                  !Number.isFinite(mk.x) ||
+                  !Number.isFinite(mk.y) ||
+                  mk.x < xMin ||
+                  mk.x > xMax ||
+                  mk.y < yMin ||
+                  mk.y > yMax
+                ) {
+                  return null;
+                }
                 const cx = toSvgX(mk.x);
                 const cy = toSvgY(mk.y);
+                const isTangentPt = mk.kind === "tangent_point";
+                const isExtremum = mk.kind === "extremum";
+                const lbl = overlayLayout.labelById.get(`mk-${idx}`);
                 return (
                   <g key={`mk-${idx}`}>
+                    {/* Classic MoEYS BacII short horizontal tangent indicator (↔) at local extrema */}
+                    {isExtremum && showTangents && (
+                      <g stroke="#D97706" strokeWidth="1.35" strokeLinecap="round">
+                        <line x1={cx - 14} y1={cy} x2={cx + 14} y2={cy} />
+                        <path
+                          d={`M${cx - 10.5},${cy - 2.6} L${cx - 14.5},${cy} L${cx - 10.5},${cy + 2.6}`}
+                          fill="none"
+                        />
+                        <path
+                          d={`M${cx + 10.5},${cy - 2.6} L${cx + 14.5},${cy} L${cx + 10.5},${cy + 2.6}`}
+                          fill="none"
+                        />
+                      </g>
+                    )}
                     <circle
                       cx={cx}
                       cy={cy}
-                      r="4.5"
-                      fill="var(--fh-surface)"
-                      stroke="var(--fh-cta-bg)"
+                      r={isTangentPt ? "5" : "4.5"}
+                      fill={isTangentPt ? "#D97706" : "var(--fh-surface)"}
+                      stroke={isTangentPt ? "var(--fh-surface)" : "var(--fh-cta-bg)"}
                       strokeWidth="2"
-                    />
-                    <text
-                      x={cx + 7}
-                      y={cy - 7}
-                      fill="var(--fh-text)"
-                      fontSize="10"
-                      fontWeight="600"
                     >
-                      ({formatTickNumber(mk.x)}, {formatTickNumber(mk.y)})
-                    </text>
+                      <title>{mk.label}</title>
+                    </circle>
+                    {isTangentPt && (
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r="6.2"
+                        fill="none"
+                        stroke="#D97706"
+                        strokeOpacity="0.45"
+                        strokeWidth="1.1"
+                      />
+                    )}
+                    {lbl && (
+                      <g pointerEvents="none">
+                        <rect
+                          x={lbl.x}
+                          y={lbl.y}
+                          width={lbl.width}
+                          height={lbl.height}
+                          rx="3"
+                          fill="var(--fh-surface)"
+                          fillOpacity="0.88"
+                        />
+                        <text
+                          x={lbl.textX}
+                          y={lbl.textY}
+                          textAnchor="middle"
+                          fill={isTangentPt ? "#D97706" : "var(--fh-text)"}
+                          fontSize="9.5"
+                          fontWeight={isTangentPt ? "700" : "600"}
+                        >
+                          {lbl.text}
+                        </text>
+                      </g>
+                    )}
                   </g>
                 );
               })}
@@ -706,6 +919,45 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
         </svg>
         </div>
       </div>
+
+      {/* Compact Textbook Equation Legend for Active Asymptotes & Tangents */}
+      {((showAsymptotes && plotData.asymptotes.length > 0) ||
+        (showTangents && plotData.tangents.length > 0)) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-2.5 text-xs text-[var(--fh-text)]">
+          {showAsymptotes &&
+            plotData.asymptotes.map((asym, idx) => (
+              <div
+                key={`leg-asym-${idx}`}
+                className="inline-flex max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar"
+              >
+                <span
+                  className="w-3.5 shrink-0 border-t-2 border-dashed border-[var(--fh-muted)]"
+                  aria-hidden="true"
+                />
+                <MathDisplay
+                  latex={asym.latex || asym.label}
+                  className="whitespace-nowrap text-[var(--fh-muted)]"
+                />
+              </div>
+            ))}
+          {showTangents &&
+            plotData.tangents.map((tan, idx) => (
+              <div
+                key={`leg-tan-${idx}`}
+                className="inline-flex max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar"
+              >
+                <span
+                  className="w-3.5 shrink-0 border-t-2 border-[#D97706] dark:border-[#F59E0B]"
+                  aria-hidden="true"
+                />
+                <MathDisplay
+                  latex={tan.latex || tan.label}
+                  className="whitespace-nowrap text-[var(--fh-text)]"
+                />
+              </div>
+            ))}
+        </div>
+      )}
 
       {/* Trace Point Slider & Readout Bar (shown only when Trace is active) */}
       {traceEnabled && traceSamples.length > 1 && activeTracePoint && (
