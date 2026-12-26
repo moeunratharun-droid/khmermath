@@ -52,7 +52,7 @@
   - [x] Graph zoom, pan, and smart auto-framing (`FunctionGraph` & `ConicGraphSvg` with desktop wheel/drag, mobile pinch/pan, dynamic ticks, and `+`/`−`/Reset controls)
   - [x] `f(x) = k` root discussion logic
   - [x] BacII asymptote / tangent line changes
-  - [ ] Function Study "Given" / method tab cleanup
+  - [x] Function Study "Given" / method tab cleanup
   - [ ] OCR scan preview
 
 ---

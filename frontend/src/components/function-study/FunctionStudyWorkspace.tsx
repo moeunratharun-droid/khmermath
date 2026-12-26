@@ -616,13 +616,13 @@ export const FunctionStudyWorkspace = forwardRef<
   return (
     <>
       <div
-        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3.5 ${bottomDockSpacer}`}
+        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3 ${bottomDockSpacer}`}
       >
-        {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
+        {/* Clean Segmented Method Switcher: Manual Input | Scan Problem */}
           <div
             role="tablist"
             aria-label="Function study input method"
-            className="grid grid-cols-2 border-b border-[var(--fh-border)]"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-1"
           >
             <button
               type="button"
@@ -632,20 +632,16 @@ export const FunctionStudyWorkspace = forwardRef<
                 closeDock();
                 setEntryTab("manual");
                 setScanError(null);
+                setErrorMessage(null);
+                setIsPreSolveExpanded(false);
               }}
-              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
+              className={`khmer-safe flex min-h-[42px] items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-bold leading-normal transition-colors sm:text-sm ${
                 entryTab === "manual"
-                  ? "text-[#0075ff] dark:text-[#ffffff]"
+                  ? "bg-[#0075ff] text-[#ffffff] shadow-xs dark:bg-[#ffffff] dark:text-[#000000] dark:shadow-none"
                   : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
               }`}
             >
-              <span>{t.fsManualTab}</span>
-              {entryTab === "manual" && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-                />
-              )}
+              <span className="truncate">{t.fsManualTab}</span>
             </button>
             <button
               type="button"
@@ -654,20 +650,16 @@ export const FunctionStudyWorkspace = forwardRef<
               onClick={() => {
                 closeDock();
                 setEntryTab("scan");
+                setErrorMessage(null);
+                setIsPreSolveExpanded(false);
               }}
-              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
+              className={`khmer-safe flex min-h-[42px] items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-bold leading-normal transition-colors sm:text-sm ${
                 entryTab === "scan"
-                  ? "text-[#0075ff] dark:text-[#ffffff]"
+                  ? "bg-[#0075ff] text-[#ffffff] shadow-xs dark:bg-[#ffffff] dark:text-[#000000] dark:shadow-none"
                   : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
               }`}
             >
-              <span>{t.fsScanTab}</span>
-              {entryTab === "scan" && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-                />
-              )}
+              <span className="truncate">{t.fsScanTab}</span>
             </button>
           </div>
 
@@ -869,14 +861,14 @@ export const FunctionStudyWorkspace = forwardRef<
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor="fs-primary-fn"
-                        className="khmer-safe flex items-center gap-1.5 text-xs font-bold text-[var(--fh-text)]"
+                        className="khmer-safe text-xs font-bold leading-normal text-[var(--fh-text)]"
                       >
-                        <span>{t.fsPrimaryFnTitle}</span>
+                        {t.fsPrimaryFnTitle}
                       </label>
                       <div
                         role="group"
                         aria-label="Function letter"
-                        className="inline-flex rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
+                        className="inline-flex min-h-[40px] items-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
                       >
                         {(["f", "g", "h"] as const).map((letter) => (
                           <button
@@ -884,7 +876,7 @@ export const FunctionStudyWorkspace = forwardRef<
                             type="button"
                             aria-pressed={primaryFnName === letter}
                             onClick={() => setPrimaryFnName(letter)}
-                            className={`min-h-[30px] min-w-[28px] rounded-md px-1.5 font-serif text-xs font-bold italic transition-colors ${
+                            className={`min-h-[34px] min-w-[32px] rounded-lg px-2 font-serif text-xs font-bold italic transition-colors ${
                               primaryFnName === letter
                                 ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
                                 : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
@@ -899,7 +891,7 @@ export const FunctionStudyWorkspace = forwardRef<
                       <button
                         type="button"
                         onClick={() => setHasAuxiliary(true)}
-                        className="khmer-safe inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-[11px] font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
+                        className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-1.5 text-xs font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
                       >
                         <span>
                           {language === "km"
@@ -1025,12 +1017,12 @@ export const FunctionStudyWorkspace = forwardRef<
                   </div>
                 )}
 
-                {/* Quick-Toggle Chips for Core Study Tasks + Add Part (always visible without scrolling when unfocused) */}
+                {/* Quick-Toggle Chips for Core Study Tasks + Add Part */}
                 <div className="border-t border-[var(--fh-border)] pt-2.5">
-                  <span className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]">
+                  <span className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]">
                     {t.fsCoreTasksLabel}
                   </span>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {CORE_TASK_DEFS.map((coreDef) => {
                       const found = tasks.find(
                         (item) => item.id === coreDef.id
@@ -1042,7 +1034,7 @@ export const FunctionStudyWorkspace = forwardRef<
                           type="button"
                           onClick={() => handleToggleCoreTask(coreDef)}
                           aria-pressed={active}
-                          className={`khmer-safe min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors sm:min-h-[38px] ${
+                          className={`khmer-safe min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-semibold leading-normal transition-colors ${
                             active
                               ? "border-[var(--fh-cta-bg)] bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
                               : "border-[var(--fh-border)] bg-[var(--fh-elevated)] text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
@@ -1059,15 +1051,15 @@ export const FunctionStudyWorkspace = forwardRef<
                         closeDock();
                         setIsAddPartOpen(true);
                       }}
-                      className="khmer-safe min-h-[44px] rounded-xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA] sm:min-h-[38px]"
+                      className="khmer-safe min-h-[40px] rounded-xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-1.5 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
                     >
                       {t.fsAddPartButton}
                     </button>
                   </div>
                 </div>
 
-                {/* Collapsible Given / Hints Editor */}
-                <div className="border-t border-[var(--fh-border)] pt-2.5">
+                {/* Flat Collapsible Given / Hints Section (no nested double borders) */}
+                <div className="border-t border-[var(--fh-border)] pt-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1075,7 +1067,7 @@ export const FunctionStudyWorkspace = forwardRef<
                       setHintsOpen((v) => !v);
                     }}
                     aria-expanded={hintsOpen}
-                    className="khmer-safe flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-bold text-[var(--fh-text)]"
+                    className="khmer-safe flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:text-[#0075ff] dark:hover:text-[#ffffff]"
                   >
                     <span className="min-w-0 truncate">{t.fsHintsTitle}</span>
                     <span className="flex shrink-0 items-center gap-2">
@@ -1084,21 +1076,51 @@ export const FunctionStudyWorkspace = forwardRef<
                           {hints.length}
                         </span>
                       )}
-                      <span className="text-[var(--fh-muted)]">
+                      <span className="text-[var(--fh-muted)]" aria-hidden="true">
                         {hintsOpen ? "▴" : "▾"}
                       </span>
                     </span>
                   </button>
 
+                  {/* Always show active Given items right below the row so students see what is given */}
+                  {hints.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {hints.map((h) => (
+                        <span
+                          key={h.id}
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 text-xs text-[var(--fh-text)]"
+                        >
+                          <span className="max-w-[180px] truncate font-mono text-[11px]">
+                            {h.expr_latex || h.text_km}
+                            {h.value !== undefined && h.value !== null
+                              ? ` = ${h.value}`
+                              : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHint(h.id)}
+                            aria-label="Remove hint"
+                            className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--fh-muted)] hover:bg-[var(--fh-surface)] hover:text-red-600 dark:hover:text-red-400"
+                          >
+                            ✕
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {hintsOpen && (
-                    <div className="mt-2.5 flex flex-col gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-3">
+                    <div className="mt-2 flex flex-col gap-2">
                       <select
                         value={draftHintKind}
-                        onChange={(e) =>
-                          setDraftHintKind(e.target.value as StudyHintKind)
-                        }
+                        onChange={(e) => {
+                          setDraftHintKind(e.target.value as StudyHintKind);
+                          setDraftHintTarget("");
+                          setDraftHintValue("");
+                          setDraftHintNote("");
+                        }}
                         aria-label={t.fsHintKindLabel}
-                        className="khmer-safe min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 text-xs font-semibold text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                        className="khmer-safe min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs font-semibold leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                       >
                         <option value="positive_expr">
                           {t.fsHintPositiveExpr}
@@ -1118,7 +1140,7 @@ export const FunctionStudyWorkspace = forwardRef<
                           value={draftHintExpr}
                           onChange={(e) => setDraftHintExpr(e.target.value)}
                           placeholder={t.fsHintExprPlaceholder}
-                          className="min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                          className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       ) : (
                         <input
@@ -1126,7 +1148,7 @@ export const FunctionStudyWorkspace = forwardRef<
                           value={draftHintNote}
                           onChange={(e) => setDraftHintNote(e.target.value)}
                           placeholder={t.fsHintNotePlaceholder}
-                          className="khmer-safe min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 text-xs text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                          className="khmer-safe min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       )}
 
@@ -1137,7 +1159,7 @@ export const FunctionStudyWorkspace = forwardRef<
                             value={draftHintTarget}
                             onChange={(e) => setDraftHintTarget(e.target.value)}
                             placeholder={t.fsHintTargetPlaceholder}
-                            className="min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                            className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                           />
                           <input
                             type="number"
@@ -1145,7 +1167,7 @@ export const FunctionStudyWorkspace = forwardRef<
                             value={draftHintValue}
                             onChange={(e) => setDraftHintValue(e.target.value)}
                             placeholder={t.fsHintValuePlaceholder}
-                            className="min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                            className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                           />
                         </div>
                       )}
@@ -1157,53 +1179,28 @@ export const FunctionStudyWorkspace = forwardRef<
                           value={draftHintValue}
                           onChange={(e) => setDraftHintValue(e.target.value)}
                           placeholder={t.fsHintValuePlaceholder}
-                          className="min-h-[42px] w-full rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#FAFAFA]"
+                          className="min-h-[42px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                         />
                       )}
 
                       <button
                         type="button"
                         onClick={handleAddHint}
-                        className="khmer-safe min-h-[44px] rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
+                        className="khmer-safe min-h-[42px] rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-2 text-xs font-bold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
                       >
                         {t.fsHintsAddButton}
                       </button>
-
-                      {hints.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1.5">
-                          {hints.map((h) => (
-                            <span
-                              key={h.id}
-                              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2 text-[11px] text-[var(--fh-text)]"
-                            >
-                              <span className="max-w-[160px] truncate font-mono">
-                                {h.expr_latex || h.text_km}
-                                {h.value !== undefined && h.value !== null
-                                  ? ` = ${h.value}`
-                                  : ""}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveHint(h.id)}
-                                aria-label="Remove hint"
-                                className="text-[var(--fh-muted)] hover:text-red-600"
-                              >
-                                ✕
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
               </section>
 
-              {/* Review Card (Collapsed Summary + Expandable Visual Editor + Solve CTA) */}
+              {/* Review Card (Focused Question Checklist + Solve CTA; avoids duplicating Manual inputs) */}
               <PreSolveCard
                 language={language}
                 primaryFnName={primaryFnName}
                 auxFnName={auxFnName}
+                hideFunctionEditor
                 isExpanded={isPreSolveExpanded}
                 onToggleExpand={() => {
                   if (isPreSolveExpanded) closeDock();
