@@ -202,7 +202,7 @@ export function PreSolveCard({
         </button>
       </div>
 
-      {/* Collapsed Summary: Active KaTeX Functions (Scan mode only — Manual already displays them above) */}
+      {/* Collapsed Summary: Extracted Functions, Domain & Detected Questions (Scan mode) */}
       {!isExpanded && !hideFunctionEditor && (hasPrimary || hasAuxValue) && (
         <div className="mt-2.5 flex flex-col gap-2">
           {hasPrimary && (
@@ -214,6 +214,17 @@ export function PreSolveCard({
             </div>
           )}
 
+          {primaryDomain.trim().length > 0 && (
+            <div className="flex items-baseline gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-1.5 text-xs text-[var(--fh-text)]">
+              <span className="khmer-safe shrink-0 font-semibold leading-normal text-[var(--fh-muted)]">
+                {language === "km" ? "ដែនកំណត់:" : "Domain:"}
+              </span>
+              <span className="min-w-0 truncate font-mono text-xs text-[var(--fh-text)]">
+                {primaryDomain.trim()}
+              </span>
+            </div>
+          )}
+
           {hasAuxValue && (
             <div className="overflow-x-auto no-scrollbar rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-sm text-[var(--fh-text)]">
               <MathDisplay
@@ -221,6 +232,32 @@ export function PreSolveCard({
                 className="whitespace-nowrap"
               />
             </div>
+          )}
+
+          {activeTaskCount > 0 && (
+            <ul className="flex flex-col gap-1 border-t border-[var(--fh-border)] pt-2">
+              {tasks
+                .filter((item) => item.enabled)
+                .map((task) => {
+                  const paramSummary = summarizeTaskParams(task);
+                  return (
+                    <li
+                      key={task.id}
+                      className="flex items-baseline justify-between gap-2 text-xs text-[var(--fh-text)]"
+                    >
+                      <span className="khmer-safe min-w-0 truncate leading-normal">
+                        <strong className="mr-1.5 font-bold">{task.label}</strong>
+                        <span>{getTaskName(task.type)}</span>
+                      </span>
+                      {paramSummary && (
+                        <span className="max-w-[140px] shrink-0 truncate font-mono text-[11px] text-[var(--fh-muted)]">
+                          {paramSummary}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+            </ul>
           )}
         </div>
       )}

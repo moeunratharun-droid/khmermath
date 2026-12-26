@@ -25,6 +25,7 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { scanFunctionStudyExercise, solveFunctionStudy } from "@/lib/api";
 import { prepareFunctionStudyImage } from "@/lib/imagePrep";
 import { MathDisplay } from "@/components/MathDisplay";
+import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
 import { PreSolveCard } from "@/components/function-study/PreSolveCard";
 import { AddPartSheet } from "@/components/function-study/AddPartSheet";
 import { SolutionCards } from "@/components/function-study/SolutionCards";
@@ -688,14 +689,17 @@ export const FunctionStudyWorkspace = forwardRef<
                   onChange={(e) => void handleScanFileSelected(e)}
                 />
 
-                {/* Compact Image Thumbnail Preview (shown once a photo is selected) */}
+                {/* Compact Image Thumbnail Preview with Retake / Replace / Remove */}
                 {scanPreviewUrl && (
-                  <div className="mt-3.5 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1.5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={scanPreviewUrl}
-                      alt={t.fsScanHeading}
-                      className="mx-auto max-h-[168px] w-full rounded-lg object-contain"
+                  <div className="mt-3">
+                    <OcrScanPreviewCard
+                      language={language}
+                      previewUrl={scanPreviewUrl}
+                      altText={t.fsScanHeading}
+                      isScanning={isScanningPhoto}
+                      onRetake={() => cameraInputRef.current?.click()}
+                      onReplace={() => uploadInputRef.current?.click()}
+                      onRemove={handleResetScan}
                     />
                   </div>
                 )}
@@ -704,7 +708,7 @@ export const FunctionStudyWorkspace = forwardRef<
                 {isScanningPhoto ? (
                   <div
                     role="status"
-                    className="khmer-safe mt-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-bold text-[var(--fh-text)]"
+                    className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
                   >
                     <span
                       aria-hidden="true"
@@ -712,12 +716,12 @@ export const FunctionStudyWorkspace = forwardRef<
                     />
                     <span>{t.fsScanReadingStatus}</span>
                   </div>
-                ) : (
-                  <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                ) : !scanPreviewUrl ? (
+                  <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
-                      className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+                      className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--fh-cta-bg)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
                     >
                       <svg
                         className="h-4 w-4 shrink-0"
@@ -732,17 +736,13 @@ export const FunctionStudyWorkspace = forwardRef<
                         <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
                         <circle cx="12" cy="13" r="3" />
                       </svg>
-                      <span>
-                        {hasScannedDraft
-                          ? t.fsScanRetakeButton
-                          : t.fsScanTakePhotoButton}
-                      </span>
+                      <span>{t.fsScanTakePhotoButton}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => uploadInputRef.current?.click()}
-                      className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#FAFAFA]"
+                      className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
                     >
                       <svg
                         className="h-4 w-4 shrink-0"
@@ -761,7 +761,7 @@ export const FunctionStudyWorkspace = forwardRef<
                       <span>{t.fsScanUploadPhotoButton}</span>
                     </button>
                   </div>
-                )}
+                ) : null}
 
                 {/* Clean Error / No-Function-Study Recovery Card */}
                 {!isScanningPhoto && scanError && (

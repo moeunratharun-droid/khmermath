@@ -53,7 +53,7 @@
   - [x] `f(x) = k` root discussion logic
   - [x] BacII asymptote / tangent line changes
   - [x] Function Study "Given" / method tab cleanup
-  - [ ] OCR scan preview
+  - [x] OCR scan preview
 
 ---
 

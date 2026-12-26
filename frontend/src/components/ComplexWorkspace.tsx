@@ -30,6 +30,7 @@ import {
   type VectorSolutionStep,
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
+import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
 import {
   VisualMathField,
   type MathEditCommand,
@@ -916,6 +917,7 @@ export const ComplexWorkspace = forwardRef<
             aria-selected={entryTab === "scan"}
             onClick={() => {
               closeKeypad();
+              setScanError(null);
               setEntryTab("scan");
             }}
             className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
@@ -971,12 +973,18 @@ export const ComplexWorkspace = forwardRef<
             />
 
             {scanPreviewUrl && (
-              <div className="mt-3 overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={scanPreviewUrl}
-                  alt={t.complexScanHeading}
-                  className="mx-auto max-h-[180px] w-full rounded-lg object-contain"
+              <div className="mt-3">
+                <OcrScanPreviewCard
+                  language={language}
+                  previewUrl={scanPreviewUrl}
+                  altText={t.complexScanHeading}
+                  isScanning={isScanning}
+                  onRetake={() => cameraInputRef.current?.click()}
+                  onReplace={() => uploadInputRef.current?.click()}
+                  onRemove={() => {
+                    setScanPreviewUrl(null);
+                    setScanError(null);
+                  }}
                 />
               </div>
             )}
@@ -984,7 +992,7 @@ export const ComplexWorkspace = forwardRef<
             {isScanning ? (
               <div
                 role="status"
-                className="khmer-safe mt-4 flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-bold text-[var(--fh-text)]"
+                className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
               >
                 <span
                   aria-hidden="true"
@@ -992,12 +1000,12 @@ export const ComplexWorkspace = forwardRef<
                 />
                 <span>{t.complexScanReadingStatus}</span>
               </div>
-            ) : (
+            ) : !scanPreviewUrl ? (
               <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                  className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 py-2 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
                 >
                   <svg
                     className="h-4 w-4 shrink-0"
@@ -1018,7 +1026,7 @@ export const ComplexWorkspace = forwardRef<
                 <button
                   type="button"
                   onClick={() => uploadInputRef.current?.click()}
-                  className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+                  className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
                 >
                   <svg
                     className="h-4 w-4 shrink-0"
@@ -1037,7 +1045,7 @@ export const ComplexWorkspace = forwardRef<
                   <span>{t.fsScanUploadPhotoButton}</span>
                 </button>
               </div>
-            )}
+            ) : null}
 
             {!isScanning && scanError && (
               <div
@@ -1075,6 +1083,21 @@ export const ComplexWorkspace = forwardRef<
         ) : (
           /* MANUAL INPUT VIEW (`វាយបញ្ចូលផ្ទាល់`) */
           <>
+            {/* Compact Scanned Image Reference above Editable Complex Fields */}
+            {scanPreviewUrl && (
+              <OcrScanPreviewCard
+                language={language}
+                previewUrl={scanPreviewUrl}
+                altText={t.complexScanHeading}
+                compact
+                onReplace={() => {
+                  setScanError(null);
+                  setEntryTab("scan");
+                }}
+                onRemove={() => setScanPreviewUrl(null)}
+              />
+            )}
+
             {/* Dismissible Verification Banner (shown ONLY after returning from OCR scan) */}
             {showScanBanner && (
               <div
