@@ -47,6 +47,7 @@
   - [x] Hide placeholder on focus (global across all 5 tabs)
   - [x] Smart exponent logic for `□²` and `□^□` (global across all 5 tabs)
   - [x] Clean default input values in Vectors & Conics (placeholders instead of hardcoded numbers + empty-submission validation)
+  - [x] Fix Conics dropdown heights and mobile spacing (normalized trigger heights, Khmer line-height/padding, bounded scroll menus)
 
 ---
 

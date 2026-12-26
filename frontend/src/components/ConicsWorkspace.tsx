@@ -187,6 +187,9 @@ function createDefaultConstructForm(): ConstructFormState {
 }
 
 const FIELD_WRAPPER_CLASS = "min-w-0 flex-1";
+const CONIC_PRESET_SELECT_CLASS =
+  "khmer-safe min-h-[48px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2.5 text-xs font-semibold leading-[1.6] text-[var(--fh-text)] [color-scheme:light] transition-colors hover:border-[#0075ff]/60 focus:border-[#0075ff] focus:outline-none sm:text-sm dark:[color-scheme:dark] dark:hover:border-[#ffffff]/60 dark:focus:border-[#ffffff]";
+const CONIC_OPTION_CLASS = "bg-[var(--fh-surface)] text-[var(--fh-text)]";
 
 export const ConicsWorkspace = forwardRef<
   ConicsWorkspaceHandle,
@@ -1666,8 +1669,8 @@ export const ConicsWorkspace = forwardRef<
                 </div>
 
                 {/* Preset Selector */}
-                <label className="flex min-w-0 flex-col gap-1">
-                  <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className="khmer-safe text-xs font-semibold leading-relaxed text-[var(--fh-muted)]">
                     {t.conicConstructPresetLabel}
                   </span>
                   {conicType === "parabola" ? (
@@ -1680,15 +1683,15 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as ParabolaPreset
                         );
                       }}
-                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
+                      className={CONIC_PRESET_SELECT_CLASS}
                     >
-                      <option value="focus_directrix">
+                      <option value="focus_directrix" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.parabola.focus_directrix}
                       </option>
-                      <option value="vertex_focus">
+                      <option value="vertex_focus" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.parabola.vertex_focus}
                       </option>
-                      <option value="vertex_point">
+                      <option value="vertex_point" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.parabola.vertex_point}
                       </option>
                     </select>
@@ -1702,18 +1705,18 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as EllipsePreset
                         );
                       }}
-                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
+                      className={CONIC_PRESET_SELECT_CLASS}
                     >
-                      <option value="foci_sum">
+                      <option value="foci_sum" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.ellipse.foci_sum}
                       </option>
-                      <option value="foci_vertices">
+                      <option value="foci_vertices" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.ellipse.foci_vertices}
                       </option>
-                      <option value="center_axes">
+                      <option value="center_axes" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.ellipse.center_axes}
                       </option>
-                      <option value="center_focus_point">
+                      <option value="center_focus_point" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.ellipse.center_focus_point}
                       </option>
                     </select>
@@ -1727,21 +1730,21 @@ export const ConicsWorkspace = forwardRef<
                           e.target.value as HyperbolaPreset
                         );
                       }}
-                      className="khmer-safe h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
+                      className={CONIC_PRESET_SELECT_CLASS}
                     >
-                      <option value="foci_diff">
+                      <option value="foci_diff" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.hyperbola.foci_diff}
                       </option>
-                      <option value="foci_vertices">
+                      <option value="foci_vertices" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.hyperbola.foci_vertices}
                       </option>
-                      <option value="vertices_asymptotes">
+                      <option value="vertices_asymptotes" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.hyperbola.vertices_asymptotes}
                       </option>
-                      <option value="foci_asymptotes">
+                      <option value="foci_asymptotes" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.hyperbola.foci_asymptotes}
                       </option>
-                      <option value="center_vertex_focus">
+                      <option value="center_vertex_focus" className={CONIC_OPTION_CLASS}>
                         {t.conicConstructPresets.hyperbola.center_vertex_focus}
                       </option>
                     </select>
@@ -1767,10 +1770,10 @@ export const ConicsWorkspace = forwardRef<
                               e.target.value as "x" | "y"
                             )
                           }
-                          className="h-12 w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 font-mono text-sm text-[var(--fh-text)] [color-scheme:light] focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:focus:border-[#ffffff]"
+                          className="min-h-[48px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2.5 py-2 font-mono text-sm leading-normal text-[var(--fh-text)] [color-scheme:light] transition-colors hover:border-[#0075ff]/60 focus:border-[#0075ff] focus:outline-none dark:[color-scheme:dark] dark:hover:border-[#ffffff]/60 dark:focus:border-[#ffffff]"
                         >
-                          <option value="x">x =</option>
-                          <option value="y">y =</option>
+                          <option value="x" className={CONIC_OPTION_CLASS}>x =</option>
+                          <option value="y" className={CONIC_OPTION_CLASS}>y =</option>
                         </select>
                         {renderMathInputBox(
                           "c:directrixValue",
@@ -2258,13 +2261,13 @@ export const ConicsWorkspace = forwardRef<
 
               {/* Inline Hairline Picker for Supported Conic Questions */}
               {isQuestionPickerOpen && (
-                <ul className="flex flex-col divide-y divide-[var(--fh-border)] rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+                <ul className="fh-scrollbar flex max-h-[264px] flex-col divide-y divide-[var(--fh-border)] overflow-y-auto overscroll-contain rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
                   {supportedQuestionsForPicker.map((qid) => (
                     <li key={qid}>
                       <button
                         type="button"
                         onClick={() => handleAddQuestion(qid)}
-                        className="khmer-safe flex min-h-[44px] w-full items-center gap-2 px-3.5 text-left text-sm font-medium text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-[0.99] dark:hover:text-[#ffffff]"
+                        className="khmer-safe flex min-h-[44px] w-full items-center gap-2 px-3.5 py-2.5 text-left text-sm font-medium leading-relaxed text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:bg-[var(--fh-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
                       >
                         <span
                           aria-hidden="true"
@@ -2272,7 +2275,7 @@ export const ConicsWorkspace = forwardRef<
                         >
                           +
                         </span>
-                        <span className="min-w-0 flex-1 truncate">
+                        <span className="min-w-0 flex-1 break-words leading-relaxed">
                           {questionTitlesMap[qid]}
                         </span>
                       </button>

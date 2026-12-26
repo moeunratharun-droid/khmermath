@@ -322,7 +322,13 @@ export function Header({
         setConicsMenuPos(null);
       }
     };
-    const handleViewportChange = () => {
+    const handleViewportChange = (event: Event) => {
+      if (
+        event.type === "scroll" &&
+        conicsMenuRef.current?.contains(event.target as Node)
+      ) {
+        return;
+      }
       setConicsMenuPos(null);
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -596,7 +602,7 @@ export function Header({
           role="menu"
           aria-label={t.modeConics}
           style={{ top: conicsMenuPos.top, left: conicsMenuPos.left }}
-          className="fixed z-40 w-44 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1.5 shadow-lg dark:shadow-none"
+          className="fixed z-50 flex max-h-[min(60vh,280px)] w-44 flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1.5 shadow-lg dark:shadow-none"
         >
           {CONIC_DROPDOWN_TYPES.map((itemType) => {
             const isSelected = appMode === "conics" && conicType === itemType;
@@ -610,15 +616,15 @@ export function Header({
                   setConicsMenuPos(null);
                   onSelectConicType(itemType);
                 }}
-                className={`khmer-safe flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-sm transition-colors ${
+                className={`khmer-safe flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm leading-relaxed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:focus-visible:ring-[#ffffff] ${
                   isSelected
-                    ? "bg-[#0075ff]/10 font-bold text-[#0075ff] dark:bg-white/10 dark:text-[#ffffff]"
-                    : "font-medium text-[var(--fh-text)] hover:bg-[var(--fh-chip-bg)]"
+                    ? "bg-[#0075ff]/10 font-bold text-[#0075ff] active:bg-[#0075ff]/15 dark:bg-white/10 dark:text-[#ffffff] dark:active:bg-white/15"
+                    : "font-medium text-[var(--fh-text)] hover:bg-[var(--fh-chip-bg)] active:bg-[var(--fh-chip-bg)]"
                 }`}
               >
-                <span>{t.conicTypeLabels[itemType]}</span>
+                <span className="min-w-0 flex-1">{t.conicTypeLabels[itemType]}</span>
                 {isSelected && (
-                  <span aria-hidden="true" className="text-xs font-bold">
+                  <span aria-hidden="true" className="shrink-0 text-xs font-bold">
                     ✓
                   </span>
                 )}
