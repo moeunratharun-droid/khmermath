@@ -102,6 +102,17 @@ math-field.fs-math-field {
   --caret-color: #fafafa;
 }
 
+/* Hide input/textarea and MathLive placeholders immediately on focus across all tabs */
+input:focus::placeholder,
+textarea:focus::placeholder {
+  color: transparent;
+}
+
+math-field:focus,
+math-field:focus-within {
+  --placeholder-color: transparent;
+}
+
 /* Smooth slide-up docked keypad / quick domain strip for Function Study */
 .fs-dock-tray {
   will-change: transform, opacity;

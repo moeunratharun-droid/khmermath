@@ -120,6 +120,7 @@ export const VisualMathField = forwardRef<
   const onActivateRef = useRef(onActivate);
   const onSubmitRef = useRef(onSubmit);
   const [isMathLiveReady, setIsMathLiveReady] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -195,7 +196,12 @@ export const VisualMathField = forwardRef<
     };
 
     const handleFocus = () => {
+      setIsFocused(true);
       onActivateRef.current?.();
+    };
+
+    const handleBlur = () => {
+      setIsFocused(false);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -217,12 +223,14 @@ export const VisualMathField = forwardRef<
 
     mf.addEventListener("input", handleInput);
     mf.addEventListener("focus", handleFocus);
+    mf.addEventListener("blur", handleBlur);
     mf.addEventListener("keydown", handleKeyDown);
     mf.addEventListener("paste", handleNativePaste, true);
 
     return () => {
       mf.removeEventListener("input", handleInput);
       mf.removeEventListener("focus", handleFocus);
+      mf.removeEventListener("blur", handleBlur);
       mf.removeEventListener("keydown", handleKeyDown);
       mf.removeEventListener("paste", handleNativePaste, true);
     };
@@ -277,9 +285,11 @@ export const VisualMathField = forwardRef<
       onChangeRef.current("");
     },
     focus() {
+      setIsFocused(true);
       mathFieldRef.current?.focus();
     },
     blur() {
+      setIsFocused(false);
       mathFieldRef.current?.blur();
     },
   }));
@@ -324,7 +334,7 @@ export const VisualMathField = forwardRef<
           </div>
         )}
 
-        {!hasContent && (
+        {!hasContent && !isFocused && (
           <span
             aria-hidden="true"
             className="khmer-safe pointer-events-none absolute top-1/2 left-0.5 right-1 -translate-y-1/2 truncate text-xs text-[var(--fh-muted)]/75"

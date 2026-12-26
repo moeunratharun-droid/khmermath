@@ -251,6 +251,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
     const lastExternalValueRef = useRef<string>(value);
     const [activeTab, setActiveTab] = useState<KeypadTab>("numbers");
     const [isMathLiveReady, setIsMathLiveReady] = useState(false);
+    const [isFocused, setIsFocused] = useState(false);
     const [copied, setCopied] = useState(false);
     const [pasted, setPasted] = useState(false);
     const [showPasteFallback, setShowPasteFallback] = useState(false);
@@ -382,12 +383,24 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
         commitPastedLatex(cleaned, mf.value.trim() ? "insert" : "replace");
       };
 
+      const handleFocus = () => {
+        setIsFocused(true);
+      };
+
+      const handleBlur = () => {
+        setIsFocused(false);
+      };
+
       mf.addEventListener("input", handleInput);
+      mf.addEventListener("focus", handleFocus);
+      mf.addEventListener("blur", handleBlur);
       mf.addEventListener("keydown", handleKeyDown);
       mf.addEventListener("paste", handleNativePaste, true);
 
       return () => {
         mf.removeEventListener("input", handleInput);
+        mf.removeEventListener("focus", handleFocus);
+        mf.removeEventListener("blur", handleBlur);
         mf.removeEventListener("keydown", handleKeyDown);
         mf.removeEventListener("paste", handleNativePaste, true);
       };
@@ -589,7 +602,7 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
                   )}
                 </div>
               )}
-              {!hasContent && (
+              {!hasContent && !isFocused && (
                 <span
                   aria-hidden="true"
                   className="khmer-safe pointer-events-none absolute top-1/2 left-1 right-1 -translate-y-1/2 truncate text-sm text-[#64748B] dark:text-[#71717A]"

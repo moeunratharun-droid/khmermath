@@ -43,6 +43,8 @@
 - **Phase 1 (Done):** Mobile-first UI (`Header`, `MathInputPad`, `FormalSolution`, `StepPopover`, `FinalAnswerBox`, `UnsupportedCard`) with KaTeX, MathLive, and bilingual `ខ្មែរ | EN` toggle.
 - **Phase 2 (Done):** Extensible `BaseSolver` + `MathRouter` + SymPy `verifier.py` + first two Limit solvers (`direct_sub.py`, `poly_factor.py`) + live `/api/solve` integration.
 - **Version 1 Focus:** Complete **Limits (លីមីត)** thoroughly before expanding systematically across the rest of the focused MoEYS Grades 7–12 roadmap.
+- **UI Polish — Phase 1:**
+  - [x] Hide placeholder on focus (global across all 5 tabs)
 
 ---
 
