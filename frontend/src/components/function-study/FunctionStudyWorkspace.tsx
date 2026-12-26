@@ -58,79 +58,6 @@ type ActiveFieldTarget =
 
 const KHMER_CHAR_RE = /[\u1780-\u17FF]/;
 
-function summarizeTaskParams(task: BuilderTaskItem): string {
-  const p = task.params;
-  if (task.type === "root_discussion") {
-    const param =
-      typeof p.param_name === "string" && p.param_name.trim()
-        ? p.param_name.trim()
-        : "k";
-    return `${task.target_fn}(x) = ${param}`;
-  }
-  if (task.type === "symmetry") {
-    const aStr = p.a !== undefined ? String(p.a) : "0";
-    if (p.mode === "axis") {
-      return `x = ${aStr}`;
-    }
-    const bStr = p.b !== undefined ? String(p.b) : "0";
-    return aStr === "0" && bStr === "0" ? "O(0, 0)" : `I(${aStr}, ${bStr})`;
-  }
-  if (task.type === "tangent_condition") {
-    if (
-      p.relation === "parallel" &&
-      typeof p.line_expr === "string" &&
-      p.line_expr
-    ) {
-      return `∥ ${p.line_expr}`;
-    }
-    if (
-      p.relation === "perpendicular" &&
-      typeof p.line_expr === "string" &&
-      p.line_expr
-    ) {
-      return `⊥ ${p.line_expr}`;
-    }
-    if (p.slope !== undefined && String(p.slope).trim()) {
-      return `m = ${String(p.slope)}`;
-    }
-  }
-  if (typeof p.reference_expr === "string" && p.reference_expr) {
-    return p.reference_expr;
-  }
-  if (typeof p.expr_latex === "string" && p.expr_latex) {
-    return p.expr_latex;
-  }
-  if (typeof p.target_latex === "string" && p.target_latex) {
-    return p.target_latex;
-  }
-  if (typeof p.target_fn_ref === "string" && p.target_fn_ref) {
-    return `= ${p.target_fn_ref}(x)`;
-  }
-  if (typeof p.compare_fn === "string" && p.compare_fn) {
-    return `vs ${p.compare_fn}(x)`;
-  }
-  if (p.a !== undefined && p.b !== undefined) {
-    const linePart =
-      typeof p.line_latex === "string" && p.line_latex
-        ? `, ${p.line_latex}`
-        : "";
-    return `[${String(p.a)}, ${String(p.b)}]${linePart}`;
-  }
-  if (typeof p.line_latex === "string" && p.line_latex) {
-    return p.line_latex;
-  }
-  if (p.mode === "at_x" && p.x0 !== undefined) {
-    return `x₀ = ${String(p.x0)}`;
-  }
-  if (p.mode === "parallel_to" && p.slope !== undefined) {
-    return `m = ${String(p.slope)}`;
-  }
-  if (Array.isArray(p.points) && p.points.length > 0) {
-    return p.points.map(String).join(", ");
-  }
-  return "";
-}
-
 const KHMER_SUB_LABELS = [
   "1.ក",
   "1.ខ",
@@ -432,6 +359,9 @@ export const FunctionStudyWorkspace = forwardRef<
   }
 
   function handleResetScan() {
+    if (hasScannedDraft) {
+      setTasks(createDefaultTasks());
+    }
     setScanPreviewUrl(null);
     setScanError(null);
     setHasScannedDraft(false);
@@ -1261,42 +1191,29 @@ export const FunctionStudyWorkspace = forwardRef<
 
               {tasks.length > 0 ? (
                 <ol className="flex flex-col divide-y divide-[var(--fh-border)] border-y border-[var(--fh-border)]">
-                  {tasks.map((task, idx) => {
-                    const paramSummary = summarizeTaskParams(task);
-                    return (
-                      <li key={task.id} className="min-w-0 py-0.5">
-                        <div className="flex min-h-[44px] min-w-0 items-center justify-between gap-2">
-                          <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm leading-normal text-[var(--fh-text)]">
-                            <span className="shrink-0 font-bold text-[var(--fh-text)]">
-                              {idx + 1}.
-                            </span>
-                            <span className="min-w-0 truncate font-medium">
-                              {t.fsTaskLabels[task.type as CanonicalTaskType] ??
-                                task.type}
-                            </span>
-                            {hasAuxiliary && auxLatex.trim() && (
-                              <span className="shrink-0 font-serif text-xs italic text-[var(--fh-muted)]">
-                                ({task.target_fn})
-                              </span>
-                            )}
-                            {paramSummary && (
-                              <span className="max-w-[120px] shrink-0 truncate font-mono text-[11px] text-[var(--fh-muted)]">
-                                {paramSummary}
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTask(task.id)}
-                            aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
-                          >
-                            ×
-                          </button>
+                  {tasks.map((task, idx) => (
+                    <li key={task.id} className="min-w-0 py-0.5">
+                      <div className="flex min-h-[44px] min-w-0 items-center justify-between gap-2">
+                        <div className="khmer-safe flex min-w-0 flex-1 items-baseline gap-2 text-sm leading-normal text-[var(--fh-text)]">
+                          <span className="shrink-0 font-bold text-[var(--fh-text)]">
+                            {idx + 1}.
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {t.fsTaskLabels[task.type as CanonicalTaskType] ??
+                              task.type}
+                          </span>
                         </div>
-                      </li>
-                    );
-                  })}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTask(task.id)}
+                          aria-label={`${t.vecRemoveQuestionLabel} ${idx + 1}`}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-95 dark:hover:text-red-400"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </li>
+                  ))}
                 </ol>
               ) : (
                 <p className="khmer-safe border-y border-[var(--fh-border)] py-3 text-xs leading-normal text-[var(--fh-muted)]">
