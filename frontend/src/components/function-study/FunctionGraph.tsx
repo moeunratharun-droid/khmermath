@@ -1,9 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Language } from "@/types/solver";
 import type { PlotData, PlotLine, PlotPoint } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
+import {
+  computeNiceTicks,
+  computeSmartViewport,
+  formatTickNumber,
+  type GraphPoint,
+} from "@/lib/graphViewport";
+import { useGraphPanZoom } from "@/lib/useGraphPanZoom";
 import { MathDisplay } from "@/components/MathDisplay";
 
 interface FunctionGraphProps {
@@ -20,35 +27,6 @@ const PAD_B = 34;
 const PLOT_W = SVG_W - PAD_L - PAD_R;
 const PLOT_H = SVG_H - PAD_T - PAD_B;
 
-function computeNiceTicks(min: number, max: number, targetCount = 6): number[] {
-  const span = max - min;
-  if (!Number.isFinite(span) || span <= 0) return [];
-  const rawStep = span / targetCount;
-  const pow10 = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const norm = rawStep / pow10;
-  let step: number;
-  if (norm <= 1.5) step = 1 * pow10;
-  else if (norm <= 3) step = 2 * pow10;
-  else if (norm <= 7) step = 5 * pow10;
-  else step = 10 * pow10;
-
-  const start = Math.ceil(min / step) * step;
-  const ticks: number[] = [];
-  for (let v = start; v <= max + step * 1e-6; v += step) {
-    const clean = Math.abs(v) < step * 1e-6 ? 0 : Number(v.toFixed(6));
-    ticks.push(clean);
-    if (ticks.length > 24) break;
-  }
-  return ticks;
-}
-
-function formatNum(n: number): string {
-  if (!Number.isFinite(n)) return "";
-  if (Math.abs(n) < 1e-9) return "0";
-  if (Number.isInteger(n)) return String(n);
-  return Number(n.toFixed(2)).toString();
-}
-
 function buildLineEndpoints(
   line: PlotLine,
   xMin: number,
@@ -56,18 +34,6 @@ function buildLineEndpoints(
   yMin: number,
   yMax: number
 ): [PlotPoint, PlotPoint] | null {
-  if (line.points.length >= 2) {
-    const first = line.points[0];
-    const last = line.points[line.points.length - 1];
-    if (
-      Number.isFinite(first.x) &&
-      Number.isFinite(first.y) &&
-      Number.isFinite(last.x) &&
-      Number.isFinite(last.y)
-    ) {
-      return [first, last];
-    }
-  }
   if (line.kind === "vertical_asymptote" && typeof line.x_const === "number") {
     return [
       { x: line.x_const, y: yMin },
@@ -82,11 +48,24 @@ function buildLineEndpoints(
       { x: xMax, y: m * xMax + b },
     ];
   }
+  if (line.points.length >= 2) {
+    const first = line.points[0];
+    const last = line.points[line.points.length - 1];
+    if (
+      Number.isFinite(first.x) &&
+      Number.isFinite(first.y) &&
+      Number.isFinite(last.x) &&
+      Number.isFinite(last.y)
+    ) {
+      return [first, last];
+    }
+  }
   return null;
 }
 
 export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
   const t = UI_STRINGS[language];
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const [showPrimary, setShowPrimary] = useState(true);
   const [showAux, setShowAux] = useState(true);
@@ -114,7 +93,96 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
     [plotData.curves, primaryCurve]
   );
 
-  // Flatten primary curve points for smooth trace slider
+  // Smart auto-framing around extrema, inflection points, intercepts & asymptote intersections
+  const initialViewport = useMemo(() => {
+    const featurePoints: GraphPoint[] = [];
+
+    for (const mk of plotData.markers) {
+      if (Number.isFinite(mk.x) && Number.isFinite(mk.y)) {
+        featurePoints.push({ x: mk.x, y: mk.y });
+      }
+    }
+
+    const vertXs: number[] = [];
+    const nonVertLines: Array<{ m: number; b: number }> = [];
+    for (const asym of plotData.asymptotes) {
+      if (asym.kind === "vertical_asymptote" && typeof asym.x_const === "number") {
+        vertXs.push(asym.x_const);
+        featurePoints.push({ x: asym.x_const, y: 0 });
+      } else if (
+        typeof asym.slope === "number" &&
+        typeof asym.intercept === "number"
+      ) {
+        nonVertLines.push({ m: asym.slope, b: asym.intercept });
+        featurePoints.push({ x: 0, y: asym.intercept });
+      }
+    }
+
+    for (const vx of vertXs) {
+      for (const line of nonVertLines) {
+        featurePoints.push({ x: vx, y: line.m * vx + line.b });
+      }
+    }
+
+    const backendFallback = {
+      xMin: plotData.x_min,
+      xMax: plotData.x_max,
+      yMin: plotData.y_min,
+      yMax: plotData.y_max,
+    };
+
+    if (featurePoints.length === 0) {
+      return computeSmartViewport([], { fallback: backendFallback });
+    }
+
+    // Keep origin visible when all key features are nearby for textbook orientation
+    const maxAbs = featurePoints.reduce(
+      (acc, pt) => Math.max(acc, Math.abs(pt.x), Math.abs(pt.y)),
+      0
+    );
+    if (maxAbs <= 12) {
+      featurePoints.push({ x: 0, y: 0 });
+    }
+
+    return computeSmartViewport(featurePoints, {
+      paddingRatio: 0.25,
+      minSpan: 8,
+      maxSpan: 80,
+      fallback: backendFallback,
+    });
+  }, [
+    plotData.asymptotes,
+    plotData.markers,
+    plotData.x_max,
+    plotData.x_min,
+    plotData.y_max,
+    plotData.y_min,
+  ]);
+
+  const {
+    viewport,
+    isDragging,
+    isModified,
+    zoomIn,
+    zoomOut,
+    reset,
+    pointerHandlers,
+  } = useGraphPanZoom({
+    svgRef,
+    initialViewport,
+    bounds: {
+      svgWidth: SVG_W,
+      svgHeight: SVG_H,
+      padLeft: PAD_L,
+      padRight: PAD_R,
+      padTop: PAD_T,
+      padBottom: PAD_B,
+    },
+  });
+
+  const { xMin, xMax, yMin, yMax } = viewport;
+
+  // Flatten primary curve points for smooth trace slider within current view
   const traceSamples = useMemo(() => {
     if (!primaryCurve) return [];
     const pts: PlotPoint[] = [];
@@ -123,10 +191,10 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
         if (
           Number.isFinite(p.x) &&
           Number.isFinite(p.y) &&
-          p.x >= plotData.x_min &&
-          p.x <= plotData.x_max &&
-          p.y >= plotData.y_min &&
-          p.y <= plotData.y_max
+          p.x >= xMin &&
+          p.x <= xMax &&
+          p.y >= yMin &&
+          p.y <= yMax
         ) {
           pts.push(p);
         }
@@ -134,12 +202,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
     }
     pts.sort((a, b) => a.x - b.x);
     return pts;
-  }, [primaryCurve, plotData.x_max, plotData.x_min, plotData.y_max, plotData.y_min]);
-
-  const xMin = plotData.x_min;
-  const xMax = plotData.x_max;
-  const yMin = plotData.y_min;
-  const yMax = plotData.y_max;
+  }, [primaryCurve, xMax, xMin, yMax, yMin]);
 
   const toSvgX = (x: number) => PAD_L + ((x - xMin) / (xMax - xMin || 1)) * PLOT_W;
   const toSvgY = (y: number) => PAD_T + ((yMax - y) / (yMax - yMin || 1)) * PLOT_H;
@@ -319,12 +382,70 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
 
       {/* Interactive SVG Coordinate Plane */}
       <div className="bg-[var(--fh-canvas)] p-2.5 sm:p-3">
-        <svg
-          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-          className="h-auto w-full select-none rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]"
-          role="img"
-          aria-label={t.fsGraphTitle}
-        >
+        <div className="relative">
+          {/* Compact Theme-Aware Zoom & Reset Controls */}
+          <div
+            role="group"
+            aria-label={language === "km" ? "គ្រប់គ្រងពង្រីកក្រាហ្វិក" : "Graph zoom controls"}
+            className="absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]/92 p-0.5 shadow-sm backdrop-blur-sm dark:shadow-none"
+          >
+            <button
+              type="button"
+              onClick={zoomIn}
+              aria-label={language === "km" ? "ពង្រីក" : "Zoom in"}
+              title={language === "km" ? "ពង្រីក" : "Zoom in"}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={zoomOut}
+              aria-label={language === "km" ? "បង្រួម" : "Zoom out"}
+              title={language === "km" ? "បង្រួម" : "Zoom out"}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={reset}
+              disabled={!isModified}
+              aria-label={language === "km" ? "កំណត់ក្រាហ្វិកឡើងវិញ" : "Reset graph view"}
+              title={language === "km" ? "កំណត់ឡើងវិញ" : "Reset view"}
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] disabled:opacity-35 dark:focus-visible:ring-[#ffffff] ${
+                isModified
+                  ? "text-[#0075ff] hover:bg-[var(--fh-elevated)] dark:text-[#ffffff]"
+                  : "text-[var(--fh-muted)]"
+              }`}
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+          </div>
+
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            style={{ touchAction: "none" }}
+            {...pointerHandlers}
+            className={`h-auto w-full select-none rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)] ${
+              isDragging ? "cursor-grabbing" : "cursor-grab"
+            }`}
+            role="img"
+            aria-label={t.fsGraphTitle}
+          >
           <defs>
             <clipPath id="fs-graph-clip">
               <rect x={PAD_L} y={PAD_T} width={PLOT_W} height={PLOT_H} />
@@ -357,7 +478,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
                     fill="var(--fh-muted)"
                     fontSize="10"
                   >
-                    {formatNum(xv)}
+                    {formatTickNumber(xv)}
                   </text>
                 )}
               </g>
@@ -389,7 +510,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
                     fill="var(--fh-muted)"
                     fontSize="10"
                   >
-                    {formatNum(yv)}
+                    {formatTickNumber(yv)}
                   </text>
                 )}
               </g>
@@ -542,7 +663,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
                       fontSize="10"
                       fontWeight="600"
                     >
-                      ({formatNum(mk.x)}, {formatNum(mk.y)})
+                      ({formatTickNumber(mk.x)}, {formatTickNumber(mk.y)})
                     </text>
                   </g>
                 );
@@ -583,6 +704,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
             )}
           </g>
         </svg>
+        </div>
       </div>
 
       {/* Trace Point Slider & Readout Bar (shown only when Trace is active) */}
@@ -594,14 +716,14 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
             </span>
             <div className="rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--fh-text)]">
               <MathDisplay
-                latex={`\\left(x = ${formatNum(activeTracePoint.x)},\\; f(x) = ${formatNum(activeTracePoint.y)}\\right)`}
+                latex={`\\left(x = ${formatTickNumber(activeTracePoint.x)},\\; f(x) = ${formatTickNumber(activeTracePoint.y)}\\right)`}
               />
             </div>
           </div>
 
           <div className="mt-2.5 flex items-center gap-3">
             <span className="text-[11px] font-medium text-[var(--fh-muted)]">
-              {formatNum(traceSamples[0].x)}
+              {formatTickNumber(traceSamples[0].x)}
             </span>
             <input
               type="range"
@@ -613,7 +735,7 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
               className="h-2 flex-1 cursor-pointer accent-[var(--fh-cta-bg)]"
             />
             <span className="text-[11px] font-medium text-[var(--fh-muted)]">
-              {formatNum(traceSamples[traceSamples.length - 1].x)}
+              {formatTickNumber(traceSamples[traceSamples.length - 1].x)}
             </span>
           </div>
         </div>

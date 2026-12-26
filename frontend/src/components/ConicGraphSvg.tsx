@@ -1,7 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { ConicGraphPayload, ConicGraphPoint } from "@/lib/api";
+import {
+  computeNiceTicks,
+  computeSmartViewport,
+  formatTickNumber,
+  type GraphPoint,
+} from "@/lib/graphViewport";
+import { useGraphPanZoom } from "@/lib/useGraphPanZoom";
 
 interface ConicGraphSvgProps {
   graph: ConicGraphPayload;
@@ -11,23 +18,9 @@ interface ConicGraphSvgProps {
 const SVG_W = 520;
 const SVG_H = 380;
 const PAD = 34;
-
-function niceTickStep(span: number): number {
-  const raw = span / 7;
-  if (raw <= 0) return 1;
-  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
-  const norm = raw / pow;
-  if (norm <= 1.5) return pow;
-  if (norm <= 3) return 2 * pow;
-  if (norm <= 7) return 5 * pow;
-  return 10 * pow;
-}
-
-function formatTickLabel(val: number): string {
-  if (Math.abs(val) < 1e-9) return "0";
-  const rounded = Math.round(val * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
-}
+const PLOT_W = SVG_W - PAD * 2;
+const PLOT_H = SVG_H - PAD * 2;
+const PLOT_ASPECT = PLOT_W / PLOT_H;
 
 function formatPointDisplayLabel(pt: ConicGraphPoint): string {
   // Format F_1 / F_2 / A_1 / A_2 / B_1 / B_2 / M_1 / N_1 / T_1 cleanly
@@ -50,6 +43,76 @@ function formatPointDisplayLabel(pt: ConicGraphPoint): string {
  * Dark Mode: `#ffffff` curve on pure `#000000` / `#0c0c0e` monochrome canvas.
  */
 export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  // Smart isotropic auto-framing around vertices, foci, center, directrix & intercepts
+  const initialViewport = useMemo(() => {
+    const [h, k] = graph.center;
+    const featurePoints: GraphPoint[] = [{ x: h, y: k }];
+
+    for (const pt of graph.notable_points) {
+      featurePoints.push({ x: pt.x, y: pt.y });
+    }
+    for (const pt of graph.axis_intersections ?? []) {
+      featurePoints.push({ x: pt.x, y: pt.y });
+    }
+    for (const pt of graph.tangent_contacts ?? []) {
+      featurePoints.push({ x: pt.x, y: pt.y });
+    }
+    if (graph.directrix) {
+      if (graph.directrix.axis === "x") {
+        featurePoints.push({ x: graph.directrix.value, y: k });
+      } else {
+        featurePoints.push({ x: h, y: graph.directrix.value });
+      }
+    }
+    if (
+      (graph.conic_type === "ellipse" || graph.conic_type === "hyperbola") &&
+      graph.a &&
+      graph.b
+    ) {
+      const rx = graph.orientation === "horizontal" ? graph.a : graph.b;
+      const ry = graph.orientation === "horizontal" ? graph.b : graph.a;
+      featurePoints.push({ x: h - rx, y: k }, { x: h + rx, y: k });
+      featurePoints.push({ x: h, y: k - ry }, { x: h, y: k + ry });
+    }
+
+    return computeSmartViewport(featurePoints, {
+      paddingRatio: 0.28,
+      minSpan: 6,
+      maxSpan: 80,
+      aspectRatio: PLOT_ASPECT,
+      fallback: {
+        xMin: graph.viewport.x_min,
+        xMax: graph.viewport.x_max,
+        yMin: graph.viewport.y_min,
+        yMax: graph.viewport.y_max,
+      },
+    });
+  }, [graph]);
+
+  const {
+    viewport,
+    isDragging,
+    isModified,
+    zoomIn,
+    zoomOut,
+    reset,
+    pointerHandlers,
+  } = useGraphPanZoom({
+    svgRef,
+    initialViewport,
+    bounds: {
+      svgWidth: SVG_W,
+      svgHeight: SVG_H,
+      padLeft: PAD,
+      padRight: PAD,
+      padTop: PAD,
+      padBottom: PAD,
+    },
+    lockAspectRatio: PLOT_ASPECT,
+  });
+
   const {
     xMin,
     xMax,
@@ -65,53 +128,18 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
     directrixCoords,
     axisSymCoords,
   } = useMemo(() => {
-    // Enforce isotropic (1:1 aspect ratio) coordinate scaling so circles/parabolas/hyperbolas never distort
-    const plotW = SVG_W - PAD * 2;
-    const plotH = SVG_H - PAD * 2;
-    const rawXMin = graph.viewport.x_min;
-    const rawXMax = graph.viewport.x_max;
-    const rawYMin = graph.viewport.y_min;
-    const rawYMax = graph.viewport.y_max;
+    const xLo = viewport.xMin;
+    const xHi = viewport.xMax;
+    const yLo = viewport.yMin;
+    const yHi = viewport.yMax;
+    const spanX = xHi - xLo || 1;
+    const spanY = yHi - yLo || 1;
 
-    const rawSpanX = Math.max(rawXMax - rawXMin, 4);
-    const rawSpanY = Math.max(rawYMax - rawYMin, 4);
-    const cx = (rawXMin + rawXMax) / 2;
-    const cy = (rawYMin + rawYMax) / 2;
+    const mapX = (x: number) => PAD + ((x - xLo) / spanX) * PLOT_W;
+    const mapY = (y: number) => PAD + ((yHi - y) / spanY) * PLOT_H;
 
-    const aspect = plotW / plotH;
-    let spanX = rawSpanX;
-    let spanY = rawSpanY;
-    if (spanX / spanY < aspect) {
-      spanX = spanY * aspect;
-    } else {
-      spanY = spanX / aspect;
-    }
-
-    const xLo = cx - spanX / 2;
-    const xHi = cx + spanX / 2;
-    const yLo = cy - spanY / 2;
-    const yHi = cy + spanY / 2;
-
-    const mapX = (x: number) => PAD + ((x - xLo) / (xHi - xLo)) * plotW;
-    const mapY = (y: number) => PAD + ((yHi - y) / (yHi - yLo)) * plotH;
-
-    const step = niceTickStep(Math.max(spanX, spanY));
-    const xt: number[] = [];
-    for (
-      let v = Math.ceil(xLo / step) * step;
-      v <= xHi + step * 1e-6;
-      v += step
-    ) {
-      if (Math.abs(v) > step * 0.1) xt.push(Math.round(v * 1000) / 1000);
-    }
-    const yt: number[] = [];
-    for (
-      let v = Math.ceil(yLo / step) * step;
-      v <= yHi + step * 1e-6;
-      v += step
-    ) {
-      if (Math.abs(v) > step * 0.1) yt.push(Math.round(v * 1000) / 1000);
-    }
+    const xt = computeNiceTicks(xLo, xHi, 6).filter((v) => Math.abs(v) > 1e-9);
+    const yt = computeNiceTicks(yLo, yHi, 5).filter((v) => Math.abs(v) > 1e-9);
 
     const [h, k] = graph.center;
     const paths: string[] = [];
@@ -306,7 +334,7 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
       directrixCoords: dirLine,
       axisSymCoords: symLine,
     };
-  }, [graph]);
+  }, [graph, viewport]);
 
   const xAxisY = Math.min(Math.max(toSvgY(0), PAD), SVG_H - PAD);
   const yAxisX = Math.min(Math.max(toSvgX(0), PAD), SVG_W - PAD);
@@ -333,12 +361,69 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
   }, [graph.axis_intersections, graph.notable_points, graph.tangent_contacts]);
 
   return (
-    <div className="w-full overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+    <div className="relative w-full overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]">
+      {/* Compact Theme-Aware Zoom & Reset Controls */}
+      <div
+        role="group"
+        aria-label="Graph zoom controls"
+        className="absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-surface)]/92 p-0.5 shadow-sm backdrop-blur-sm dark:shadow-none"
+      >
+        <button
+          type="button"
+          onClick={zoomIn}
+          aria-label="Zoom in"
+          title="Zoom in"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={zoomOut}
+          aria-label="Zoom out"
+          title="Zoom out"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-[#0075ff] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={reset}
+          disabled={!isModified}
+          aria-label="Reset graph view"
+          title="Reset view"
+          className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] disabled:opacity-35 dark:focus-visible:ring-[#ffffff] ${
+            isModified
+              ? "text-[#0075ff] hover:bg-[var(--fh-elevated)] dark:text-[#ffffff]"
+              : "text-[var(--fh-muted)]"
+          }`}
+        >
+          <svg
+            className="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+      </div>
+
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+        style={{ touchAction: "none" }}
+        {...pointerHandlers}
         role="img"
         aria-label={ariaLabel || "Conic section graph"}
-        className="block h-auto w-full select-none text-[#0075ff] dark:text-[#ffffff]"
+        className={`block h-auto w-full select-none text-[#0075ff] dark:text-[#ffffff] ${
+          isDragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
       >
         <defs>
           <clipPath id="conic-plot-clip">
@@ -456,7 +541,7 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
                   strokeWidth="1"
                 />
                 <text x={sx} y={xAxisY + 14} textAnchor="middle">
-                  {formatTickLabel(vx)}
+                  {formatTickNumber(vx)}
                 </text>
               </g>
             );
@@ -474,7 +559,7 @@ export function ConicGraphSvg({ graph, ariaLabel }: ConicGraphSvgProps) {
                   strokeWidth="1"
                 />
                 <text x={yAxisX - 7} y={sy + 3} textAnchor="end">
-                  {formatTickLabel(vy)}
+                  {formatTickNumber(vy)}
                 </text>
               </g>
             );

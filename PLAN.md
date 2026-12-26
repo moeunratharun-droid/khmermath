@@ -48,6 +48,8 @@
   - [x] Smart exponent logic for `□²` and `□^□` (global across all 5 tabs)
   - [x] Clean default input values in Vectors & Conics (placeholders instead of hardcoded numbers + empty-submission validation)
   - [x] Fix Conics dropdown heights and mobile spacing (normalized trigger heights, Khmer line-height/padding, bounded scroll menus)
+- **UI Polish — Phase 2:**
+  - [x] Graph zoom, pan, and smart auto-framing (`FunctionGraph` & `ConicGraphSvg` with desktop wheel/drag, mobile pinch/pan, dynamic ticks, and `+`/`−`/Reset controls)
 
 ---
 
