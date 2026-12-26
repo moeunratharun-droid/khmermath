@@ -54,9 +54,24 @@ type ActiveFieldTarget =
   | "manual-aux"
   | "manual-primary-domain"
   | "manual-aux-domain"
+  | "hint-expr"
+  | "hint-target"
+  | "hint-value"
   | null;
 
 const KHMER_CHAR_RE = /[\u1780-\u17FF]/;
+
+function formatHintChipLatex(h: BuilderHintItem): string | null {
+  const expr = h.expr_latex?.trim();
+  if (h.kind === "raw_note" || !expr) return null;
+  const hasValue = h.value !== undefined && h.value !== null;
+  if (h.kind === "limit_given" && h.target_latex?.trim()) {
+    return `\\lim_{x \\to ${h.target_latex.trim()}} ${expr}${
+      hasValue ? ` = ${h.value}` : ""
+    }`;
+  }
+  return hasValue ? `${expr} = ${h.value}` : expr;
+}
 
 const KHMER_SUB_LABELS = [
   "1.ក",
@@ -153,6 +168,9 @@ export const FunctionStudyWorkspace = forwardRef<
   const manualAuxRef = useRef<VisualMathFieldHandle | null>(null);
   const manualPrimaryDomainRef = useRef<HTMLInputElement | null>(null);
   const manualAuxDomainRef = useRef<HTMLInputElement | null>(null);
+  const hintExprRef = useRef<VisualMathFieldHandle | null>(null);
+  const hintTargetRef = useRef<VisualMathFieldHandle | null>(null);
+  const hintValueRef = useRef<VisualMathFieldHandle | null>(null);
 
   // Live exam photo scan state (Batch 6C)
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -217,6 +235,9 @@ export const FunctionStudyWorkspace = forwardRef<
     manualAuxRef.current?.blur();
     manualPrimaryDomainRef.current?.blur();
     manualAuxDomainRef.current?.blur();
+    hintExprRef.current?.blur();
+    hintTargetRef.current?.blur();
+    hintValueRef.current?.blur();
     setActiveField(null);
   }, []);
 
@@ -226,6 +247,12 @@ export const FunctionStudyWorkspace = forwardRef<
         return manualPrimaryRef.current;
       case "manual-aux":
         return manualAuxRef.current;
+      case "hint-expr":
+        return hintExprRef.current;
+      case "hint-target":
+        return hintTargetRef.current;
+      case "hint-value":
+        return hintValueRef.current;
       default:
         return null;
     }
@@ -326,8 +353,8 @@ export const FunctionStudyWorkspace = forwardRef<
     const expr = draftHintExpr.trim();
     const target = draftHintTarget.trim();
     const note = draftHintNote.trim();
-    const numVal =
-      draftHintValue.trim() !== "" ? Number(draftHintValue.trim()) : null;
+    const cleanNumStr = draftHintValue.replace(/\s+/g, "");
+    const numVal = cleanNumStr !== "" ? Number(cleanNumStr) : null;
 
     if (draftHintKind === "raw_note" && !note) return;
     if (draftHintKind !== "raw_note" && !expr) return;
@@ -352,6 +379,7 @@ export const FunctionStudyWorkspace = forwardRef<
     setDraftHintTarget("");
     setDraftHintValue("");
     setDraftHintNote("");
+    closeDock();
   }
 
   function handleRemoveHint(id: string) {
@@ -1026,27 +1054,36 @@ export const FunctionStudyWorkspace = forwardRef<
 
                 {hints.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    {hints.map((h) => (
-                      <span
-                        key={h.id}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-transparent px-2.5 text-xs text-[var(--fh-text)]"
-                      >
-                        <span className="max-w-[180px] truncate font-mono text-[11px]">
-                          {h.expr_latex || h.text_km}
-                          {h.value !== undefined && h.value !== null
-                            ? ` = ${h.value}`
-                            : ""}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveHint(h.id)}
-                          aria-label="Remove hint"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-sm text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-red-600 dark:hover:text-red-400"
+                    {hints.map((h) => {
+                      const chipLatex = formatHintChipLatex(h);
+                      return (
+                        <span
+                          key={h.id}
+                          className="inline-flex min-h-[40px] max-w-full items-center gap-1 rounded-lg border border-[var(--fh-border)] bg-transparent pl-2.5 pr-1 text-xs text-[var(--fh-text)]"
                         >
-                          ×
-                        </button>
-                      </span>
-                    ))}
+                          <span className="max-w-[240px] overflow-x-auto no-scrollbar py-0.5">
+                            {chipLatex ? (
+                              <MathDisplay
+                                latex={chipLatex}
+                                className="whitespace-nowrap"
+                              />
+                            ) : (
+                              <span className="khmer-safe leading-normal">
+                                {h.text_km}
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHint(h.id)}
+                            aria-label="Remove hint"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-base text-[var(--fh-muted)] hover:bg-[var(--fh-elevated)] hover:text-red-600 dark:hover:text-red-400"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1055,6 +1092,7 @@ export const FunctionStudyWorkspace = forwardRef<
                     <select
                       value={draftHintKind}
                       onChange={(e) => {
+                        closeDock();
                         setDraftHintKind(e.target.value as StudyHintKind);
                         setDraftHintTarget("");
                         setDraftHintValue("");
@@ -1076,18 +1114,22 @@ export const FunctionStudyWorkspace = forwardRef<
                     </select>
 
                     {draftHintKind !== "raw_note" ? (
-                      <input
-                        type="text"
+                      <VisualMathField
+                        ref={hintExprRef}
                         value={draftHintExpr}
-                        onChange={(e) => setDraftHintExpr(e.target.value)}
                         placeholder={t.fsHintExprPlaceholder}
-                        className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                        ariaLabel={t.fsHintExprPlaceholder}
+                        isActive={activeField === "hint-expr"}
+                        onChange={setDraftHintExpr}
+                        onActivate={() => activateField("hint-expr")}
+                        onSubmit={closeDock}
                       />
                     ) : (
                       <input
                         type="text"
                         value={draftHintNote}
                         onChange={(e) => setDraftHintNote(e.target.value)}
+                        onFocus={closeDock}
                         placeholder={t.fsHintNotePlaceholder}
                         className="khmer-safe min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 text-xs leading-normal text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
                       />
@@ -1095,32 +1137,39 @@ export const FunctionStudyWorkspace = forwardRef<
 
                     {draftHintKind === "limit_given" && (
                       <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="text"
+                        <VisualMathField
+                          ref={hintTargetRef}
                           value={draftHintTarget}
-                          onChange={(e) => setDraftHintTarget(e.target.value)}
                           placeholder={t.fsHintTargetPlaceholder}
-                          className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          ariaLabel={t.fsHintTargetPlaceholder}
+                          isActive={activeField === "hint-target"}
+                          onChange={setDraftHintTarget}
+                          onActivate={() => activateField("hint-target")}
+                          onSubmit={closeDock}
                         />
-                        <input
-                          type="number"
-                          step="any"
+                        <VisualMathField
+                          ref={hintValueRef}
                           value={draftHintValue}
-                          onChange={(e) => setDraftHintValue(e.target.value)}
                           placeholder={t.fsHintValuePlaceholder}
-                          className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                          ariaLabel={t.fsHintValuePlaceholder}
+                          isActive={activeField === "hint-value"}
+                          onChange={setDraftHintValue}
+                          onActivate={() => activateField("hint-value")}
+                          onSubmit={closeDock}
                         />
                       </div>
                     )}
 
                     {draftHintKind === "approx_value" && (
-                      <input
-                        type="number"
-                        step="any"
+                      <VisualMathField
+                        ref={hintValueRef}
                         value={draftHintValue}
-                        onChange={(e) => setDraftHintValue(e.target.value)}
                         placeholder={t.fsHintValuePlaceholder}
-                        className="min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 py-2 font-mono text-xs text-[var(--fh-text)] placeholder:font-sans focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                        ariaLabel={t.fsHintValuePlaceholder}
+                        isActive={activeField === "hint-value"}
+                        onChange={setDraftHintValue}
+                        onActivate={() => activateField("hint-value")}
+                        onSubmit={closeDock}
                       />
                     )}
 

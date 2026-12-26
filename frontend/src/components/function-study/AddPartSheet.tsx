@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Language } from "@/types/solver";
 import type {
   BuilderTaskItem,
@@ -9,6 +9,12 @@ import type {
 } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import { MathDisplay } from "@/components/MathDisplay";
+import {
+  VisualMathField,
+  type MathEditCommand,
+  type VisualMathFieldHandle,
+} from "@/components/function-study/VisualMathField";
+import { SmartDockedKeypad } from "@/components/function-study/SmartDockedKeypad";
 
 export type CustomPartType =
   | "domain"
@@ -116,6 +122,59 @@ export function AddPartSheet({
   );
   const [rootParam, setRootParam] = useState<"k" | "m">("k");
 
+  // Shared VisualMathField + SmartDockedKeypad target binding for sheet math inputs
+  const fieldHandlesRef = useRef<Map<string, VisualMathFieldHandle>>(new Map());
+  const activeFieldIdRef = useRef<string | null>(null);
+  const [activeFieldId, setActiveFieldId] = useState<string | null>(null);
+
+  const registerFieldHandle = useCallback(
+    (fieldId: string) => (handle: VisualMathFieldHandle | null) => {
+      if (handle) {
+        fieldHandlesRef.current.set(fieldId, handle);
+      } else {
+        fieldHandlesRef.current.delete(fieldId);
+      }
+    },
+    []
+  );
+
+  const activateField = useCallback((fieldId: string) => {
+    activeFieldIdRef.current = fieldId;
+    setActiveFieldId(fieldId);
+  }, []);
+
+  const closeKeypad = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (currentId) {
+      fieldHandlesRef.current.get(currentId)?.blur();
+    }
+    activeFieldIdRef.current = null;
+    setActiveFieldId(null);
+  }, []);
+
+  const handleKeypadInsert = useCallback((tpl: string) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.insert(tpl);
+  }, []);
+
+  const handleKeypadCommand = useCallback((cmd: MathEditCommand) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.executeCommand(cmd);
+  }, []);
+
+  const handleKeypadClear = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.clear();
+  }, []);
+
+  const handleClose = useCallback(() => {
+    closeKeypad();
+    onClose();
+  }, [closeKeypad, onClose]);
+
   const isMounted = isOpen || shouldKeepMounted;
 
   useEffect(() => {
@@ -137,6 +196,8 @@ export function AddPartSheet({
       });
     } else {
       raf1 = window.requestAnimationFrame(() => {
+        activeFieldIdRef.current = null;
+        setActiveFieldId(null);
         setIsVisible(false);
       });
       closeTimer = window.setTimeout(() => {
@@ -154,13 +215,41 @@ export function AddPartSheet({
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   if (!isMounted) return null;
+
+  function renderMathField(
+    fieldId: string,
+    value: string,
+    onChange: (val: string) => void,
+    placeholder: string,
+    ariaLabel: string,
+    id?: string
+  ) {
+    return (
+      <div className="mt-1.5 min-w-0">
+        <VisualMathField
+          id={id}
+          ref={registerFieldHandle(fieldId)}
+          value={value}
+          placeholder={placeholder}
+          ariaLabel={ariaLabel}
+          isActive={activeFieldId === fieldId}
+          onChange={(val) => {
+            onChange(val);
+            setValidationError(null);
+          }}
+          onActivate={() => activateField(fieldId)}
+          onSubmit={closeKeypad}
+        />
+      </div>
+    );
+  }
 
   const activeTargetFn: FunctionName = hasAuxiliary ? targetFn : primaryFnName;
   const otherFn: FunctionName =
@@ -306,71 +395,76 @@ export function AddPartSheet({
       isCore: false,
     };
 
+    closeKeypad();
     onAddPart(task);
     onClose();
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t.fsSheetTitle}
-    >
-      {/* Backdrop */}
+    <>
       <div
-        onClick={onClose}
-        className={`fh-backdrop fixed inset-0 bg-black/45 ${
-          isVisible ? "fh-backdrop-open" : ""
-        }`}
-      />
-
-      {/* Preset B Spring Bottom Sheet (Mobile) / Modal (Desktop) */}
-      <div
-        className={`fs-modal-sheet relative z-10 flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] md:rounded-2xl ${
-          isVisible ? "fs-modal-sheet-open" : ""
-        }`}
+        className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.fsSheetTitle}
       >
-        {/* Mobile grab indicator */}
-        <div className="flex justify-center pt-2.5 pb-1 md:hidden">
-          <span className="h-1 w-10 rounded-full bg-[var(--fh-border)]" />
-        </div>
+        {/* Backdrop */}
+        <div
+          onClick={handleClose}
+          className={`fh-backdrop fixed inset-0 bg-black/45 ${
+            isVisible ? "fh-backdrop-open" : ""
+          }`}
+        />
 
-        {/* Sheet Header */}
-        <div className="flex items-center justify-between border-b border-[var(--fh-border)] px-4 py-3">
-          <h3 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
-            {t.fsSheetTitle}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.formulaCloseLabel}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] text-sm font-bold text-[var(--fh-muted)] transition-colors hover:text-[var(--fh-text)]"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 fh-scrollbar"
+        {/* Preset B Spring Bottom Sheet (Mobile) / Modal (Desktop) */}
+        <div
+          className={`fs-modal-sheet relative z-10 flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] md:rounded-2xl ${
+            isVisible ? "fs-modal-sheet-open" : ""
+          }`}
         >
-          {/* Task Type Selector */}
-          <div>
-            <label
-              htmlFor="fs-part-type"
-              className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+          {/* Mobile grab indicator */}
+          <div className="flex justify-center pt-2.5 pb-1 md:hidden">
+            <span className="h-1 w-10 rounded-full bg-[var(--fh-border)]" />
+          </div>
+
+          {/* Sheet Header */}
+          <div className="flex items-center justify-between border-b border-[var(--fh-border)] px-4 py-3">
+            <h3 className="khmer-safe text-base font-bold leading-normal text-[var(--fh-text)]">
+              {t.fsSheetTitle}
+            </h3>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label={t.formulaCloseLabel}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] text-sm font-bold text-[var(--fh-muted)] transition-colors hover:text-[var(--fh-text)]"
             >
-              {t.fsSheetPartType}
-            </label>
-            <select
-              id="fs-part-type"
-              value={partType}
-              onChange={(e) => {
-                setPartType(e.target.value as CustomPartType);
-                setValidationError(null);
-              }}
+              ×
+            </button>
+          </div>
+
+          {/* Form Body */}
+          <form
+            onSubmit={handleSubmit}
+            className={`flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 fh-scrollbar ${
+              activeFieldId ? "pb-[340px]" : ""
+            }`}
+          >
+            {/* Task Type Selector */}
+            <div>
+              <label
+                htmlFor="fs-part-type"
+                className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
+              >
+                {t.fsSheetPartType}
+              </label>
+              <select
+                id="fs-part-type"
+                value={partType}
+                onChange={(e) => {
+                  closeKeypad();
+                  setPartType(e.target.value as CustomPartType);
+                  setValidationError(null);
+                }}
               className="khmer-safe mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-sm font-semibold text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
             >
               {CUSTOM_PART_TYPES.map((typeKey) => (
@@ -500,35 +594,35 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-sym-a"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamSymA}
                   </label>
-                  <input
-                    id="fs-param-sym-a"
-                    type="text"
-                    value={symA}
-                    onChange={(e) => setSymA(e.target.value)}
-                    placeholder="0"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "sym-a",
+                    symA,
+                    setSymA,
+                    "0",
+                    t.fsParamSymA,
+                    "fs-param-sym-a"
+                  )}
                 </div>
                 {symMode === "center" && (
                   <div>
                     <label
                       htmlFor="fs-param-sym-b"
-                      className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                      className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                     >
                       {t.fsParamSymB}
                     </label>
-                    <input
-                      id="fs-param-sym-b"
-                      type="text"
-                      value={symB}
-                      onChange={(e) => setSymB(e.target.value)}
-                      placeholder="0"
-                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                    />
+                    {renderMathField(
+                      "sym-b",
+                      symB,
+                      setSymB,
+                      "0",
+                      t.fsParamSymB,
+                      "fs-param-sym-b"
+                    )}
                   </div>
                 )}
               </div>
@@ -569,35 +663,35 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-tc-slope"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamTanCondSlopeInput}
                   </label>
-                  <input
-                    id="fs-param-tc-slope"
-                    type="text"
-                    value={tanCondSlope}
-                    onChange={(e) => setTanCondSlope(e.target.value)}
-                    placeholder="-5/3"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "tc-slope",
+                    tanCondSlope,
+                    setTanCondSlope,
+                    "-5/3",
+                    t.fsParamTanCondSlopeInput,
+                    "fs-param-tc-slope"
+                  )}
                 </div>
               ) : (
                 <div>
                   <label
                     htmlFor="fs-param-tc-line"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamTanCondLineInput}
                   </label>
-                  <input
-                    id="fs-param-tc-line"
-                    type="text"
-                    value={tanCondLine}
-                    onChange={(e) => setTanCondLine(e.target.value)}
-                    placeholder="y = x"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "tc-line",
+                    tanCondLine,
+                    setTanCondLine,
+                    "y = x",
+                    t.fsParamTanCondLineInput,
+                    "fs-param-tc-line"
+                  )}
                 </div>
               )}
             </div>
@@ -625,18 +719,18 @@ export function AddPartSheet({
               <div>
                 <label
                   htmlFor="fs-param-aux-expr"
-                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                 >
                   {t.fsParamAuxExpr}
                 </label>
-                <input
-                  id="fs-param-aux-expr"
-                  type="text"
-                  value={auxDerivExpr}
-                  onChange={(e) => setAuxDerivExpr(e.target.value)}
-                  placeholder={`h(x) = x ${activeTargetFn}(x)`}
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                />
+                {renderMathField(
+                  "aux-expr",
+                  auxDerivExpr,
+                  setAuxDerivExpr,
+                  `h(x) = x ${activeTargetFn}(x)`,
+                  t.fsParamAuxExpr,
+                  "fs-param-aux-expr"
+                )}
               </div>
             </div>
           )}
@@ -647,51 +741,51 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-area-a"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamIntervalA}
                   </label>
-                  <input
-                    id="fs-param-area-a"
-                    type="text"
-                    value={areaA}
-                    onChange={(e) => setAreaA(e.target.value)}
-                    placeholder="0"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "area-a",
+                    areaA,
+                    setAreaA,
+                    "0",
+                    t.fsParamIntervalA,
+                    "fs-param-area-a"
+                  )}
                 </div>
                 <div>
                   <label
                     htmlFor="fs-param-area-b"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamIntervalB}
                   </label>
-                  <input
-                    id="fs-param-area-b"
-                    type="text"
-                    value={areaB}
-                    onChange={(e) => setAreaB(e.target.value)}
-                    placeholder="1"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "area-b",
+                    areaB,
+                    setAreaB,
+                    "1",
+                    t.fsParamIntervalB,
+                    "fs-param-area-b"
+                  )}
                 </div>
               </div>
               <div>
                 <label
                   htmlFor="fs-param-area-line"
-                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                 >
                   {t.fsParamAreaLineOptional}
                 </label>
-                <input
-                  id="fs-param-area-line"
-                  type="text"
-                  value={areaLine}
-                  onChange={(e) => setAreaLine(e.target.value)}
-                  placeholder="y = 0"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                />
+                {renderMathField(
+                  "area-line",
+                  areaLine,
+                  setAreaLine,
+                  "y = 0",
+                  t.fsParamAreaLineOptional,
+                  "fs-param-area-line"
+                )}
               </div>
             </div>
           )}
@@ -700,24 +794,17 @@ export function AddPartSheet({
             <div>
               <label
                 htmlFor="fs-param-rewrite"
-                className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
               >
                 {t.fsParamTargetExpr}
               </label>
-              <input
-                id="fs-param-rewrite"
-                type="text"
-                value={targetLatex}
-                onChange={(e) => setTargetLatex(e.target.value)}
-                placeholder="x + 1 + \frac{2}{x - 1}"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-              />
-              {targetLatex.trim() && (
-                <div className="mt-1.5 overflow-x-auto no-scrollbar rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)]/60 px-3 py-2 text-sm text-[var(--fh-text)]">
-                  <MathDisplay
-                    latex={`${activeTargetFn}(x) = ${targetLatex.trim()}`}
-                  />
-                </div>
+              {renderMathField(
+                "rewrite-target",
+                targetLatex,
+                setTargetLatex,
+                t.fsPrimaryFnPlaceholder,
+                t.fsParamTargetExpr,
+                "fs-param-rewrite"
               )}
             </div>
           )}
@@ -761,18 +848,18 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-rel-line"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamRefCurveOptional}
                   </label>
-                  <input
-                    id="fs-param-rel-line"
-                    type="text"
-                    value={lineLatex}
-                    onChange={(e) => setLineLatex(e.target.value)}
-                    placeholder="y = x + 2"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "rel-line",
+                    lineLatex,
+                    setLineLatex,
+                    "y = x + 2",
+                    t.fsParamRefCurveOptional,
+                    "fs-param-rel-line"
+                  )}
                 </div>
               )}
             </div>
@@ -787,7 +874,10 @@ export function AddPartSheet({
                 <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] p-1">
                   <button
                     type="button"
-                    onClick={() => setTangentMode("at_x")}
+                    onClick={() => {
+                      closeKeypad();
+                      setTangentMode("at_x");
+                    }}
                     className={`khmer-safe min-h-[38px] rounded-lg px-2 text-xs font-bold transition-colors ${
                       tangentMode === "at_x"
                         ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
@@ -798,7 +888,10 @@ export function AddPartSheet({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTangentMode("parallel_to")}
+                    onClick={() => {
+                      closeKeypad();
+                      setTangentMode("parallel_to");
+                    }}
                     className={`khmer-safe min-h-[38px] rounded-lg px-2 text-xs font-bold transition-colors ${
                       tangentMode === "parallel_to"
                         ? "bg-[var(--fh-cta-bg)] text-[var(--fh-cta-fg)]"
@@ -814,35 +907,35 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-x0"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamAbscissa}
                   </label>
-                  <input
-                    id="fs-param-x0"
-                    type="text"
-                    value={x0}
-                    onChange={(e) => setX0(e.target.value)}
-                    placeholder="0"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "tan-x0",
+                    x0,
+                    setX0,
+                    "0",
+                    t.fsParamAbscissa,
+                    "fs-param-x0"
+                  )}
                 </div>
               ) : (
                 <div>
                   <label
                     htmlFor="fs-param-slope"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamSlope}
                   </label>
-                  <input
-                    id="fs-param-slope"
-                    type="text"
-                    value={slopeOrLine}
-                    onChange={(e) => setSlopeOrLine(e.target.value)}
-                    placeholder="2  or  y = 2x + 1"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "tan-slope",
+                    slopeOrLine,
+                    setSlopeOrLine,
+                    "2  or  y = 2x + 1",
+                    t.fsParamSlope,
+                    "fs-param-slope"
+                  )}
                 </div>
               )}
             </div>
@@ -854,32 +947,34 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-a"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamIntervalA}
                   </label>
-                  <input
-                    id="fs-param-a"
-                    type="text"
-                    value={ivtA}
-                    onChange={(e) => setIvtA(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "ivt-a",
+                    ivtA,
+                    setIvtA,
+                    "0",
+                    t.fsParamIntervalA,
+                    "fs-param-a"
+                  )}
                 </div>
                 <div>
                   <label
                     htmlFor="fs-param-b"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamIntervalB}
                   </label>
-                  <input
-                    id="fs-param-b"
-                    type="text"
-                    value={ivtB}
-                    onChange={(e) => setIvtB(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "ivt-b",
+                    ivtB,
+                    setIvtB,
+                    "1",
+                    t.fsParamIntervalB,
+                    "fs-param-b"
+                  )}
                 </div>
               </div>
               <label className="khmer-safe flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 text-xs font-semibold text-[var(--fh-text)]">
@@ -898,18 +993,18 @@ export function AddPartSheet({
             <div>
               <label
                 htmlFor="fs-param-points"
-                className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
               >
                 {t.fsParamPointsList}
               </label>
-              <input
-                id="fs-param-points"
-                type="text"
-                value={pointsRaw}
-                onChange={(e) => setPointsRaw(e.target.value)}
-                placeholder="0, 1, 2, -1"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-              />
+              {renderMathField(
+                "eval-points",
+                pointsRaw,
+                setPointsRaw,
+                "0, 1, 2, -1",
+                t.fsParamPointsList,
+                "fs-param-points"
+              )}
             </div>
           )}
 
@@ -949,18 +1044,18 @@ export function AddPartSheet({
                 <div>
                   <label
                     htmlFor="fs-param-deriv-expr"
-                    className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                    className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                   >
                     {t.fsParamTargetExpr}
                   </label>
-                  <input
-                    id="fs-param-deriv-expr"
-                    type="text"
-                    value={targetLatex}
-                    onChange={(e) => setTargetLatex(e.target.value)}
-                    placeholder="2x - 2"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                  />
+                  {renderMathField(
+                    "deriv-expr",
+                    targetLatex,
+                    setTargetLatex,
+                    "2x - 2",
+                    t.fsParamTargetExpr,
+                    "fs-param-deriv-expr"
+                  )}
                 </div>
               )}
             </div>
@@ -971,18 +1066,18 @@ export function AddPartSheet({
               <div>
                 <label
                   htmlFor="fs-param-asym-line"
-                  className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]"
+                  className="khmer-safe block text-xs font-bold leading-normal text-[var(--fh-muted)]"
                 >
                   {t.fsParamLineEq}
                 </label>
-                <input
-                  id="fs-param-asym-line"
-                  type="text"
-                  value={lineLatex}
-                  onChange={(e) => setLineLatex(e.target.value)}
-                  placeholder="y = x + 1"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-3 font-mono text-sm text-[var(--fh-text)] focus:border-[var(--fh-cta-bg)] focus:outline-none"
-                />
+                {renderMathField(
+                  "asym-line",
+                  lineLatex,
+                  setLineLatex,
+                  "y = x + 1",
+                  t.fsParamLineEq,
+                  "fs-param-asym-line"
+                )}
               </div>
               <div>
                 <span className="khmer-safe block text-xs font-bold text-[var(--fh-muted)]">
@@ -1024,20 +1119,34 @@ export function AddPartSheet({
           <div className="mt-1 flex items-center gap-2 border-t border-[var(--fh-border)] pt-3">
             <button
               type="button"
-              onClick={onClose}
-              className="khmer-safe min-h-[44px] flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-canvas)]"
+              onClick={handleClose}
+              className="khmer-safe min-h-[44px] flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 text-sm font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-canvas)]"
             >
               {t.fsSheetCancel}
             </button>
             <button
               type="submit"
-              className="khmer-safe min-h-[44px] flex-1 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
+              className="khmer-safe min-h-[44px] flex-1 rounded-xl bg-[var(--fh-cta-bg)] px-4 text-sm font-bold leading-normal text-[var(--fh-cta-fg)] transition-opacity hover:opacity-90"
             >
               {t.fsSheetAddConfirm}
             </button>
           </div>
         </form>
       </div>
-    </div>
+      </div>
+
+      {/* Shared Calculator Keypad docked above the modal when editing sheet math fields */}
+      <SmartDockedKeypad
+        mode={isOpen && activeFieldId ? "math" : null}
+        lastMode="math"
+        zIndexClass="z-[60]"
+        language={language}
+        onInsertMath={handleKeypadInsert}
+        onMathCommand={handleKeypadCommand}
+        onClearMath={handleKeypadClear}
+        onInsertDomainToken={() => {}}
+        onDone={closeKeypad}
+      />
+    </>
   );
 }

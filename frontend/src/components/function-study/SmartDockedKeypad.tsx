@@ -13,6 +13,7 @@ interface SmartDockedKeypadProps {
   mode: DockKeypadMode;
   lastMode: "math" | "domain";
   variant?: DockKeypadVariant;
+  zIndexClass?: string;
   language: Language;
   onInsertMath: (template: string) => void;
   onMathCommand: (cmd: MathEditCommand) => void;
@@ -173,6 +174,7 @@ export function SmartDockedKeypad({
   mode,
   lastMode,
   variant = "default",
+  zIndexClass = "z-40",
   language,
   onInsertMath,
   onMathCommand,
@@ -193,7 +195,7 @@ export function SmartDockedKeypad({
   return (
     <div
       aria-hidden={!isOpen}
-      className={`fs-dock-tray fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-[#FFFFFF]/98 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md dark:border-[#232327] dark:bg-[#0C0C0E]/98 dark:shadow-none ${
+      className={`fs-dock-tray fixed inset-x-0 bottom-0 ${zIndexClass} border-t border-[#E2E8F0] bg-[#FFFFFF]/98 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md dark:border-[#232327] dark:bg-[#0C0C0E]/98 dark:shadow-none ${
         isOpen ? "fs-dock-tray-open pointer-events-auto" : "pointer-events-none"
       }`}
     >
