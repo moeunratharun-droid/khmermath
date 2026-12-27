@@ -598,7 +598,11 @@ export const FunctionStudyWorkspace = forwardRef<
           hideHeader
         />
         {response.plot_data && response.plot_data.curves.length > 0 && (
-          <FunctionGraph plotData={response.plot_data} language={language} />
+          <FunctionGraph
+            plotData={response.plot_data}
+            results={response.results}
+            language={language}
+          />
         )}
       </div>
     );

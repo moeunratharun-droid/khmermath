@@ -51,6 +51,7 @@
 - **UI Polish — Phase 2:**
   - [x] Graph zoom, pan, and smart auto-framing (`FunctionGraph` & `ConicGraphSvg` with desktop wheel/drag, mobile pinch/pan, dynamic ticks, and `+`/`−`/Reset controls)
   - [x] `f(x) = k` root discussion logic
+  - [x] `f(x) = k` (3/3) Graph line & intersections
   - [x] BacII asymptote / tangent line changes
   - [x] Function Study "Given" / method tab cleanup
   - [x] OCR scan preview

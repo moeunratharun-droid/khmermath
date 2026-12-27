@@ -2,7 +2,12 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { Language } from "@/types/solver";
-import type { PlotData, PlotLine, PlotPoint } from "@/types/functionStudy";
+import type {
+  PlotData,
+  PlotLine,
+  PlotPoint,
+  StudyTaskResult,
+} from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import {
   computeNiceTicks,
@@ -13,16 +18,20 @@ import {
 import {
   buildLineLabelAnchors,
   clipLineToViewport,
+  findHorizontalIntersections,
   formatOverlayLabel,
+  parseSimpleLatexNumber,
   placeOverlayLabels,
   type LabelCandidateGroup,
   type OverlayPoint,
+  type RootDiscussionCriticalValue,
 } from "@/lib/graphOverlays";
 import { useGraphPanZoom } from "@/lib/useGraphPanZoom";
 import { MathDisplay } from "@/components/MathDisplay";
 
 interface FunctionGraphProps {
   plotData: PlotData;
+  results?: StudyTaskResult[];
   language: Language;
 }
 
@@ -62,7 +71,11 @@ function formatMarkerOverlayLabel(
   return coords;
 }
 
-export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
+export function FunctionGraph({
+  plotData,
+  results,
+  language,
+}: FunctionGraphProps) {
   const t = UI_STRINGS[language];
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -71,6 +84,10 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
   const [showAsymptotes, setShowAsymptotes] = useState(true);
   const [showTangents, setShowTangents] = useState(true);
   const [showMarkers, setShowMarkers] = useState(true);
+  const [showKLine, setShowKLine] = useState(true);
+  const [kState, setKState] = useState<{ key: string; value: number } | null>(
+    null
+  );
   const [traceEnabled, setTraceEnabled] = useState(false);
   const [traceIndex, setTraceIndex] = useState<number>(0);
 
@@ -181,6 +198,138 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
 
   const { xMin, xMax, yMin, yMax } = viewport;
 
+  // Extract `f(x) = k` root-discussion configuration only when a solved root_discussion task exists
+  const rootDiscussionConfig = useMemo(() => {
+    if (!results || results.length === 0) return null;
+    const task = results.find(
+      (r) => r.type === "root_discussion" && r.status === "solved"
+    );
+    if (!task) return null;
+
+    const rawParam =
+      task.data && typeof task.data.param_name === "string"
+        ? task.data.param_name.trim()
+        : "";
+    const paramName = rawParam || "k";
+
+    const crits: RootDiscussionCriticalValue[] = [];
+    const addCrit = (val: number, label: string) => {
+      if (!Number.isFinite(val)) return;
+      if (crits.some((c) => Math.abs(c.value - val) < 1e-3)) return;
+      crits.push({ value: val, label });
+    };
+
+    const rawCritLatex = task.data?.critical_y_latex;
+    if (Array.isArray(rawCritLatex)) {
+      for (const item of rawCritLatex) {
+        if (typeof item !== "string") continue;
+        const parsed = parseSimpleLatexNumber(item);
+        if (parsed !== null) {
+          addCrit(parsed, formatOverlayLabel(item) || formatTickNumber(parsed));
+        }
+      }
+    }
+
+    const extremaPoints: OverlayPoint[] = [];
+    for (const mk of plotData.markers) {
+      if (mk.kind === "extremum" && Number.isFinite(mk.x) && Number.isFinite(mk.y)) {
+        extremaPoints.push({ x: mk.x, y: mk.y });
+        addCrit(
+          mk.y,
+          formatOverlayLabel(mk.y_latex) || formatTickNumber(mk.y)
+        );
+      }
+    }
+
+    const verticalAsymptotes: number[] = [];
+    for (const asym of plotData.asymptotes) {
+      if (
+        asym.kind === "vertical_asymptote" &&
+        typeof asym.x_const === "number" &&
+        Number.isFinite(asym.x_const)
+      ) {
+        verticalAsymptotes.push(asym.x_const);
+      } else if (
+        asym.kind === "horizontal_asymptote" &&
+        typeof asym.intercept === "number" &&
+        Number.isFinite(asym.intercept)
+      ) {
+        addCrit(asym.intercept, formatTickNumber(asym.intercept));
+      }
+    }
+
+    crits.sort((a, b) => a.value - b.value);
+
+    // Compute sensible slider range around initial viewport & critical values
+    let minBound = initialViewport.yMin;
+    let maxBound = initialViewport.yMax;
+    for (const c of crits) {
+      if (c.value - 1 < minBound) minBound = c.value - 1;
+      if (c.value + 1 > maxBound) maxBound = c.value + 1;
+    }
+    const sliderMin = Math.floor(minBound * 10) / 10;
+    const sliderMax = Math.ceil(maxBound * 10) / 10;
+    const span = Math.max(1, sliderMax - sliderMin);
+    const sliderStep = span <= 12 ? 0.05 : span <= 30 ? 0.1 : 0.25;
+
+    let defaultK = 0;
+    if (crits.length >= 2) {
+      defaultK = Math.round(((crits[0].value + crits[1].value) / 2) * 100) / 100;
+    } else if (crits.length === 1) {
+      const candidate = Math.round((crits[0].value + 1) * 100) / 100;
+      defaultK = candidate <= sliderMax - 0.5 ? candidate : crits[0].value;
+    } else if (0 < sliderMin || 0 > sliderMax) {
+      defaultK = Math.round(((sliderMin + sliderMax) / 2) * 100) / 100;
+    }
+
+    return {
+      paramName,
+      criticalValues: crits,
+      extremaPoints,
+      verticalAsymptotes,
+      sliderMin,
+      sliderMax,
+      sliderStep,
+      defaultK,
+      key: `${paramName}:${plotData.x_min}:${plotData.x_max}:${primaryCurve?.latex ?? ""}`,
+    };
+  }, [
+    results,
+    plotData.markers,
+    plotData.asymptotes,
+    plotData.x_min,
+    plotData.x_max,
+    initialViewport.yMin,
+    initialViewport.yMax,
+    primaryCurve?.latex,
+  ]);
+
+  const kValue = rootDiscussionConfig
+    ? kState && kState.key === rootDiscussionConfig.key
+      ? kState.value
+      : rootDiscussionConfig.defaultK
+    : 0;
+
+  const setKValue = (next: number) => {
+    if (!rootDiscussionConfig || !Number.isFinite(next)) return;
+    setKState({ key: rootDiscussionConfig.key, value: next });
+  };
+
+  const kIntersections = useMemo(() => {
+    if (!rootDiscussionConfig || !primaryCurve) return [];
+    return findHorizontalIntersections(primaryCurve.segments, kValue, {
+      verticalAsymptotes: rootDiscussionConfig.verticalAsymptotes,
+      extrema: rootDiscussionConfig.extremaPoints,
+      maxSegmentJump: (initialViewport.yMax - initialViewport.yMin) * 0.9,
+    });
+  }, [
+    rootDiscussionConfig,
+    primaryCurve,
+    kValue,
+    initialViewport.yMax,
+    initialViewport.yMin,
+  ]);
+
   // Flatten primary curve points for smooth trace slider within current view
   const traceSamples = useMemo(() => {
     if (!primaryCurve) return [];
@@ -223,7 +372,32 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
       p0: OverlayPoint;
       p1: OverlayPoint;
     }> = [];
+    let clippedKLine: { p0: OverlayPoint; p1: OverlayPoint } | null = null;
     const candidateGroups: LabelCandidateGroup[] = [];
+
+    if (rootDiscussionConfig && showKLine) {
+      const seg = clipLineToViewport(
+        {
+          kind: "horizontal_asymptote",
+          label: `y = ${rootDiscussionConfig.paramName}`,
+          latex: `y = ${rootDiscussionConfig.paramName}`,
+          slope: 0,
+          intercept: kValue,
+        },
+        viewport
+      );
+      if (seg) {
+        const p0 = { x: mapX(seg[0].x), y: mapY(seg[0].y) };
+        const p1 = { x: mapX(seg[1].x), y: mapY(seg[1].y) };
+        clippedKLine = { p0, p1 };
+        const kLabelText = `y = ${rootDiscussionConfig.paramName} = ${formatTickNumber(kValue)}`;
+        candidateGroups.push({
+          id: "k-line",
+          text: kLabelText,
+          anchors: buildLineLabelAnchors(p0, p1, "horizontal_asymptote"),
+        });
+      }
+    }
 
     if (showAsymptotes) {
       plotData.asymptotes.forEach((asym, idx) => {
@@ -299,13 +473,17 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
     return {
       clippedAsymptotes,
       clippedTangents,
+      clippedKLine,
       labelById,
     };
   }, [
+    kValue,
     plotData.asymptotes,
     plotData.markers,
     plotData.tangents,
+    rootDiscussionConfig,
     showAsymptotes,
+    showKLine,
     showMarkers,
     showTangents,
     viewport,
@@ -447,6 +625,22 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
             >
               <span className="h-2 w-2 rounded-full border-2 border-[var(--fh-text)] bg-[var(--fh-surface)]" />
               <span>{t.fsGraphPointsLayer}</span>
+            </button>
+          )}
+
+          {rootDiscussionConfig && (
+            <button
+              type="button"
+              onClick={() => setShowKLine((v) => !v)}
+              aria-pressed={showKLine}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors sm:min-h-[36px] ${
+                showKLine
+                  ? "border-[#E11D48] bg-[var(--fh-elevated)] text-[var(--fh-text)] dark:border-[#FFFFFF]"
+                  : "border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-muted)] opacity-60"
+              }`}
+            >
+              <span className="w-3 border-t-2 border-dotted border-[#E11D48] dark:border-[#FFFFFF]" />
+              <MathDisplay latex={`y = ${rootDiscussionConfig.paramName}`} />
             </button>
           )}
 
@@ -800,6 +994,86 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
               primaryCurve &&
               renderSegments(primaryCurve.segments, "var(--fh-cta-bg)", 2.5)}
 
+            {/* Interactive y = k Horizontal Line + Intersection Markers */}
+            {rootDiscussionConfig && showKLine && overlayLayout.clippedKLine && (
+              <g>
+                <line
+                  x1={overlayLayout.clippedKLine.p0.x}
+                  y1={overlayLayout.clippedKLine.p0.y}
+                  x2={overlayLayout.clippedKLine.p1.x}
+                  y2={overlayLayout.clippedKLine.p1.y}
+                  className="stroke-[#E11D48] dark:stroke-[#FFFFFF]"
+                  strokeWidth="1.9"
+                  strokeDasharray="8 3 2 3"
+                >
+                  <title>{`y = ${rootDiscussionConfig.paramName} = ${formatTickNumber(kValue)}`}</title>
+                </line>
+                {(() => {
+                  const lbl = overlayLayout.labelById.get("k-line");
+                  if (!lbl) return null;
+                  return (
+                    <g pointerEvents="none">
+                      <rect
+                        x={lbl.x}
+                        y={lbl.y}
+                        width={lbl.width}
+                        height={lbl.height}
+                        rx="4"
+                        fill="var(--fh-surface)"
+                        fillOpacity="0.94"
+                        className="stroke-[#E11D48]/60 dark:stroke-[#FFFFFF]/65"
+                        strokeWidth="0.9"
+                      />
+                      <text
+                        x={lbl.textX}
+                        y={lbl.textY}
+                        textAnchor="middle"
+                        className="fill-[#E11D48] dark:fill-[#FFFFFF]"
+                        fontSize="9.5"
+                        fontWeight="700"
+                      >
+                        {lbl.text}
+                      </text>
+                    </g>
+                  );
+                })()}
+                {kIntersections.map((pt, idx) => {
+                  if (
+                    pt.x < xMin ||
+                    pt.x > xMax ||
+                    pt.y < yMin ||
+                    pt.y > yMax
+                  ) {
+                    return null;
+                  }
+                  const cx = toSvgX(pt.x);
+                  const cy = toSvgY(pt.y);
+                  return (
+                    <g key={`k-int-${idx}`}>
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r="7"
+                        fill="none"
+                        className="stroke-[#E11D48]/35 dark:stroke-[#FFFFFF]/40"
+                        strokeWidth="1.5"
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r="4.6"
+                        className="fill-[#E11D48] dark:fill-[#FFFFFF]"
+                        stroke="var(--fh-surface)"
+                        strokeWidth="2"
+                      >
+                        <title>{`(${formatTickNumber(pt.x)}, ${formatTickNumber(pt.y)})`}</title>
+                      </circle>
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
             {/* Key Markers (with BacII horizontal tangent ticks at extrema & distinct tangency dots) */}
             {showMarkers &&
               plotData.markers.map((mk, idx) => {
@@ -956,6 +1230,91 @@ export function FunctionGraph({ plotData, language }: FunctionGraphProps) {
                 />
               </div>
             ))}
+        </div>
+      )}
+
+      {/* Interactive y = k Root Discussion Control Bar (only when root_discussion task is present) */}
+      {rootDiscussionConfig && (
+        <div className="border-t border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+              {language === "km"
+                ? `បន្ទាត់ y = ${rootDiscussionConfig.paramName}`
+                : `Line y = ${rootDiscussionConfig.paramName}`}
+            </span>
+            <div className="khmer-safe inline-flex items-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-2.5 py-1 text-xs font-bold text-[var(--fh-text)]">
+              <span className="tabular-nums">
+                {`${rootDiscussionConfig.paramName} = ${
+                  Number.isInteger(kValue)
+                    ? kValue.toFixed(1)
+                    : formatTickNumber(kValue)
+                }`}
+              </span>
+              <span aria-hidden="true">→</span>
+              <span className="text-[#E11D48] dark:text-[#FFFFFF]">
+                {language === "km"
+                  ? `${kIntersections.length} ឫស`
+                  : `${kIntersections.length} ${
+                      kIntersections.length === 1 ? "root" : "roots"
+                    }`}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-1.5 flex items-center gap-3">
+            <span className="text-[11px] font-medium tabular-nums text-[var(--fh-muted)]">
+              {formatTickNumber(rootDiscussionConfig.sliderMin)}
+            </span>
+            <input
+              type="range"
+              min={rootDiscussionConfig.sliderMin}
+              max={rootDiscussionConfig.sliderMax}
+              step={rootDiscussionConfig.sliderStep}
+              value={Math.min(
+                Math.max(kValue, rootDiscussionConfig.sliderMin),
+                rootDiscussionConfig.sliderMax
+              )}
+              onChange={(e) => {
+                setShowKLine(true);
+                setKValue(Number(e.target.value));
+              }}
+              aria-label={
+                language === "km"
+                  ? `តម្លៃ ${rootDiscussionConfig.paramName}`
+                  : `Value of ${rootDiscussionConfig.paramName}`
+              }
+              className="h-2 min-h-[44px] flex-1 cursor-pointer accent-[#0075ff] dark:accent-[#ffffff]"
+            />
+            <span className="text-[11px] font-medium tabular-nums text-[var(--fh-muted)]">
+              {formatTickNumber(rootDiscussionConfig.sliderMax)}
+            </span>
+          </div>
+
+          {rootDiscussionConfig.criticalValues.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {rootDiscussionConfig.criticalValues.map((cv, idx) => {
+                const isActive = Math.abs(kValue - cv.value) <= 1e-3 && showKLine;
+                return (
+                  <button
+                    key={`crit-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setShowKLine(true);
+                      setKValue(cv.value);
+                    }}
+                    aria-pressed={isActive}
+                    className={`khmer-safe inline-flex min-h-[40px] items-center rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors sm:min-h-[34px] ${
+                      isActive
+                        ? "border-[#0075ff] bg-[#0075ff] text-white dark:border-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
+                        : "border-[var(--fh-border)] bg-[var(--fh-elevated)] text-[var(--fh-text)] hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+                    }`}
+                  >
+                    {`${rootDiscussionConfig.paramName} = ${cv.label}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

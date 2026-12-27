@@ -416,3 +416,237 @@ export function placeOverlayLabels(
 
   return placed;
 }
+
+export interface HorizontalIntersectionOptions {
+  /** Known vertical asymptote x-positions; never interpolate across them. */
+  verticalAsymptotes?: number[];
+  /** Known removable holes `(x, y)`; exclude crossings at these points. */
+  holes?: OverlayPoint[];
+  /** Known local extrema `(x, y)` so tangent touches at `y = k` are preserved despite discrete sampling. */
+  extrema?: OverlayPoint[];
+  /** Tolerance for treating a sample point as lying directly on `y = k`. Default `1e-4`. */
+  yTolerance?: number;
+  /** Minimum x-spacing to keep two crossings distinct. Default `0.02`. */
+  dedupeXTolerance?: number;
+  /** Optional vertical jump guard within a single segment (safety net for unsplit discontinuities). */
+  maxSegmentJump?: number;
+  /** X-distance tolerance for excluding a removable hole. Default `0.08`. */
+  holeXTolerance?: number;
+  /** Y-distance tolerance for excluding a removable hole. Default `0.08`. */
+  holeYTolerance?: number;
+}
+
+/**
+ * Find all real intersection points `(x, k)` between a plotted curve's sampled
+ * segments and the horizontal line `y = k`.
+ *
+ * Pure & deterministic:
+ *  - Never interpolates across segment boundaries, vertical asymptotes, or large jumps.
+ *  - Excludes removable holes `(x_hole, y_hole)`.
+ *  - Deduplicates near-identical crossings (e.g., exact sample hits or local extrema touches).
+ */
+export function findHorizontalIntersections(
+  segments: ReadonlyArray<ReadonlyArray<OverlayPoint>>,
+  k: number,
+  options: HorizontalIntersectionOptions = {}
+): OverlayPoint[] {
+  if (!Number.isFinite(k) || !Array.isArray(segments) || segments.length === 0) {
+    return [];
+  }
+
+  const verticalAsymptotes = (options.verticalAsymptotes ?? []).filter(Number.isFinite);
+  const holes = (options.holes ?? []).filter(
+    (h) => Number.isFinite(h.x) && Number.isFinite(h.y)
+  );
+  const extrema = (options.extrema ?? []).filter(
+    (ex) => Number.isFinite(ex.x) && Number.isFinite(ex.y)
+  );
+  const yTol = options.yTolerance ?? 1e-4;
+  const dedupeXTol = options.dedupeXTolerance ?? 0.02;
+  const maxJump =
+    typeof options.maxSegmentJump === "number" && Number.isFinite(options.maxSegmentJump)
+      ? options.maxSegmentJump
+      : null;
+  const holeXTol = options.holeXTolerance ?? 0.08;
+  const holeYTol = options.holeYTolerance ?? 0.08;
+
+  const rawXs: number[] = [];
+
+  for (const seg of segments) {
+    if (!Array.isArray(seg) || seg.length === 0) continue;
+
+    // Single-point segment check
+    if (seg.length === 1) {
+      const p = seg[0];
+      if (Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.y - k) <= yTol) {
+        rawXs.push(p.x);
+      }
+      continue;
+    }
+
+    for (let i = 0; i < seg.length - 1; i++) {
+      const p0 = seg[i];
+      const p1 = seg[i + 1];
+      if (
+        !Number.isFinite(p0.x) ||
+        !Number.isFinite(p0.y) ||
+        !Number.isFinite(p1.x) ||
+        !Number.isFinite(p1.y)
+      ) {
+        continue;
+      }
+
+      const d0 = p0.y - k;
+      const d1 = p1.y - k;
+
+      // Exact/near-exact hits on sample points
+      if (Math.abs(d0) <= yTol) {
+        rawXs.push(p0.x);
+      }
+      if (Math.abs(d1) <= yTol) {
+        rawXs.push(p1.x);
+      }
+
+      // Skip interpolation if a vertical asymptote lies between p0.x and p1.x
+      const xLo = Math.min(p0.x, p1.x);
+      const xHi = Math.max(p0.x, p1.x);
+      const crossesVA = verticalAsymptotes.some(
+        (va) => va >= xLo - 1e-7 && va <= xHi + 1e-7
+      );
+      if (crossesVA) {
+        continue;
+      }
+
+      // Skip interpolation across extreme vertical discontinuity jumps
+      if (maxJump !== null && Math.abs(p1.y - p0.y) > maxJump) {
+        continue;
+      }
+
+      // Strict sign change -> linear interpolation
+      if ((d0 < -yTol && d1 > yTol) || (d0 > yTol && d1 < -yTol)) {
+        const denom = d1 - d0;
+        if (Math.abs(denom) > EPS) {
+          const t = -d0 / denom;
+          if (t >= 0 && t <= 1) {
+            rawXs.push(p0.x + t * (p1.x - p0.x));
+          }
+        }
+      }
+    }
+  }
+
+  // Include exact local extrema touches when `k` sits right on an extremum level
+  for (const ex of extrema) {
+    if (Math.abs(ex.y - k) <= Math.max(yTol, 1e-3)) {
+      rawXs.push(ex.x);
+    }
+  }
+
+  // Exclude removable holes `(x_hole, y_hole)`
+  const filteredXs = rawXs.filter(
+    (xCross) =>
+      !holes.some(
+        (h) =>
+          Math.abs(xCross - h.x) <= holeXTol && Math.abs(k - h.y) <= holeYTol
+      )
+  );
+
+  if (filteredXs.length === 0) return [];
+
+  // Sort ascending and deduplicate clusters within `dedupeXTol`
+  filteredXs.sort((a, b) => a - b);
+
+  const merged: OverlayPoint[] = [];
+  let clusterSum = filteredXs[0];
+  let clusterCount = 1;
+  let clusterLast = filteredXs[0];
+
+  for (let i = 1; i < filteredXs.length; i++) {
+    const xVal = filteredXs[i];
+    if (xVal - clusterLast <= dedupeXTol) {
+      clusterSum += xVal;
+      clusterCount += 1;
+      clusterLast = xVal;
+    } else {
+      merged.push({ x: clusterSum / clusterCount, y: k });
+      clusterSum = xVal;
+      clusterCount = 1;
+      clusterLast = xVal;
+    }
+  }
+  merged.push({ x: clusterSum / clusterCount, y: k });
+
+  return merged;
+}
+
+export interface RootDiscussionCriticalValue {
+  value: number;
+  label: string;
+}
+
+/**
+ * Safely parse simple MoEYS LaTeX numeric constants (integers, decimals, fractions,
+ * `e`, `\pi`, `\sqrt{n}`) into a finite JS number without `eval`.
+ */
+export function parseSimpleLatexNumber(raw: string): number | null {
+  if (!raw || typeof raw !== "string") return null;
+  let s = raw
+    .trim()
+    .replace(/\\(?:displaystyle|left|right|quad|qquad|,|;|:|!)/g, "")
+    .replace(/−/g, "-")
+    .replace(/\s+/g, "");
+
+  if (!s || /\\infty|∞|x|y|k|m/i.test(s.replace(/\\pi/g, "").replace(/\\sqrt/g, "").replace(/\\frac/g, ""))) {
+    // Allow standalone `e` or `e^n`, reject arbitrary variables
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|e(?:\^\{?[+-]?\d+\}?)?)$/.test(s)) {
+      // Continue below only for known LaTeX constructs
+      if (!/^[-+]?(?:\\frac\{[^{}]+\}\{[^{}]+\}|\\sqrt\{[^{}]+\}|\\pi|\d+(?:\.\d+)?)$/.test(s)) {
+        return null;
+      }
+    }
+  }
+
+  let sign = 1;
+  if (s.startsWith("-")) {
+    sign = -1;
+    s = s.slice(1);
+  } else if (s.startsWith("+")) {
+    s = s.slice(1);
+  }
+
+  // Plain number
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) ? sign * n : null;
+  }
+
+  // Exact constants `e`, `\pi`
+  if (s === "e") return sign * Math.E;
+  if (s === "\\pi") return sign * Math.PI;
+
+  // `e^n` or `e^{n}`
+  const expMatch = s.match(/^e\^\{?([+-]?\d+(?:\.\d+)?)\}?$/);
+  if (expMatch) {
+    const p = Number(expMatch[1]);
+    return Number.isFinite(p) ? sign * Math.exp(p) : null;
+  }
+
+  // `\sqrt{n}`
+  const sqrtMatch = s.match(/^\\sqrt\{(\d+(?:\.\d+)?)\}$/);
+  if (sqrtMatch) {
+    const inner = Number(sqrtMatch[1]);
+    return Number.isFinite(inner) && inner >= 0 ? sign * Math.sqrt(inner) : null;
+  }
+
+  // `\frac{num}{den}`
+  const fracMatch = s.match(/^\\frac\{([^{}]+)\}\{([^{}]+)\}$/);
+  if (fracMatch) {
+    const num = parseSimpleLatexNumber(fracMatch[1]);
+    const den = parseSimpleLatexNumber(fracMatch[2]);
+    if (num !== null && den !== null && Math.abs(den) > EPS) {
+      return sign * (num / den);
+    }
+  }
+
+  return null;
+}
