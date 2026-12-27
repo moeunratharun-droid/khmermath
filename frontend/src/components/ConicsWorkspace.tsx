@@ -35,6 +35,7 @@ import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
 import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 import { useSwipeTabs } from "@/lib/useSwipeNavigation";
+import type { NewHistoryEntryInput } from "@/lib/solveHistory";
 import {
   VisualMathField,
   type MathEditCommand,
@@ -46,12 +47,14 @@ import { ConicGraphSvg } from "@/components/ConicGraphSvg";
 export interface ConicsWorkspaceHandle {
   insertLatex: (latex: string) => void;
   resetSolutionView: () => void;
+  restoreHistorySnapshot: (payload: Record<string, unknown>) => void;
 }
 
 interface ConicsWorkspaceProps {
   language: Language;
   conicType: ConicType;
   onConicTypeChange: (next: ConicType) => void;
+  onSolvedHistory?: (entry: NewHistoryEntryInput) => void;
 }
 
 type ConicEntryTab = "manual" | "scan";
@@ -197,7 +200,10 @@ const CONIC_OPTION_CLASS = "bg-[var(--fh-surface)] text-[var(--fh-text)]";
 export const ConicsWorkspace = forwardRef<
   ConicsWorkspaceHandle,
   ConicsWorkspaceProps
->(function ConicsWorkspace({ language, conicType, onConicTypeChange }, ref) {
+>(function ConicsWorkspace(
+  { language, conicType, onConicTypeChange, onSolvedHistory },
+  ref
+) {
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<ConicEntryTab>("manual");
@@ -367,6 +373,36 @@ export const ConicsWorkspace = forwardRef<
       setSolution(null);
       setErrorMessage(null);
       setEntryTab("manual");
+      setIsQuestionPickerOpen(false);
+    },
+    restoreHistorySnapshot(payload: Record<string, unknown>) {
+      closeKeypad();
+      if (
+        payload.conicType === "parabola" ||
+        payload.conicType === "ellipse" ||
+        payload.conicType === "hyperbola"
+      ) {
+        onConicTypeChange(payload.conicType);
+      }
+      if (typeof payload.equation === "string") {
+        setEquation(payload.equation);
+      }
+      if (payload.inputMode === "equation" || payload.inputMode === "conditions") {
+        setInputMode(payload.inputMode);
+      }
+      if (
+        payload.manualSubMode === "analyze" ||
+        payload.manualSubMode === "construct"
+      ) {
+        setManualSubMode(payload.manualSubMode);
+      }
+      if (payload.solution && typeof payload.solution === "object") {
+        setSolution(payload.solution as ConicSolveResponse);
+      } else {
+        setSolution(null);
+      }
+      setEntryTab("manual");
+      setErrorMessage(null);
       setIsQuestionPickerOpen(false);
     },
   }));
@@ -1012,6 +1048,34 @@ export const ConicsWorkspace = forwardRef<
     }
 
     setSolution(apiRes.data);
+    const conicTitle =
+      equation.trim() ||
+      apiRes.data.standard_equation_latex ||
+      conicType;
+    onSolvedHistory?.({
+      mode: "conics",
+      titleLatex: conicTitle,
+      titleText: conicTitle,
+      subtitleKm:
+        conicType === "parabola"
+          ? "ប៉ារ៉ាបូល"
+          : conicType === "ellipse"
+            ? "អេលីប"
+            : "អ៊ីពែបូល",
+      subtitleEn:
+        conicType === "parabola"
+          ? "Parabola"
+          : conicType === "ellipse"
+            ? "Ellipse"
+            : "Hyperbola",
+      payload: {
+        conicType,
+        equation,
+        inputMode,
+        manualSubMode,
+        solution: apiRes.data,
+      },
+    });
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }

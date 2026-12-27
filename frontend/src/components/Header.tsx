@@ -20,6 +20,8 @@ interface HeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenFormulas: () => void;
+  onOpenHistory: () => void;
+  historyCount?: number;
   onLogoClick?: () => void;
   appMode: AppMode;
   onAppModeChange: (mode: AppMode) => void;
@@ -268,6 +270,8 @@ export function Header({
   theme,
   onToggleTheme,
   onOpenFormulas,
+  onOpenHistory,
+  historyCount = 0,
   onLogoClick,
   appMode,
   onAppModeChange,
@@ -410,8 +414,37 @@ export function Header({
           />
         </div>
 
-        {/* Right: Exactly 2 Borderless Icons (Open-Book Formulas + ≡ Utility Menu) */}
+        {/* Right: Borderless Utility Icons (History Clock + Open-Book Formulas + ≡ Menu) */}
         <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            aria-label={language === "km" ? "ប្រវត្តិដោះស្រាយ" : "Solve History"}
+            title={language === "km" ? "ប្រវត្តិដោះស្រាយ" : "Solve History"}
+            className="relative flex h-11 w-11 items-center justify-center rounded-xl text-[var(--fh-text)] transition-opacity hover:opacity-70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:focus-visible:ring-[#ffffff]"
+          >
+            <svg
+              className="h-[19px] w-[19px]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            {historyCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
+              />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onOpenFormulas}

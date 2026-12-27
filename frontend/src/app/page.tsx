@@ -11,9 +11,19 @@ import type { Language, SolveResponse } from "@/types/solver";
 import type { AppMode } from "@/types/functionStudy";
 import { UI_STRINGS } from "@/lib/i18n";
 import { solveProblemApi, type ConicType } from "@/lib/api";
+import {
+  clearSolveHistory,
+  loadSolveHistory,
+  prependHistoryEntry,
+  removeHistoryEntry,
+  saveSolveHistory,
+  type NewHistoryEntryInput,
+  type SolveHistoryEntry,
+} from "@/lib/solveHistory";
 import { QUICK_EXAMPLES } from "@/data/mockSolutions";
 import { Header, type ThemeMode } from "@/components/Header";
 import { FormulaDrawer } from "@/components/FormulaDrawer";
+import { HistoryDrawer } from "@/components/shared/HistoryDrawer";
 import { CameraScanModal } from "@/components/CameraScanModal";
 import {
   MathInputPad,
@@ -26,7 +36,10 @@ import {
   FunctionStudyWorkspace,
   type FunctionStudyWorkspaceHandle,
 } from "@/components/function-study/FunctionStudyWorkspace";
-import { VectorWorkspace } from "@/components/VectorWorkspace";
+import {
+  VectorWorkspace,
+  type VectorWorkspaceHandle,
+} from "@/components/VectorWorkspace";
 import {
   ConicsWorkspace,
   type ConicsWorkspaceHandle,
@@ -71,14 +84,77 @@ export default function Home() {
   const [isSwitchingAction, setIsSwitchingAction] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFormulasOpen, setIsFormulasOpen] = useState<boolean>(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+  const [historyEntries, setHistoryEntries] = useState<SolveHistoryEntry[]>([]);
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
   const [showScanNotice, setShowScanNotice] = useState<boolean>(false);
   const [formulaToast, setFormulaToast] = useState<boolean>(false);
   const [inputPulse, setInputPulse] = useState<boolean>(false);
   const mathPadRef = useRef<MathInputPadHandle | null>(null);
   const fsWorkspaceRef = useRef<FunctionStudyWorkspaceHandle | null>(null);
+  const vectorWorkspaceRef = useRef<VectorWorkspaceHandle | null>(null);
   const conicsWorkspaceRef = useRef<ConicsWorkspaceHandle | null>(null);
   const complexWorkspaceRef = useRef<ComplexWorkspaceHandle | null>(null);
+
+  // Hydrate local solve history client-side only (zero SSR hydration mismatch)
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      setHistoryEntries(loadSolveHistory(window.localStorage));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const recordHistory = useCallback((entry: NewHistoryEntryInput) => {
+    setHistoryEntries((prev) => {
+      const next = prependHistoryEntry(prev, entry);
+      saveSolveHistory(window.localStorage, next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteHistory = useCallback((id: string) => {
+    setHistoryEntries((prev) => {
+      const next = removeHistoryEntry(prev, id);
+      saveSolveHistory(window.localStorage, next);
+      return next;
+    });
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    setHistoryEntries([]);
+    clearSolveHistory(window.localStorage);
+  }, []);
+
+  const handleRestoreHistory = useCallback((entry: SolveHistoryEntry) => {
+    setAppMode(entry.mode);
+    const payload = entry.payload ?? {};
+    if (entry.mode === "solve") {
+      const latex = typeof payload.latex === "string" ? payload.latex : entry.titleText;
+      setLatexInput(latex);
+      setErrorMessage(null);
+      if (payload.result && typeof payload.result === "object") {
+        setResult(payload.result as SolveResponse);
+      } else {
+        setResult(null);
+      }
+      return;
+    }
+    if (entry.mode === "function-study") {
+      fsWorkspaceRef.current?.restoreHistorySnapshot(payload);
+      return;
+    }
+    if (entry.mode === "vectors") {
+      vectorWorkspaceRef.current?.restoreHistorySnapshot(payload);
+      return;
+    }
+    if (entry.mode === "conics") {
+      conicsWorkspaceRef.current?.restoreHistorySnapshot(payload);
+      return;
+    }
+    if (entry.mode === "complex") {
+      complexWorkspaceRef.current?.restoreHistorySnapshot(payload);
+    }
+  }, []);
   const scanNoticeTimerRef = useRef<number | null>(null);
   const formulaToastTimerRef = useRef<number | null>(null);
   const inputPulseTimerRef = useRef<number | null>(null);
@@ -135,13 +211,23 @@ export default function Home() {
       try {
         const apiResponse = await solveProblemApi(trimmed);
         setResult(apiResponse);
+        if (apiResponse.status === "solved") {
+          recordHistory({
+            mode: "solve",
+            titleLatex: trimmed,
+            titleText: trimmed,
+            subtitleKm: apiResponse.topic.km,
+            subtitleEn: apiResponse.topic.en,
+            payload: { latex: trimmed, result: apiResponse },
+          });
+        }
       } catch {
         setErrorMessage(UI_STRINGS[language].networkError);
       } finally {
         setIsSolving(false);
       }
     },
-    [language]
+    [language, recordHistory]
   );
 
   const handleSelectAction = useCallback(
@@ -285,6 +371,8 @@ export default function Home() {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenFormulas={() => setIsFormulasOpen(true)}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        historyCount={historyEntries.length}
         onLogoClick={handleResetToInput}
         appMode={appMode}
         onAppModeChange={setAppMode}
@@ -385,11 +473,16 @@ export default function Home() {
           <FunctionStudyWorkspace
             ref={fsWorkspaceRef}
             language={language}
+            onSolvedHistory={recordHistory}
           />
         </div>
 
         <div className={appMode === "vectors" ? "block" : "hidden"}>
-          <VectorWorkspace language={language} />
+          <VectorWorkspace
+            ref={vectorWorkspaceRef}
+            language={language}
+            onSolvedHistory={recordHistory}
+          />
         </div>
 
         <div className={appMode === "conics" ? "block" : "hidden"}>
@@ -398,13 +491,28 @@ export default function Home() {
             language={language}
             conicType={conicType}
             onConicTypeChange={setConicType}
+            onSolvedHistory={recordHistory}
           />
         </div>
 
         <div className={appMode === "complex" ? "block" : "hidden"}>
-          <ComplexWorkspace ref={complexWorkspaceRef} language={language} />
+          <ComplexWorkspace
+            ref={complexWorkspaceRef}
+            language={language}
+            onSolvedHistory={recordHistory}
+          />
         </div>
       </main>
+
+      <HistoryDrawer
+        isOpen={isHistoryOpen}
+        language={language}
+        entries={historyEntries}
+        onClose={() => setIsHistoryOpen(false)}
+        onSelectEntry={handleRestoreHistory}
+        onDeleteEntry={handleDeleteHistory}
+        onClearAll={handleClearHistory}
+      />
 
       <FormulaDrawer
         isOpen={isFormulasOpen}

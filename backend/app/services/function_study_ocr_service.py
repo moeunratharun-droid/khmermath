@@ -45,6 +45,9 @@ from app.services.ocr_service import (
     MSG_UPSTREAM_TIMEOUT_KM,
     ConfidenceLevel,
     OcrServiceError,
+    normalize_khmer_digits_and_symbols,
+    normalize_subpart_label,
+    repair_common_ocr_latex,
 )
 from app.solvers.function_study.schemas import (
     MAX_HINTS_PER_REQUEST,
@@ -278,24 +281,30 @@ def sanitize_fs_latex(
     text = _DISPLAY_STYLE_RE.sub("", text)
     text = re.sub(r"\\limits(?![A-Za-z])", "", text)
 
-    # 4. Remove Khmer `\text{...}` leftovers and bare Khmer prose
+    # 4. Normalize Khmer digits, superscripts, and Unicode math operators
+    text = normalize_khmer_digits_and_symbols(text)
+
+    # 5. Remove Khmer `\text{...}` leftovers and bare Khmer prose
     text = _KHMER_TEXT_CMD_RE.sub(" ", text)
     text = _KHMER_CHARS_RE.sub(" ", text)
 
-    # 5. Re-strip math delimiters in case Khmer text preceded `$ ... $`
+    # 6. Re-strip math delimiters in case Khmer text preceded `$ ... $`
     text = _strip_math_delimiters(text)
 
-    # 6. Strip accidental function / derivative LHS prefixes when requested
+    # 7. Strip accidental function / derivative LHS prefixes when requested
     if strip_fn_lhs:
         text = _FN_LHS_PREFIX_RE.sub("", text).strip()
     if strip_deriv_lhs:
         text = _DERIV_LHS_PREFIX_RE.sub("", text).strip()
 
-    # 7. Strip trailing prose punctuation (preserving decimal digits inside numbers)
+    # 8. Repair common OCR fraction, function, and bracket misreads
+    text = repair_common_ocr_latex(text)
+
+    # 9. Strip trailing prose punctuation (preserving decimal digits inside numbers)
     text = _TRAILING_PUNCT_RE.sub("", text).strip()
     text = _strip_math_delimiters(text)
 
-    # 8. Collapse repeated whitespace
+    # 10. Collapse repeated whitespace
     text = re.sub(r"[ \t\r\n]+", " ", text).strip()
 
     if not text or not re.search(r"[0-9A-Za-z\\]", text):
@@ -747,7 +756,7 @@ def _sanitize_tasks(
             )
             continue
 
-        raw_label = str(item.get("label", "")).strip()[:64]
+        raw_label = normalize_subpart_label(item.get("label", ""), idx + 1)
         display_label = raw_label or f"#{idx + 1}"
         task_type = str(item.get("type", "")).strip()
 

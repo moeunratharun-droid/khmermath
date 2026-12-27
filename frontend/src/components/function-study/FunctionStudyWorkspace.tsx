@@ -25,6 +25,7 @@ import { UI_STRINGS } from "@/lib/i18n";
 import { scanFunctionStudyExercise, solveFunctionStudy } from "@/lib/api";
 import { prepareFunctionStudyImage } from "@/lib/imagePrep";
 import { useSwipeTabs } from "@/lib/useSwipeNavigation";
+import type { NewHistoryEntryInput } from "@/lib/solveHistory";
 import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
 import { UnderlineTabBar } from "@/components/UnderlineTabBar";
@@ -43,10 +44,12 @@ import {
 
 export interface FunctionStudyWorkspaceHandle {
   insertLatex: (latex: string) => void;
+  restoreHistorySnapshot: (payload: Record<string, unknown>) => void;
 }
 
 interface FunctionStudyWorkspaceProps {
   language: Language;
+  onSolvedHistory?: (entry: NewHistoryEntryInput) => void;
 }
 
 type EntryTab = "manual" | "scan";
@@ -156,7 +159,7 @@ function mapScannedTasksToBuilder(
 export const FunctionStudyWorkspace = forwardRef<
   FunctionStudyWorkspaceHandle,
   FunctionStudyWorkspaceProps
->(function FunctionStudyWorkspace({ language }, ref) {
+>(function FunctionStudyWorkspace({ language, onSolvedHistory }, ref) {
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<EntryTab>("manual");
@@ -342,6 +345,42 @@ export const FunctionStudyWorkspace = forwardRef<
           setPrimaryLatex((prev) => (prev.trim() ? `${prev} ${latex}` : latex));
           setEntryTab("manual");
         }
+        setErrorMessage(null);
+      },
+      restoreHistorySnapshot(payload: Record<string, unknown>) {
+        if (typeof payload.primaryFnName === "string") {
+          setPrimaryFnName(payload.primaryFnName);
+        }
+        if (typeof payload.primaryLatex === "string") {
+          setPrimaryLatex(payload.primaryLatex);
+        }
+        if (typeof payload.primaryDomain === "string") {
+          setPrimaryDomain(payload.primaryDomain);
+        }
+        if (typeof payload.hasAuxiliary === "boolean") {
+          setHasAuxiliary(payload.hasAuxiliary);
+        }
+        if (typeof payload.auxLatex === "string") {
+          setAuxLatex(payload.auxLatex);
+        }
+        if (typeof payload.auxDomain === "string") {
+          setAuxDomain(payload.auxDomain);
+        }
+        if (Array.isArray(payload.hints)) {
+          setHints(payload.hints as BuilderHintItem[]);
+        }
+        if (Array.isArray(payload.tasks)) {
+          setTasks(payload.tasks as BuilderTaskItem[]);
+        }
+        if (Array.isArray(payload.solvedHints)) {
+          setSolvedHints(payload.solvedHints as StudyHint[]);
+        }
+        if (payload.response && typeof payload.response === "object") {
+          setResponse(payload.response as FunctionStudyResponse);
+        } else {
+          setResponse(null);
+        }
+        setEntryTab("manual");
         setErrorMessage(null);
       },
     }),
@@ -562,6 +601,26 @@ export const FunctionStudyWorkspace = forwardRef<
 
     setResponse(apiRes.data);
     setSolvedHints(payload.hints);
+    onSolvedHistory?.({
+      mode: "function-study",
+      titleLatex: `${primaryFnName}(x) = ${primaryLatex.trim()}`,
+      titleText: `${primaryFnName}(x) = ${primaryLatex.trim()}`,
+      subtitleKm: `សិក្សាអនុគមន៍ · ${tasks.length} សំណួរ`,
+      subtitleEn: `Function Study · ${tasks.length} parts`,
+      payload: {
+        primaryFnName,
+        primaryLatex,
+        primaryDomain,
+        hasAuxiliary,
+        auxFnName,
+        auxLatex,
+        auxDomain,
+        hints,
+        tasks,
+        solvedHints: payload.hints,
+        response: apiRes.data,
+      },
+    });
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -804,7 +863,13 @@ export const FunctionStudyWorkspace = forwardRef<
             previewUrl={scanPreviewUrl}
             altText={t.fsScanHeading}
             compact
-            onReplace={() => {
+            parsedLatex={
+              primaryLatex.trim()
+                ? `${primaryFnName}(x) = ${primaryLatex.trim()}`
+                : null
+            }
+            detectedCount={tasks.length}
+            onRetake={() => {
               setScanError(null);
               setEntryTab("scan");
             }}

@@ -33,6 +33,7 @@ import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
 import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 import { useSwipeTabs } from "@/lib/useSwipeNavigation";
+import type { NewHistoryEntryInput } from "@/lib/solveHistory";
 import {
   VisualMathField,
   type MathEditCommand,
@@ -43,10 +44,12 @@ import { SmartDockedKeypad } from "@/components/function-study/SmartDockedKeypad
 export interface ComplexWorkspaceHandle {
   insertLatex: (latex: string) => void;
   resetSolutionView: () => void;
+  restoreHistorySnapshot: (payload: Record<string, unknown>) => void;
 }
 
 interface ComplexWorkspaceProps {
   language: Language;
+  onSolvedHistory?: (entry: NewHistoryEntryInput) => void;
 }
 
 type ComplexEntryTab = "manual" | "scan";
@@ -249,7 +252,7 @@ function createInitialQuestionItems(): ComplexQuestionItem[] {
 export const ComplexWorkspace = forwardRef<
   ComplexWorkspaceHandle,
   ComplexWorkspaceProps
->(function ComplexWorkspace({ language }, ref) {
+>(function ComplexWorkspace({ language, onSolvedHistory }, ref) {
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<ComplexEntryTab>("manual");
@@ -325,6 +328,24 @@ export const ComplexWorkspace = forwardRef<
       setSolution(null);
       setErrorMessage(null);
       setEntryTab("manual");
+      setIsPickerOpen(false);
+      setActiveParamType(null);
+    },
+    restoreHistorySnapshot(payload: Record<string, unknown>) {
+      if (typeof payload.rawInput === "string") {
+        setRawInput(payload.rawInput);
+      }
+      if (Array.isArray(payload.questionItems)) {
+        setQuestionItems(payload.questionItems as ComplexQuestionItem[]);
+      }
+      if (payload.solution && typeof payload.solution === "object") {
+        setSolution(payload.solution as ComplexSolveResponse);
+      } else {
+        setSolution(null);
+      }
+      setExpandedSteps({});
+      setEntryTab("manual");
+      setErrorMessage(null);
       setIsPickerOpen(false);
       setActiveParamType(null);
     },
@@ -714,6 +735,18 @@ export const ComplexWorkspace = forwardRef<
 
     setExpandedSteps({});
     setSolution(apiRes.data);
+    onSolvedHistory?.({
+      mode: "complex",
+      titleLatex: rawInput.trim(),
+      titleText: rawInput.trim(),
+      subtitleKm: `ចំនួនកុំផ្លិច · ${questionItems.length} សំណួរ`,
+      subtitleEn: `Complex · ${questionItems.length} parts`,
+      payload: {
+        rawInput,
+        questionItems,
+        solution: apiRes.data,
+      },
+    });
   }
 
   // Localize OCR notes strictly (never leak raw English text in Khmer mode)

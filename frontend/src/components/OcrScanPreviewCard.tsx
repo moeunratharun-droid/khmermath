@@ -1,6 +1,7 @@
 "use client";
 
 import type { Language } from "@/types/solver";
+import { MathDisplay } from "@/components/MathDisplay";
 
 interface OcrScanPreviewCardProps {
   language: Language;
@@ -8,15 +9,22 @@ interface OcrScanPreviewCardProps {
   altText: string;
   isScanning?: boolean;
   compact?: boolean;
+  parsedLatex?: string | null;
+  detectedCount?: number | null;
   onRetake?: () => void;
   onReplace?: () => void;
+  onEdit?: () => void;
   onRemove: () => void;
 }
 
 /**
- * Shared mobile-first OCR image preview card with safe aspect-ratio scaling
- * (`max-h-[176px]`), Retake/Replace actions, and Remove button.
- * Preserves both Light (`#ffffff` + `#0075ff`) and Dark (`#000000` monochrome) themes.
+ * Flat, clutter-free mobile-first OCR image preview strip matching the Conics /
+ * Function Study hairline layout:
+ * - Zero heavy outer box chrome
+ * - Bounded aspect-safe preview (`max-h-[124px]` compact / `max-h-[168px]` default)
+ * - Optional parsed expression & detected-items summary
+ * - Direct 40px+ touch-target actions: `ថតឡើងវិញ` (Retake), `កែប្រែ` (Edit), `លុប` (Delete)
+ * - Preserves Light (`#ffffff` + `#0075ff`) and Dark (`#000000` monochrome) themes.
  */
 export function OcrScanPreviewCard({
   language,
@@ -24,55 +32,36 @@ export function OcrScanPreviewCard({
   altText,
   isScanning = false,
   compact = false,
+  parsedLatex,
+  detectedCount,
   onRetake,
   onReplace,
+  onEdit,
   onRemove,
 }: OcrScanPreviewCardProps) {
   const isKm = language === "km";
   const labelTitle = isKm ? "រូបភាពដែលបានស្កេន" : "Scanned Image";
-  const retakeLabel = isKm ? "ថតរូបថ្មី" : "Retake";
-  const replaceLabel = isKm ? "ប្ដូររូបភាព" : "Replace";
-  const removeLabel = isKm ? "លុបរូប" : "Remove";
+  const retakeLabel = isKm ? "ថតឡើងវិញ" : "Retake";
+  const editLabel = isKm ? "កែប្រែ" : "Edit";
+  const removeLabel = isKm ? "លុប" : "Delete";
+
+  const retakeHandler = onRetake ?? onReplace;
+  const cleanLatex = (parsedLatex ?? "").trim();
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)]">
-      {/* Compact Header Strip */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--fh-border)] bg-[var(--fh-surface)] px-3 py-1.5">
-        <span className="khmer-safe min-w-0 truncate text-xs font-semibold leading-normal text-[var(--fh-muted)]">
+    <div className="flex flex-col gap-2 border-y border-[var(--fh-border)] py-2.5">
+      {/* Flat Header + Inline Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="khmer-safe min-w-0 truncate text-xs font-bold leading-normal text-[var(--fh-muted)]">
           {labelTitle}
         </span>
-        <button
-          type="button"
-          disabled={isScanning}
-          onClick={onRemove}
-          aria-label={removeLabel}
-          className="khmer-safe inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold leading-normal text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 disabled:opacity-40 dark:hover:text-red-400"
-        >
-          <span aria-hidden="true">✕</span>
-          <span>{removeLabel}</span>
-        </button>
-      </div>
 
-      {/* Bounded Aspect-Safe Image Preview */}
-      <div className="p-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={previewUrl}
-          alt={altText}
-          className={`mx-auto w-full rounded-lg object-contain ${
-            compact ? "max-h-[136px]" : "max-h-[176px]"
-          }`}
-        />
-      </div>
-
-      {/* Quick Retake / Replace Action Bar */}
-      {!isScanning && (onRetake || onReplace) && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-2">
-          {onRetake && (
+        <div className="flex shrink-0 items-center gap-1">
+          {!isScanning && retakeHandler && (
             <button
               type="button"
-              onClick={onRetake}
-              className="khmer-safe inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-1.5 text-xs font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+              onClick={retakeHandler}
+              className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold leading-normal text-[#0075ff] transition-colors hover:bg-[#0075ff]/5 active:scale-[0.98] dark:text-[#ffffff] dark:hover:bg-[#ffffff]/10"
             >
               <svg
                 className="h-3.5 w-3.5 shrink-0"
@@ -90,28 +79,57 @@ export function OcrScanPreviewCard({
               <span>{retakeLabel}</span>
             </button>
           )}
-          {onReplace && (
+
+          {!isScanning && onEdit && (
             <button
               type="button"
-              onClick={onReplace}
-              className="khmer-safe inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 py-1.5 text-xs font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
+              onClick={onEdit}
+              className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:bg-[var(--fh-elevated)] active:scale-[0.98]"
             >
-              <svg
-                className="h-3.5 w-3.5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                <circle cx="9" cy="9" r="2" />
-                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-              </svg>
-              <span>{replaceLabel}</span>
+              <span>{editLabel}</span>
             </button>
+          )}
+
+          <button
+            type="button"
+            disabled={isScanning}
+            onClick={onRemove}
+            aria-label={removeLabel}
+            className="khmer-safe inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold leading-normal text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 active:scale-[0.98] disabled:opacity-40 dark:hover:text-red-400"
+          >
+            <span aria-hidden="true">×</span>
+            <span>{removeLabel}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bounded Aspect-Safe Image Preview */}
+      <div className="overflow-hidden rounded-lg border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={previewUrl}
+          alt={altText}
+          className={`mx-auto w-full rounded object-contain ${
+            compact ? "max-h-[124px]" : "max-h-[168px]"
+          }`}
+        />
+      </div>
+
+      {/* Optional Compact Parsed Summary (expression + detected count) */}
+      {(cleanLatex || (typeof detectedCount === "number" && detectedCount > 0)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs">
+          {cleanLatex && (
+            <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 text-[var(--fh-text)]">
+              <MathDisplay
+                latex={cleanLatex}
+                className="inline-block whitespace-nowrap text-xs sm:text-sm"
+              />
+            </div>
+          )}
+          {typeof detectedCount === "number" && detectedCount > 0 && (
+            <span className="khmer-safe shrink-0 text-[11px] font-semibold leading-normal text-[var(--fh-muted)]">
+              {isKm ? `${detectedCount} សំណួរ` : `${detectedCount} detected`}
+            </span>
           )}
         </div>
       )}

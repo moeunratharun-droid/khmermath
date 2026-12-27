@@ -140,15 +140,137 @@ _DISPLAY_STYLE_RE = re.compile(
 )
 _TRAILING_PUNCT_RE = re.compile(r"(?<!\\)[.,;:។៖]+$")
 
+_KHMER_DIGIT_TRANS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
+_SUPERSCRIPT_MAP = {
+    "⁰": "0",
+    "¹": "1",
+    "²": "2",
+    "³": "3",
+    "⁴": "4",
+    "⁵": "5",
+    "⁶": "6",
+    "⁷": "7",
+    "⁸": "8",
+    "⁹": "9",
+    "⁻": "-",
+    "⁺": "+",
+}
+_SUPERSCRIPT_RUN_RE = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+")
+_BARE_FUNC_RE = re.compile(r"(?<!\\)\b(ln|sin|cos|tan|cot|log)\s*(?=[(\[0-9A-Za-z\\])")
+_FRAC_SHORTHAND_BOTH_RE = re.compile(r"\\frac\s*([0-9A-Za-z])\s*([0-9A-Za-z])(?![A-Za-z0-9{])")
+_FRAC_SHORTHAND_DEN_RE = re.compile(r"\\frac\s*(\{[^{}]+\})\s*([0-9A-Za-z])(?![A-Za-z0-9{])")
+_FRAC_SHORTHAND_NUM_RE = re.compile(r"\\frac\s*([0-9A-Za-z])\s*(\{[^{}]+\})")
+
+
+def normalize_khmer_digits_and_symbols(text: str) -> str:
+    """Normalize Khmer numerals, Unicode minus/operators, and superscripts into clean LaTeX."""
+    if not text:
+        return ""
+    out = text.translate(_KHMER_DIGIT_TRANS)
+
+    # Unicode superscripts like `x²` or `e⁻¹` -> `x^{2}`, `e^{-1}`
+    def _sup_repl(m: re.Match[str]) -> str:
+        mapped = "".join(_SUPERSCRIPT_MAP.get(ch, ch) for ch in m.group(0))
+        return f"^{{{mapped}}}"
+
+    out = _SUPERSCRIPT_RUN_RE.sub(_sup_repl, out)
+
+    # Unicode math operators -> clean ASCII / LaTeX
+    replacements = (
+        ("\u2212", "-"),  # minus sign −
+        ("\u2013", "-"),  # en dash –
+        ("\u2014", "-"),  # em dash —
+        ("×", r" \times "),
+        ("÷", r" \div "),
+        ("≤", r" \le "),
+        ("≥", r" \ge "),
+        ("≠", r" \neq "),
+        ("±", r" \pm "),
+        ("→", r" \to "),
+        ("∞", r"\infty"),
+        ("π", r"\pi"),
+    )
+    for src, dst in replacements:
+        if src in out:
+            out = out.replace(src, dst)
+
+    # Bare Unicode radical `√(x+1)` or `√2` -> `\sqrt{...}`
+    out = re.sub(r"√\s*\(([^()]+)\)", r"\\sqrt{\1}", out)
+    out = re.sub(r"√\s*([0-9A-Za-z]+)", r"\\sqrt{\1}", out)
+    return re.sub(r"[ \t]+", " ", out).strip()
+
+
+def repair_common_ocr_latex(text: str) -> str:
+    """Apply conservative regex/heuristic repairs for common OCR LaTeX misreads."""
+    if not text:
+        return ""
+    out = text
+    # Normalize fraction variants (`\dfrac`, `\tfrac` -> `\frac`)
+    out = re.sub(r"\\[dt]frac(?![A-Za-z])", r"\\frac", out)
+    # Repair `\frac12`, `\frac{x+1}2`, `\frac1{x+1}`
+    out = _FRAC_SHORTHAND_BOTH_RE.sub(r"\\frac{\1}{\2}", out)
+    out = _FRAC_SHORTHAND_DEN_RE.sub(r"\\frac\1{\2}", out)
+    out = _FRAC_SHORTHAND_NUM_RE.sub(r"\\frac{\1}\2", out)
+
+    # Ensure bare standard function names carry a LaTeX backslash (`ln(x)` -> `\ln(x)`)
+    out = _BARE_FUNC_RE.sub(r"\\\1 ", out)
+
+    # Repair unbalanced `\left` / `\right` when counts differ
+    left_count = len(re.findall(r"\\left(?![A-Za-z])", out))
+    right_count = len(re.findall(r"\\right(?![A-Za-z])", out))
+    if left_count != right_count:
+        out = re.sub(r"\\left(?=[(\[{|])", "", out)
+        out = re.sub(r"\\right(?=[)\]}|])", "", out)
+
+    # Balance small brace/parenthesis mismatches (off by 1–2) so MathLive stays editable
+    open_braces = out.count("{") - out.count("}")
+    if 0 < open_braces <= 2:
+        out += "}" * open_braces
+    elif -2 <= open_braces < 0:
+        for _ in range(-open_braces):
+            if out.endswith("}"):
+                out = out[:-1]
+
+    open_parens = out.count("(") - out.count(")")
+    if 0 < open_parens <= 2:
+        out += ")" * open_parens
+    elif -2 <= open_parens < 0:
+        for _ in range(-open_parens):
+            if out.endswith(")"):
+                out = out[:-1]
+
+    return out
+
+
+def normalize_subpart_label(raw_label: Any, fallback_index: int) -> str:
+    """
+    Normalize multi-line BacII sub-part labels (`A.1`, `1.`, `2)`, `១.`, `a)`, `2.ក.`)
+    into clean uniform labels without trailing punctuation clutter.
+    """
+    if raw_label is None:
+        return str(fallback_index)
+    s = str(raw_label).strip().translate(_KHMER_DIGIT_TRANS)
+    if not s:
+        return str(fallback_index)
+    # Strip wrapping parens like `(a)` or `(1)`
+    if len(s) >= 3 and s.startswith("(") and s.endswith(")"):
+        s = s[1:-1].strip()
+    # Strip trailing `)`, `.`, `:`, `-`, `។`
+    s = re.sub(r"[\s).:\-។]+$", "", s)
+    # Collapse internal spaces around dots (`A . 1` -> `A.1`, `2 . ក` -> `2.ក`)
+    s = re.sub(r"\s*\.\s*", ".", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:32] if s else str(fallback_index)
+
 
 def sanitize_ocr_latex(raw: str) -> str:
     """
     Deterministically clean OCR-extracted LaTeX before sending to MathLive.
 
-    Strips markdown fences, wrapping `$`/`$$`/`\\[`/`\\]`/`\\(`/`\\)`,
+    Normalizes Khmer digits & Unicode math symbols, repairs common fraction/bracket/
+    function OCR misreads, strips markdown fences, wrapping math delimiters,
     `\\displaystyle`, Khmer `\\text{...}` leftovers, leading question numbering,
-    decorative `L =` / `I =` before `\\lim`/`\\int`/`\\sum`, trailing punctuation,
-    and excess spaces.
+    decorative `L =` / `I =` before `\\lim`/`\\int`/`\\sum`, and trailing punctuation.
     """
     if not raw or not isinstance(raw, str):
         return ""
@@ -176,22 +298,28 @@ def sanitize_ocr_latex(raw: str) -> str:
     text = _DISPLAY_STYLE_RE.sub("", text)
     text = re.sub(r"\\limits(?![A-Za-z])", "", text)
 
-    # 4. Remove Khmer `\text{...}` leftovers and bare Khmer instruction words
+    # 4. Normalize Khmer digits, superscripts, and Unicode math operators
+    text = normalize_khmer_digits_and_symbols(text)
+
+    # 5. Remove Khmer `\text{...}` leftovers and bare Khmer instruction words
     text = _KHMER_TEXT_CMD_RE.sub(" ", text)
     text = _KHMER_CHARS_RE.sub(" ", text)
 
-    # 5. Strip leading numbering/labels like "1." / "I." if any remain
+    # 6. Strip leading numbering/labels like "1." / "I." if any remain
     text = text.strip()
     text = _LEADING_QNUM_RE.sub("", text).strip()
 
-    # 6. Strip decorative `L = \lim...` / `I = \int...` / `S = \sum...`
+    # 7. Strip decorative `L = \lim...` / `I = \int...` / `S = \sum...`
     text = _DECORATIVE_CALC_PREFIX_RE.sub("", text).strip()
 
-    # 7. Strip trailing prose punctuation (`.`, `។`, `,`, `;`, `:`)
+    # 8. Repair common OCR fraction, function, and bracket misreads
+    text = repair_common_ocr_latex(text)
+
+    # 9. Strip trailing prose punctuation (`.`, `។`, `,`, `;`, `:`)
     #    Preserve `\\` line breaks and LaTeX commands.
     text = _TRAILING_PUNCT_RE.sub("", text).strip()
 
-    # 8. Collapse repeated whitespace while preserving single spaces
+    # 10. Collapse repeated whitespace while preserving single spaces
     text = re.sub(r"[ \t\r\n]+", " ", text).strip()
 
     # Guard against leftover empty delimiters or pure punctuation
@@ -262,15 +390,50 @@ def validate_and_decode_image(image_base64: str, mime_type: str) -> tuple[str, s
 
 
 def _parse_gemini_json(text: str) -> dict[str, object]:
-    """Parse JSON returned by Gemini, stripping accidental markdown fences."""
-    cleaned = text.strip()
+    """
+    Parse JSON returned by Gemini, stripping accidental markdown fences or
+    surrounding prose. If the model returns raw non-JSON math instead of JSON,
+    gracefully degrade to an editable low-confidence math fallback instead of
+    raising an unhandled error.
+    """
+    cleaned = (text or "").strip()
     fence_match = _CODE_FENCE_RE.match(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()
-    parsed = json.loads(cleaned)
-    if not isinstance(parsed, dict):
-        raise ValueError("Gemini OCR response is not a JSON object")
-    return parsed
+
+    # 1. Direct JSON parse
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        pass
+
+    # 2. Extract embedded JSON object `{ ... }` if wrapped in prose
+    first_brace = cleaned.find("{")
+    last_brace = cleaned.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        try:
+            parsed = json.loads(cleaned[first_brace : last_brace + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            pass
+
+    # 3. Graceful editable math fallback when response is raw math text (not JSON)
+    #    Reject obvious broken JSON fragments so malformed JSON still raises ValueError
+    if cleaned.startswith("{") and '"status"' in cleaned:
+        raise ValueError("Malformed JSON object in Gemini OCR response")
+
+    fallback_latex = sanitize_ocr_latex(cleaned)
+    if fallback_latex and re.search(r"[=+\-*/^\\0-9]", fallback_latex):
+        return {
+            "status": "ok",
+            "latex": fallback_latex,
+            "confidence": "low",
+        }
+
+    raise ValueError("Gemini OCR response is not a JSON object")
 
 
 async def extract_latex_from_image(image_base64: str, mime_type: str) -> OcrResult:

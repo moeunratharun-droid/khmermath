@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -10,6 +12,7 @@ import {
   type DragEvent,
 } from "react";
 import type { Language } from "@/types/solver";
+import type { NewHistoryEntryInput } from "@/lib/solveHistory";
 import { UI_STRINGS } from "@/lib/i18n";
 import {
   scanVectorProblem,
@@ -32,8 +35,13 @@ import {
 
 type VectorEntryTab = "manual" | "scan";
 
+export interface VectorWorkspaceHandle {
+  restoreHistorySnapshot: (payload: Record<string, unknown>) => void;
+}
+
 interface VectorWorkspaceProps {
   language: Language;
+  onSolvedHistory?: (entry: NewHistoryEntryInput) => void;
 }
 
 interface PointRow {
@@ -952,7 +960,10 @@ function formatConnectorLine(connector: string, inlineNote: string): string {
   return `${withColon} ${inlineNote}`;
 }
 
-export function VectorWorkspace({ language }: VectorWorkspaceProps) {
+export const VectorWorkspace = forwardRef<
+  VectorWorkspaceHandle,
+  VectorWorkspaceProps
+>(function VectorWorkspace({ language, onSolvedHistory }, ref) {
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<VectorEntryTab>("manual");
@@ -967,6 +978,30 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   const [dimension, setDimension] = useState<VectorDimension>(3);
   const [points, setPoints] = useState<PointRow[]>(createDefaultPoints);
   const [tasks, setTasks] = useState<VectorTaskItem[]>(createDefaultTasks);
+
+  useImperativeHandle(ref, () => ({
+    restoreHistorySnapshot(payload: Record<string, unknown>) {
+      if (payload.dimension === 2 || payload.dimension === 3) {
+        setDimension(payload.dimension);
+      }
+      if (Array.isArray(payload.points)) {
+        setPoints(payload.points as PointRow[]);
+      }
+      if (Array.isArray(payload.tasks)) {
+        setTasks(payload.tasks as VectorTaskItem[]);
+      }
+      if (Array.isArray(payload.solvedOps)) {
+        setSolvedOps(payload.solvedOps as VectorOperationInput[]);
+      }
+      if (payload.response && typeof payload.response === "object") {
+        setResponse(payload.response as VectorSolveResponse);
+      } else {
+        setResponse(null);
+      }
+      setEntryTab("manual");
+      setErrorMessage(null);
+    },
+  }));
 
   // Bottom sheet state
   const taskIdCounterRef = useRef(1);
@@ -1299,6 +1334,28 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
 
     setSolvedOps(activeOps);
     setResponse(apiRes.data);
+    const ptSummary = points
+      .filter((p) => p.x.trim() || p.y.trim() || (dimension === 3 && p.z.trim()))
+      .map((p) =>
+        dimension === 3
+          ? `${p.label}(${p.x || 0},${p.y || 0},${p.z || 0})`
+          : `${p.label}(${p.x || 0},${p.y || 0})`
+      )
+      .slice(0, 3)
+      .join(", ");
+    onSolvedHistory?.({
+      mode: "vectors",
+      titleText: ptSummary || `Vectors (${dimension}D)`,
+      subtitleKm: `វ៉ិចទ័រ ${dimension}D · ${activeOps.length} សំណួរ`,
+      subtitleEn: `Vectors ${dimension}D · ${activeOps.length} ops`,
+      payload: {
+        dimension,
+        points,
+        tasks,
+        solvedOps: activeOps,
+        response: apiRes.data,
+      },
+    });
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1972,4 +2029,4 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
       />
     </>
   );
-}
+});

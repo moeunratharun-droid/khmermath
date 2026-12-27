@@ -59,6 +59,10 @@
   - [x] Standardize `ដោះស្រាយលំហាត់` primary solve button label & styling across all 5 workspaces (plus clean `+ បន្ថែម` Given CTA in Function Study)
   - [x] Standardize flat `UnderlineTabBar` method tabs across all 5 workspaces and multi-method `FormalSolution` views
   - [x] Conflict-free horizontal touch swipe navigation (`swipeNavigation` + `useSwipeTabs`) across all 5 workspaces and method tabs
+- **Update 1 — Scan UI Polish, OCR Reliability & History Drawer:**
+  - [x] Flat post-scan `OcrScanPreviewCard` with compact `ថតឡើងវិញ` (Retake), `កែប្រែ` (Edit), `លុប` (Delete) actions and optional parsed summary
+  - [x] Backend OCR reliability: Khmer numeral/symbol normalization, fraction/bracket/function repairs, BacII sub-part label normalization, and graceful non-JSON fallback (`test_ocr_parser.py`)
+  - [x] Persistent localStorage `HistoryDrawer` across all 5 workspaces with grouped tab view, 1-tap full state restore, single delete, and `សម្អាតប្រវត្តិ` inline confirm clear
 
 ---
 
