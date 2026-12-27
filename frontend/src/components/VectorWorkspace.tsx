@@ -22,6 +22,8 @@ import {
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
+import { UnderlineTabBar } from "@/components/UnderlineTabBar";
+import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import {
   VectorOperationSheet,
   is3DOnlyVectorKind,
@@ -954,6 +956,14 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
   const t = UI_STRINGS[language];
 
   const [entryTab, setEntryTab] = useState<VectorEntryTab>("manual");
+  const entrySwipeHandlers = useSwipeTabs({
+    currentIndex: entryTab === "manual" ? 0 : 1,
+    totalTabs: 2,
+    onSelectIndex: (idx) => {
+      setScanError(null);
+      setEntryTab(idx === 0 ? "manual" : "scan");
+    },
+  });
   const [dimension, setDimension] = useState<VectorDimension>(3);
   const [points, setPoints] = useState<PointRow[]>(createDefaultPoints);
   const [tasks, setTasks] = useState<VectorTaskItem[]>(createDefaultTasks);
@@ -1458,58 +1468,23 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-[460px] flex-col gap-3.5">
-        {/* Clean Boxless Inline Entry Mode Toggle: Manual Input | Scan Problem */}
-          <div
-            role="tablist"
-            aria-label="Vector input method"
-            className="grid grid-cols-2 border-b border-[var(--fh-border)]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={entryTab === "manual"}
-              onClick={() => {
-                setEntryTab("manual");
-                setScanError(null);
-              }}
-              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
-                entryTab === "manual"
-                  ? "text-[#0075ff] dark:text-[#ffffff]"
-                  : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-              }`}
-            >
-              <span>{t.vecManualTab}</span>
-              {entryTab === "manual" && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={entryTab === "scan"}
-              onClick={() => {
-                setScanError(null);
-                setEntryTab("scan");
-              }}
-              className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
-                entryTab === "scan"
-                  ? "text-[#0075ff] dark:text-[#ffffff]"
-                  : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-              }`}
-            >
-              <span>{t.vecScanTab}</span>
-              {entryTab === "scan" && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-                />
-              )}
-            </button>
-          </div>
+      <div
+        {...entrySwipeHandlers}
+        className="mx-auto flex w-full max-w-[460px] flex-col gap-3.5"
+      >
+        {/* Underline Method Tabs (shared across all 5 workspaces) */}
+        <UnderlineTabBar
+          ariaLabel="Vector input method"
+          activeId={entryTab}
+          onSelect={(tab) => {
+            setScanError(null);
+            setEntryTab(tab);
+          }}
+          tabs={[
+            { id: "manual", label: t.vecManualTab },
+            { id: "scan", label: t.vecScanTab },
+          ]}
+        />
 
           {/* SCAN PANEL: Camera, Upload, Silent Drag-and-Drop & Silent Ctrl+V Paste */}
           {entryTab === "scan" ? (
@@ -1952,7 +1927,7 @@ export function VectorWorkspace({ language }: VectorWorkspaceProps) {
                   type="button"
                   disabled={isSolving || tasks.length === 0}
                   onClick={() => void handleSolve()}
-                  className="khmer-safe mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                  className="khmer-safe mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#ffffff] dark:text-[#000000]"
                 >
                   {isSolving ? (
                     <>

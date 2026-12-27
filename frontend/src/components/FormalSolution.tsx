@@ -3,8 +3,10 @@
 import { useState } from "react";
 import type { Language, SolvedResponse } from "@/types/solver";
 import { UI_STRINGS } from "@/lib/i18n";
+import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import { MathDisplay } from "@/components/MathDisplay";
 import { StepPopover } from "@/components/StepPopover";
+import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 
 interface FormalSolutionProps {
   solution: SolvedResponse;
@@ -30,21 +32,40 @@ export function FormalSolution({
 }: FormalSolutionProps) {
   const t = UI_STRINGS[language];
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
-  const [isActionsOpen, setIsActionsOpen] = useState<boolean>(false);
 
   const actions = solution.availableActions ?? [];
   const hasMultipleActions = actions.length > 1 && Boolean(onSelectAction);
-  const inactivePreview = actions
-    .filter((a) => !a.isActive)
-    .map((a) => (language === "km" ? a.labelKm : a.labelEn))
-    .join(" · ");
+  const activeActionIndex = Math.max(
+    0,
+    actions.findIndex((a) => a.isActive)
+  );
+  const activeActionId = actions[activeActionIndex]?.id ?? "";
+
+  const handleSelectMethod = (actionId: string) => {
+    if (isSwitchingAction || actionId === activeActionId) return;
+    setExpandedStepId(null);
+    onSelectAction?.(actionId);
+  };
+
+  const methodSwipeHandlers = useSwipeTabs({
+    currentIndex: activeActionIndex,
+    totalTabs: actions.length,
+    disabled: !hasMultipleActions || isSwitchingAction,
+    onSelectIndex: (nextIndex) => {
+      const next = actions[nextIndex];
+      if (next) handleSelectMethod(next.id);
+    },
+  });
 
   function toggleStep(stepId: string) {
     setExpandedStepId((current) => (current === stepId ? null : stepId));
   }
 
   return (
-    <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none">
+    <section
+      {...(hasMultipleActions ? methodSwipeHandlers : {})}
+      className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none"
+    >
       {/* Exam Sheet Header */}
       <div className="flex items-start justify-between gap-2 border-b border-[#E2E8F0] pb-3 dark:border-[#232327]">
         <div>
@@ -59,6 +80,22 @@ export function FormalSolution({
           {solution.formalIntroKhmer}
         </span>
       </div>
+
+      {/* Flat Underline Method Tabs (`វិធីដោះស្រាយ`) when multiple actions exist */}
+      {hasMultipleActions && (
+        <UnderlineTabBar
+          layout="scrollable"
+          ariaLabel={language === "km" ? "វិធីដោះស្រាយ" : "Solution methods"}
+          activeId={activeActionId}
+          onSelect={handleSelectMethod}
+          tabs={actions.map((act) => ({
+            id: act.id,
+            label: language === "km" ? act.labelKm : act.labelEn,
+            disabled: isSwitchingAction,
+          }))}
+          className="mt-1"
+        />
+      )}
 
       {/* Continuous BacII Notebook-Flow Exam Sheet */}
       <div
@@ -186,98 +223,6 @@ export function FormalSolution({
           })}
         </ol>
       </div>
-
-      {/* Option B Minimal Textbook Switcher (`ផ្សេងទៀត` / `More`) directly beneath steps */}
-      {hasMultipleActions && (
-        <div className="mt-3 border-t border-[var(--fh-border)]">
-          <button
-            type="button"
-            onClick={() => setIsActionsOpen((prev) => !prev)}
-            aria-expanded={isActionsOpen}
-            className="flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2.5 py-1.5 text-left transition-colors hover:text-[#0075ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0075ff] dark:hover:text-[#ffffff] dark:focus-visible:ring-[#ffffff]"
-          >
-            <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
-              <span className="khmer-safe shrink-0 text-xs font-bold text-[var(--fh-text)]">
-                {t.moreActionsLabel}
-              </span>
-              {inactivePreview && (
-                <span className="khmer-safe min-w-0 flex-1 truncate text-xs text-[var(--fh-muted)]">
-                  {inactivePreview}
-                </span>
-              )}
-            </div>
-            <span className="flex shrink-0 items-center text-[var(--fh-muted)]">
-              {isSwitchingAction ? (
-                <span
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#0075ff] border-t-transparent dark:border-[#ffffff] dark:border-t-transparent"
-                />
-              ) : (
-                <svg
-                  className={`h-4 w-4 transition-transform duration-200 ${
-                    isActionsOpen ? "rotate-180" : "rotate-0"
-                  }`}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              )}
-            </span>
-          </button>
-
-          {isActionsOpen && (
-            <ul className="flex flex-col divide-y divide-[var(--fh-border)] border-t border-[var(--fh-border)]">
-              {actions.map((act) => {
-                const label = language === "km" ? act.labelKm : act.labelEn;
-                return (
-                  <li key={act.id}>
-                    <button
-                      type="button"
-                      disabled={isSwitchingAction}
-                      onClick={() => {
-                        if (act.isActive) {
-                          setIsActionsOpen(false);
-                          return;
-                        }
-                        setExpandedStepId(null);
-                        setIsActionsOpen(false);
-                        onSelectAction?.(act.id);
-                      }}
-                      className={`khmer-safe flex min-h-[44px] w-full items-center justify-between gap-2 px-1 py-1.5 text-left text-xs transition-colors disabled:opacity-50 sm:text-sm ${
-                        act.isActive
-                          ? "font-bold text-[#0075ff] dark:text-[#ffffff]"
-                          : "font-medium text-[var(--fh-text)] hover:text-[#0075ff] dark:hover:text-[#ffffff]"
-                      }`}
-                    >
-                      <span className="min-w-0 truncate">{label}</span>
-                      {act.isActive && (
-                        <svg
-                          className="h-4 w-4 shrink-0 text-[#0075ff] dark:text-[#ffffff]"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
     </section>
   );
 }

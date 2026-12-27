@@ -54,6 +54,10 @@
   - [x] BacII asymptote / tangent line changes
   - [x] Function Study "Given" / method tab cleanup
   - [x] OCR scan preview
+- **UI Polish — Phase 3:**
+  - [x] Standardize `ដោះស្រាយលំហាត់` primary solve button label & styling across all 5 workspaces (plus clean `+ បន្ថែម` Given CTA in Function Study)
+  - [x] Standardize flat `UnderlineTabBar` method tabs across all 5 workspaces and multi-method `FormalSolution` views
+  - [x] Conflict-free horizontal touch swipe navigation (`swipeNavigation` + `useSwipeTabs`) across all 5 workspaces and method tabs
 
 ---
 
