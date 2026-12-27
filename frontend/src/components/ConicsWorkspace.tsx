@@ -33,6 +33,8 @@ import {
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
+import { UnderlineTabBar } from "@/components/UnderlineTabBar";
+import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import {
   VisualMathField,
   type MathEditCommand,
@@ -278,6 +280,20 @@ export const ConicsWorkspace = forwardRef<
     activeFieldIdRef.current = null;
     setActiveFieldId(null);
   }, []);
+
+  const entrySwipeHandlers = useSwipeTabs({
+    currentIndex: entryTab === "manual" ? 0 : 1,
+    totalTabs: 2,
+    onSelectIndex: (idx) => {
+      setScanError(null);
+      if (idx === 1) {
+        closeKeypad();
+        setEntryTab("scan");
+      } else {
+        setEntryTab("manual");
+      }
+    },
+  });
 
   const handleKeypadInsert = useCallback((tpl: string) => {
     const currentId = activeFieldIdRef.current;
@@ -1275,62 +1291,25 @@ export const ConicsWorkspace = forwardRef<
   return (
     <>
       <div
+        {...entrySwipeHandlers}
         className={`mx-auto flex w-full max-w-[460px] flex-col gap-3.5 ${
           isKeypadOpen ? "pb-[340px]" : ""
         }`}
       >
-        {/* Secondary Mode Tabs (exact same 2-column underline tabs as `វ៉ិចទ័រ`) */}
-        <div
-          role="tablist"
-          aria-label="Conics input method"
-          className="grid grid-cols-2 border-b border-[var(--fh-border)]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={entryTab === "manual"}
-            onClick={() => {
-              setEntryTab("manual");
-              setScanError(null);
-            }}
-            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
-              entryTab === "manual"
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-            }`}
-          >
-            <span>{t.vecManualTab}</span>
-            {entryTab === "manual" && (
-              <span
-                aria-hidden="true"
-                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={entryTab === "scan"}
-            onClick={() => {
-              closeKeypad();
-              setScanError(null);
-              setEntryTab("scan");
-            }}
-            className={`khmer-safe relative min-h-[44px] px-2 text-xs font-bold transition-colors sm:text-sm ${
-              entryTab === "scan"
-                ? "text-[#0075ff] dark:text-[#ffffff]"
-                : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-            }`}
-          >
-            <span>{t.vecScanTab}</span>
-            {entryTab === "scan" && (
-              <span
-                aria-hidden="true"
-                className="absolute right-0 bottom-0 left-0 h-[2px] rounded-full bg-[#0075ff] dark:bg-[#ffffff]"
-              />
-            )}
-          </button>
-        </div>
+        {/* Underline Method Tabs (shared across all 5 workspaces) */}
+        <UnderlineTabBar
+          ariaLabel="Conics input method"
+          activeId={entryTab}
+          onSelect={(tab) => {
+            if (tab === "scan") closeKeypad();
+            setScanError(null);
+            setEntryTab(tab);
+          }}
+          tabs={[
+            { id: "manual", label: t.vecManualTab },
+            { id: "scan", label: t.vecScanTab },
+          ]}
+        />
 
         {/* SCAN EXERCISE VIEW (`ស្កេនលំហាត់`) */}
         {entryTab === "scan" ? (
@@ -2306,12 +2285,12 @@ export const ConicsWorkspace = forwardRef<
                 </div>
               )}
 
-              {/* Full-Width Solid `ដោះស្រាយ` Button at Bottom (matching VectorWorkspace.tsx) */}
+              {/* Full-Width Solid `ដោះស្រាយលំហាត់` Button at Bottom */}
               <button
                 type="button"
                 disabled={isSolveDisabled}
                 onClick={() => void handleSolve()}
-                className="khmer-safe mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F4F4F5] dark:text-[#09090B]"
+                className="khmer-safe mt-1 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#ffffff] dark:text-[#000000]"
               >
                 {isSolving ? (
                   <>

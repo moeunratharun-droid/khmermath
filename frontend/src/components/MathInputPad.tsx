@@ -17,7 +17,9 @@ import {
   applySmartExponentToText,
   insertTemplateIntoMathfield,
 } from "@/lib/smartExponent";
+import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import { MathDisplay } from "@/components/MathDisplay";
+import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 
 export interface MathInputPadHandle {
   insertLatex: (latex: string) => void;
@@ -568,10 +570,64 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
       }
     }
 
+    const [entryTab, setEntryTab] = useState<"manual" | "scan">("manual");
     const hasContent = value.trim().length > 0;
+    const activeEntryTab = scanNotice ? "manual" : entryTab;
+
+    const entrySwipeHandlers = useSwipeTabs({
+      currentIndex: activeEntryTab === "manual" ? 0 : 1,
+      totalTabs: 2,
+      disabled: !onOpenCameraScan,
+      onSelectIndex: (idx) => setEntryTab(idx === 0 ? "manual" : "scan"),
+    });
 
     return (
-      <div className="flex flex-col gap-3">
+      <div
+        {...(onOpenCameraScan ? entrySwipeHandlers : {})}
+        className="flex flex-col gap-3"
+      >
+        {onOpenCameraScan && (
+          <UnderlineTabBar
+            ariaLabel={language === "km" ? "វិធីបញ្ចូលលំហាត់" : "Input method"}
+            activeId={activeEntryTab}
+            onSelect={(tab) => setEntryTab(tab)}
+            tabs={[
+              { id: "manual", label: t.vecManualTab },
+              { id: "scan", label: t.vecScanTab },
+            ]}
+          />
+        )}
+
+        {activeEntryTab === "scan" && onOpenCameraScan ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--fh-border)] bg-[var(--fh-surface)] px-4 py-8 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] text-[#0075ff] dark:text-[#ffffff]">
+              <svg
+                className="h-6 w-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+            </div>
+            <p className="khmer-safe text-sm font-bold leading-normal text-[var(--fh-text)]">
+              {t.scanMathLabel}
+            </p>
+            <button
+              type="button"
+              onClick={onOpenCameraScan}
+              className="khmer-safe flex min-h-[48px] w-full max-w-[260px] items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] dark:bg-[#ffffff] dark:text-[#000000]"
+            >
+              <span>{t.vecScanTab}</span>
+            </button>
+          </div>
+        ) : (
+        <>
         {/* 1. Clutter-Free MathLive Input Card */}
         <div
           className={`rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:border-[#0A84FF] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none dark:focus-within:border-[#71717A] ${
@@ -814,13 +870,13 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
           type="button"
           disabled={isSolving}
           onClick={() => onSolve(value)}
-          className="khmer-safe flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0A84FF] px-5 py-3.5 text-base font-bold text-[#FFFFFF] transition-colors hover:bg-[#0070E0] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 dark:bg-[#F4F4F5] dark:text-[#09090B] dark:hover:bg-[#FFFFFF]"
+          className="khmer-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#ffffff] dark:text-[#000000]"
         >
           {isSolving ? (
             <>
               <span
                 aria-hidden="true"
-                className="h-4 w-4 animate-spin rounded-full border-2 border-[#FFFFFF]/35 border-t-[#FFFFFF] dark:border-[#09090B]/30 dark:border-t-[#09090B]"
+                className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
               />
               <span>{t.solvingButton}</span>
             </>
@@ -830,7 +886,10 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
         </button>
 
         {/* 3. Flat Calculator Keypad Card */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none">
+        <div
+          data-swipe-ignore="true"
+          className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-[#232327] dark:bg-[#111113] dark:shadow-none"
+        >
           {/* Top Keypad Toolbar */}
           <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5 dark:border-[#232327]">
             {/* Left: Segmented Mode Pill Tabs */}
@@ -949,6 +1008,8 @@ export const MathInputPad = forwardRef<MathInputPadHandle, MathInputPadProps>(
             })}
           </div>
         </div>
+        </>
+        )}
       </div>
     );
   }
