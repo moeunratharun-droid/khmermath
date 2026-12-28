@@ -63,6 +63,10 @@
   - [x] Flat post-scan `OcrScanPreviewCard` with compact `ថតឡើងវិញ` (Retake), `កែប្រែ` (Edit), `លុប` (Delete) actions and optional parsed summary
   - [x] Backend OCR reliability: Khmer numeral/symbol normalization, fraction/bracket/function repairs, BacII sub-part label normalization, and graceful non-JSON fallback (`test_ocr_parser.py`)
   - [x] Persistent localStorage `HistoryDrawer` across all 5 workspaces with grouped tab view, 1-tap full state restore, single delete, and `សម្អាតប្រវត្តិ` inline confirm clear
+- **Update 2B — 3D Vectors UI (Frontend):**
+  - [x] Flat `2D` / `3D` underline toggle in `VectorWorkspace.tsx`, `VisualMathField` `(x, y, z)` inputs wired to `SmartDockedKeypad`, and automatic `3D` mode switching from `/api/vectors/ocr`
+  - [x] Exposed all Update 2A 3D operations (`unit_vector`, `scalar_triple_product`, 3-vector `coplanar`, `parallelepiped_volume`, `plane_relation`, `point_to_line_distance`, `parallel_planes_distance`, `line_plane_intersection`) with conditional secondary inputs and zero-component-safe `cartesian_latex` KaTeX rendering
+  - [x] Pure 3D payload/OCR/history helpers (`frontend/src/lib/vector3d.ts`) and unit tests (`frontend/tests/vector3d.test.mjs`)
 - **Update 2A — 3D Vectors Engine (Backend):**
   - [x] Dedicated `backend/app/services/vector_3d_service.py` + `mof_vector_engine.py` extensions: unit vector (with zero guard), scalar triple product, 3-vector & 4-point coplanarity, parallelepiped volume, parallel/coincident/perpendicular/intersecting plane relations, safe 3D line Cartesian form for zero direction components, point-to-line distance, parallel planes distance, and line-plane intersection (with parallel/contained guards)
   - [x] Backward-compatible `VectorSolveRequest` (`dimension: "2d" | "3d"`) & 3D OCR normalization (Khmer digits, plane/line equations, safe fallback)
