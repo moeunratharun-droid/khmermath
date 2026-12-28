@@ -24,6 +24,7 @@ from typing import Any, Literal, Optional
 import sympy as sp
 
 from app.core.models import SolutionStep
+from app.services import vector_3d_service as v3d
 from app.solvers.vectors_3d.schemas import (
     LinearCombinationTerm,
     ScalarInput,
@@ -383,7 +384,9 @@ class _VectorContext:
 def _validate_and_build_context(request: VectorSolveRequest) -> _VectorContext:
     parsed_points: dict[str, VecN] = {}
     parsed_vectors: dict[str, VecN] = {}
-    detected_dim: Optional[Literal[2, 3]] = None
+    detected_dim: Optional[Literal[2, 3]] = (
+        request.dimension if request.dimension in (2, 3) else None
+    )
 
     def _register_dim(coords: list[ScalarInput], label: str) -> VecN:
         nonlocal detected_dim
@@ -414,6 +417,17 @@ def _validate_and_build_context(request: VectorSolveRequest) -> _VectorContext:
             raise VectorInputError("ឈ្មោះវ៉ិចទ័រមិនត្រឹមត្រូវទេ។", "Vector name cannot be empty.")
         parsed_vectors[clean_name] = _register_dim(coords, clean_name)
 
+    # Allow equation-only 3D operations (plane_relation, parallel_planes_distance,
+    # line_plane_intersection with inline line_point_coords) without requiring points/vectors
+    has_inline_3d_geom = any(
+        op.plane_coeffs is not None
+        or op.plane2_coeffs is not None
+        or op.line_point_coords is not None
+        for op in request.operations
+    )
+    if detected_dim is None and has_inline_3d_geom:
+        detected_dim = 3
+
     if detected_dim is None:
         raise VectorInputError(
             "សូមផ្តល់និយមន័យចំណុច ឬវ៉ិចទ័រយ៉ាងតិចមួយ។",
@@ -428,13 +442,14 @@ def _validate_and_build_context(request: VectorSolveRequest) -> _VectorContext:
         given_parts.append(f"{pname}{_plain_tuple_tex(pt)}")
     for vname, vec in parsed_vectors.items():
         given_parts.append(f"{_vec_sym(vname)} = {_plain_tuple_tex(vec)}")
-    exp_km, exp_en = kp.vec3d_vectors_from_points_explanation()
-    ctx.add_step(
-        r",\; ".join(given_parts),
-        connector_km="គេមាន",
-        explanation_km=exp_km,
-        explanation_en=exp_en,
-    )
+    if given_parts:
+        exp_km, exp_en = kp.vec3d_vectors_from_points_explanation()
+        ctx.add_step(
+            r",\; ".join(given_parts),
+            connector_km="គេមាន",
+            explanation_km=exp_km,
+            explanation_en=exp_en,
+        )
     return ctx
 
 
@@ -1656,11 +1671,15 @@ def _exec_line_equation(ctx: _VectorContext, op: VectorOperationInput) -> None:
     else:
         final_tex = param_cases
 
+    cartesian_tex = v3d.build_safe_cartesian_line_latex(
+        anchor_pt, dir_vec, ctx.dimension
+    )
     ctx.results["line_equation"] = {
         "label": line_label,
         "direction": [_tex(c) for c in dir_vec],
         "parametric_latex": param_cases,
         "symmetric_latex": sym_tex,
+        "cartesian_latex": cartesian_tex,
     }
     ctx.conclusions.append(final_tex)
 
@@ -2146,10 +2165,13 @@ def _exec_coplanar(ctx: _VectorContext, op: VectorOperationInput) -> None:
             kp.UNSUPPORTED_VEC3D_ONLY_3D_KM,
             kp.UNSUPPORTED_VEC3D_ONLY_3D_EN,
         )
+    if op.u and op.v and op.w:
+        v3d.exec_coplanar_three_vectors(ctx, op, VectorInputError)
+        return
     if not op.points or len(op.points) != 4:
         raise VectorInputError(
-            "ត្រូវការចំណុច ៤ សម្រាប់ពិនិត្យភាពរួមប្លង់។",
-            "coplanar requires exactly 4 point names.",
+            "ត្រូវការចំណុច ៤ ឬវ៉ិចទ័រ ៣ សម្រាប់ពិនិត្យភាពរួមប្លង់។",
+            "coplanar requires 4 point names or 3 vectors (u, v, w).",
         )
 
     a_n, b_n, c_n, d_n = (p.strip() for p in op.points)
@@ -2485,6 +2507,30 @@ def run_vector_solve(request: VectorSolveRequest) -> VectorSolveResponse:
             _exec_tetrahedron_volume(ctx, op)
         elif op.kind == "quadrilateral_type":
             _exec_quadrilateral_type(ctx, op)
+        elif op.kind == "unit_vector":
+            v3d.exec_unit_vector(ctx, op, VectorInputError)
+        elif op.kind == "scalar_triple_product":
+            v3d.exec_scalar_triple_product(ctx, op, VectorInputError)
+        elif op.kind == "parallelepiped_volume":
+            v3d.exec_parallelepiped_volume(ctx, op, VectorInputError)
+        elif op.kind == "plane_relation":
+            v3d.exec_plane_relation(ctx, op, parse_exact_scalar_input, VectorInputError)
+        elif op.kind == "point_to_line_distance":
+            v3d.exec_point_to_line_distance(
+                ctx, op, parse_exact_scalar_input, VectorInputError
+            )
+        elif op.kind == "parallel_planes_distance":
+            v3d.exec_parallel_planes_distance(
+                ctx, op, parse_exact_scalar_input, VectorInputError
+            )
+        elif op.kind == "line_plane_intersection":
+            v3d.exec_line_plane_intersection(
+                ctx,
+                op,
+                parse_exact_scalar_input,
+                _compute_plane_from_three_points,
+                VectorInputError,
+            )
 
     final_answer = r", \quad ".join(ctx.conclusions)
     exp_km, exp_en = kp.vec3d_vectors_from_points_explanation()

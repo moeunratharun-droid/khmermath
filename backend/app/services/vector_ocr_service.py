@@ -101,12 +101,21 @@ _SUPPORTED_TASK_KINDS: frozenset[str] = frozenset(
         "coplanar",
         "tetrahedron_volume",
         "quadrilateral_type",
+        "unit_vector",
+        "scalar_triple_product",
+        "parallelepiped_volume",
+        "plane_relation",
+        "point_to_line_distance",
+        "parallel_planes_distance",
+        "line_plane_intersection",
     }
 )
 
 _TASK_KIND_ALIASES: dict[str, str] = {
     "collinearity": "collinear",
     "coplanarity": "coplanar",
+    "unit": "unit_vector",
+    "triple_product": "scalar_triple_product",
 }
 
 _3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
@@ -117,8 +126,16 @@ _3D_ONLY_TASK_KINDS: frozenset[str] = frozenset(
         "sphere_equation",
         "coplanar",
         "tetrahedron_volume",
+        "scalar_triple_product",
+        "parallelepiped_volume",
+        "plane_relation",
+        "point_to_line_distance",
+        "parallel_planes_distance",
+        "line_plane_intersection",
     }
 )
+
+_KHMER_DIGIT_TRANS = str.maketrans("០១២៣៤៥៦៧៨៩", "0123456789")
 
 _TRIANGLE_EXPECTED_VALUES: frozenset[str] = frozenset(
     {"equilateral", "isosceles", "right_isosceles", "right", "auto"}
@@ -276,6 +293,13 @@ CRITICAL RULES:
      * `ចតុកោណស្មើ` -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "rhombus"}
      * `ការេ` -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "square"}
      * `ជាប្រលេឡូក្រាម` (all 4 points given) -> {"kind": "quadrilateral_type", "points": ["A", "B", "C", "D"], "expected": "parallelogram"}
+   - `"unit_vector"`: e.g. "រកវ៉ិចទ័រឯកតា" -> {"kind": "unit_vector", "from_pt": "A", "to_pt": "B"} or {"kind": "unit_vector", "vec": "AB"}
+   - `"scalar_triple_product"`: (3D ONLY) e.g. "ផលគុណចម្រុះ" -> {"kind": "scalar_triple_product", "points": ["A", "B", "C", "D"]}
+   - `"parallelepiped_volume"`: (3D ONLY) e.g. "មាឌប្រលេឡេពីប៉ែត" -> {"kind": "parallelepiped_volume", "points": ["A", "B", "C", "D"]}
+   - `"plane_relation"`: (3D ONLY) e.g. "ពិនិត្យភាពស្រប ឬកែងរវាងប្លង់ (P) និង (Q)" -> {"kind": "plane_relation", "plane_coeffs": ["a1","b1","c1","d1"], "plane2_coeffs": ["a2","b2","c2","d2"], "label": "P", "plane2_label": "Q"}
+   - `"point_to_line_distance"`: (3D ONLY) e.g. "ចម្ងាយពីចំណុច M ទៅបន្ទាត់ (AB)" -> {"kind": "point_to_line_distance", "point": "M", "from_pt": "A", "to_pt": "B", "label": "d"} or {"kind": "point_to_line_distance", "point": "M", "line_point": "A", "direction": ["a","b","c"], "label": "d"}
+   - `"parallel_planes_distance"`: (3D ONLY) e.g. "ចម្ងាយរវាងប្លង់ស្របគ្នា (P) និង (Q)" -> {"kind": "parallel_planes_distance", "plane_coeffs": ["a1","b1","c1","d1"], "plane2_coeffs": ["a2","b2","c2","d2"], "label": "P", "plane2_label": "Q"}
+   - `"line_plane_intersection"`: (3D ONLY) e.g. "រកចំណុចប្រសព្វរវាងបន្ទាត់ (d) និងប្លង់ (P)" -> {"kind": "line_plane_intersection", "line_point": "A", "direction": ["a","b","c"], "plane_coeffs": ["A","B","C","D"], "label": "d", "plane2_label": "P"} (or `"from_pt": "A", "to_pt": "B"` with `"plane_coeffs"` or 3-point `"points"`)
 6. Unsupported Extra Sub-Questions (`unsupported_questions`):
    - Use ONLY for genuinely unsupported space-geometry sub-questions NOT in the 21 types above (such as intersection line/point of two planes `ប្រសព្វរវាងប្លង់ពីរ`, angle between line and plane `មុំរវាងបន្ទាត់ និងប្លង់`, or parametric locus `សំណុំចំណុច`).
    - NEVER put collinearity / non-collinearity (`រត់មិនត្រង់ជួរទេ`), triangle type (`សម័ង្ស` / `សម្ភ័ធ` / `សមបាត` / `កែងសមបាត`), coplanar (`នៅក្នុងប្លង់តែមួយ`), tetrahedron volume (`មាឌតេត្រាអែត`), quadrilateral proofs (`ចតុកោណកែង` / `ចតុកោណស្មើ` / `ការេ`), plane equations, line equations, point-to-plane distance, or sphere equations into `unsupported_questions` — map them to `tasks`!
@@ -299,7 +323,8 @@ def _clean_coord_str(raw: Any) -> Optional[str]:
     else:
         return None
 
-    # Strip accidental wrapping $ or whitespace and normalize Unicode minus & radicals
+    # Normalize Khmer numerals (០-៩ -> 0-9), strip accidental wrapping $, normalize Unicode minus & radicals
+    s = s.translate(_KHMER_DIGIT_TRANS)
     s = s.strip("$").replace("−", "-").replace("–", "-").replace(" ", "")
     if not s or len(s) > 64:
         return None
@@ -408,6 +433,12 @@ def _sanitize_vector_tasks(
                 "sphere_equation": "សមីការស្វ៊ែរ (គាំទ្រតែ 3D)",
                 "coplanar": "ពិនិត្យភាពរួមប្លង់ (គាំទ្រតែ 3D)",
                 "tetrahedron_volume": "មាឌតេត្រាអែត (គាំទ្រតែ 3D)",
+                "scalar_triple_product": "ផលគុណចម្រុះ (គាំទ្រតែ 3D)",
+                "parallelepiped_volume": "មាឌប្រលេឡេពីប៉ែត (គាំទ្រតែ 3D)",
+                "plane_relation": "ភាពស្រប/កែងរវាងប្លង់ (គាំទ្រតែ 3D)",
+                "point_to_line_distance": "ចម្ងាយពីចំណុចទៅបន្ទាត់ (គាំទ្រតែ 3D)",
+                "parallel_planes_distance": "ចម្ងាយរវាងប្លង់ស្របគ្នា (គាំទ្រតែ 3D)",
+                "line_plane_intersection": "ចំណុចប្រសព្វរវាងបន្ទាត់ និងប្លង់ (គាំទ្រតែ 3D)",
             }
             unsupported.append(labels_3d[kind])
             continue
@@ -829,6 +860,152 @@ def _sanitize_vector_tasks(
                                     expected=exp_val,  # type: ignore[arg-type]
                                 )
                             )
+
+            elif kind == "unit_vector":
+                pair_ref = _clean_pair_ref(item.get("vec") or item.get("u"), valid_labels)
+                if pair_ref:
+                    m = _PAIR_REF_RE.fullmatch(pair_ref)
+                    if m:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="unit_vector",
+                                from_pt=m.group(1),
+                                to_pt=m.group(2),
+                            )
+                        )
+                else:
+                    p1 = _clean_point_label(item.get("from_pt"))
+                    p2 = _clean_point_label(item.get("to_pt"))
+                    if p1 in valid_labels and p2 in valid_labels and p1 != p2:
+                        validated.append(
+                            VectorOperationInput(kind="unit_vector", from_pt=p1, to_pt=p2)
+                        )
+
+            elif kind in ("scalar_triple_product", "parallelepiped_volume"):
+                raw_pts = item.get("points")
+                if isinstance(raw_pts, list) and len(raw_pts) == 4:
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        clean_pts = [p for p in pts if p is not None]
+                        if len(set(clean_pts)) == 4:
+                            validated.append(
+                                VectorOperationInput(
+                                    kind=kind,  # type: ignore[arg-type]
+                                    points=clean_pts,
+                                )
+                            )
+                else:
+                    u_ref = _clean_pair_ref(item.get("u"), valid_labels)
+                    v_ref = _clean_pair_ref(item.get("v"), valid_labels)
+                    w_ref = _clean_pair_ref(item.get("w"), valid_labels)
+                    if u_ref and v_ref and w_ref:
+                        validated.append(
+                            VectorOperationInput(
+                                kind=kind,  # type: ignore[arg-type]
+                                u=u_ref,
+                                v=v_ref,
+                                w=w_ref,
+                            )
+                        )
+
+            elif kind in ("plane_relation", "parallel_planes_distance"):
+                c1 = _clean_scalar_tuple(item.get("plane_coeffs"), 4)
+                c2 = _clean_scalar_tuple(item.get("plane2_coeffs"), 4)
+                if c1 is not None and c2 is not None:
+                    p1_lbl = _clean_geom_label(item.get("label"), "P")
+                    p2_lbl = _clean_geom_label(item.get("plane2_label"), "Q")
+                    validated.append(
+                        VectorOperationInput(
+                            kind=kind,  # type: ignore[arg-type]
+                            plane_coeffs=c1,
+                            plane2_coeffs=c2,
+                            label=p1_lbl,
+                            plane2_label=p2_lbl,
+                        )
+                    )
+
+            elif kind == "point_to_line_distance":
+                pt_m = _clean_point_label(item.get("point"))
+                if pt_m and pt_m in valid_labels:
+                    ln_lbl = _clean_geom_label(item.get("label"), "d")
+                    f_pt = _clean_point_label(item.get("from_pt"))
+                    t_pt = _clean_point_label(item.get("to_pt"))
+                    l_pt = _clean_point_label(item.get("line_point"))
+                    l_coords = _clean_scalar_tuple(item.get("line_point_coords"), 3)
+                    raw_dir = _clean_scalar_tuple(item.get("direction"), 3)
+                    vec_ref = _clean_pair_ref(item.get("vec") or item.get("u"), valid_labels)
+                    if f_pt in valid_labels and t_pt in valid_labels and f_pt != t_pt:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="point_to_line_distance",
+                                point=pt_m,
+                                from_pt=f_pt,
+                                to_pt=t_pt,
+                                label=ln_lbl,
+                            )
+                        )
+                    elif (l_pt in valid_labels or l_coords is not None) and (
+                        raw_dir is not None or vec_ref is not None
+                    ):
+                        validated.append(
+                            VectorOperationInput(
+                                kind="point_to_line_distance",
+                                point=pt_m,
+                                line_point=l_pt if l_pt in valid_labels else None,
+                                line_point_coords=l_coords,
+                                direction=raw_dir,
+                                vec=vec_ref,
+                                label=ln_lbl,
+                            )
+                        )
+
+            elif kind == "line_plane_intersection":
+                ln_lbl = _clean_geom_label(item.get("label"), "d")
+                pl_lbl = _clean_geom_label(item.get("plane2_label"), "P")
+                f_pt = _clean_point_label(item.get("from_pt"))
+                t_pt = _clean_point_label(item.get("to_pt"))
+                l_pt = _clean_point_label(item.get("line_point") or item.get("point"))
+                l_coords = _clean_scalar_tuple(item.get("line_point_coords"), 3)
+                raw_dir = _clean_scalar_tuple(item.get("direction"), 3)
+                vec_ref = _clean_pair_ref(item.get("vec") or item.get("u"), valid_labels)
+                coeffs = _clean_scalar_tuple(item.get("plane_coeffs"), 4)
+                raw_pts = item.get("points")
+                clean_plane_pts: Optional[list[str]] = None
+                if isinstance(raw_pts, list) and len(raw_pts) == 3:
+                    pts = [_clean_point_label(p) for p in raw_pts]
+                    if all(p is not None and p in valid_labels for p in pts):
+                        cand = [p for p in pts if p is not None]
+                        if len(set(cand)) == 3:
+                            clean_plane_pts = cand
+                if coeffs is not None or clean_plane_pts is not None:
+                    if f_pt in valid_labels and t_pt in valid_labels and f_pt != t_pt:
+                        validated.append(
+                            VectorOperationInput(
+                                kind="line_plane_intersection",
+                                from_pt=f_pt,
+                                to_pt=t_pt,
+                                plane_coeffs=coeffs,
+                                points=clean_plane_pts,
+                                label=ln_lbl,
+                                plane2_label=pl_lbl,
+                            )
+                        )
+                    elif (l_pt in valid_labels or l_coords is not None) and (
+                        raw_dir is not None or vec_ref is not None
+                    ):
+                        validated.append(
+                            VectorOperationInput(
+                                kind="line_plane_intersection",
+                                line_point=l_pt if l_pt in valid_labels else None,
+                                line_point_coords=l_coords,
+                                direction=raw_dir,
+                                vec=vec_ref,
+                                plane_coeffs=coeffs,
+                                points=clean_plane_pts,
+                                label=ln_lbl,
+                                plane2_label=pl_lbl,
+                            )
+                        )
         except ValidationError:
             continue
 
@@ -1286,13 +1463,7 @@ def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
             clean_points.append(VectorOCRPoint(label=label, x=x_val, y=y_val, z=None))
         seen_labels.add(label)
 
-    if len(clean_points) < 2:
-        raise OcrServiceError(
-            status_code=400,
-            message_km=MSG_NO_VECTOR_PROBLEM_KM,
-            message_en=MSG_NO_VECTOR_PROBLEM_EN,
-        )
-
+    raw_tasks = data.get("tasks")
     unsupported: list[str] = []
     raw_unsup = data.get("unsupported_questions")
     if isinstance(raw_unsup, list):
@@ -1303,11 +1474,31 @@ def normalize_parsed_vector_ocr(data: dict[str, Any]) -> VectorOCRResponse:
                     unsupported.append(text)
 
     tasks = _sanitize_vector_tasks(
-        data.get("tasks"),
+        raw_tasks,
         valid_labels=seen_labels,
         dimension=dimension,
         unsupported=unsupported,
     )
+
+    has_standalone_3d_geom_task = any(
+        t.kind
+        in (
+            "plane_relation",
+            "parallel_planes_distance",
+            "line_plane_intersection",
+            "point_to_plane_distance",
+            "point_to_line_distance",
+        )
+        and (t.plane_coeffs is not None or t.line_point_coords is not None)
+        for t in tasks
+    )
+
+    if len(clean_points) < 2 and not has_standalone_3d_geom_task:
+        raise OcrServiceError(
+            status_code=400,
+            message_km=MSG_NO_VECTOR_PROBLEM_KM,
+            message_en=MSG_NO_VECTOR_PROBLEM_EN,
+        )
 
     unsupported = _rescue_misclassified_unsupported(
         unsupported=unsupported,

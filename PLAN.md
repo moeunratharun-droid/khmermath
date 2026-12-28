@@ -63,6 +63,10 @@
   - [x] Flat post-scan `OcrScanPreviewCard` with compact `ថតឡើងវិញ` (Retake), `កែប្រែ` (Edit), `លុប` (Delete) actions and optional parsed summary
   - [x] Backend OCR reliability: Khmer numeral/symbol normalization, fraction/bracket/function repairs, BacII sub-part label normalization, and graceful non-JSON fallback (`test_ocr_parser.py`)
   - [x] Persistent localStorage `HistoryDrawer` across all 5 workspaces with grouped tab view, 1-tap full state restore, single delete, and `សម្អាតប្រវត្តិ` inline confirm clear
+- **Update 2A — 3D Vectors Engine (Backend):**
+  - [x] Dedicated `backend/app/services/vector_3d_service.py` + `mof_vector_engine.py` extensions: unit vector (with zero guard), scalar triple product, 3-vector & 4-point coplanarity, parallelepiped volume, parallel/coincident/perpendicular/intersecting plane relations, safe 3D line Cartesian form for zero direction components, point-to-line distance, parallel planes distance, and line-plane intersection (with parallel/contained guards)
+  - [x] Backward-compatible `VectorSolveRequest` (`dimension: "2d" | "3d"`) & 3D OCR normalization (Khmer digits, plane/line equations, safe fallback)
+  - [x] BacII Grade 12 3D vector pytest suite (`backend/tests/test_vector_3d.py`)
 
 ---
 

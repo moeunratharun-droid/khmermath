@@ -47,6 +47,13 @@ VectorOperationKind = Literal[
     "coplanar",
     "tetrahedron_volume",
     "quadrilateral_type",
+    "unit_vector",
+    "scalar_triple_product",
+    "parallelepiped_volume",
+    "plane_relation",
+    "point_to_line_distance",
+    "parallel_planes_distance",
+    "line_plane_intersection",
 ]
 
 VectorExpectedShape = Literal[
@@ -74,6 +81,7 @@ class VectorOperationInput(BaseModel):
     vec: Optional[str] = Field(default=None, max_length=16)
     u: Optional[str] = Field(default=None, max_length=16)
     v: Optional[str] = Field(default=None, max_length=16)
+    w: Optional[str] = Field(default=None, max_length=16)
     # Linear combination
     terms: Optional[list[LinearCombinationTerm]] = Field(default=None, max_length=8)
     # Multi-point geometry (collinear, triangle_area, parallelogram_area, right_triangle, parallelogram_vertex, plane_equation, point_to_plane_distance)
@@ -85,6 +93,10 @@ class VectorOperationInput(BaseModel):
     normal: Optional[list[ScalarInput]] = Field(default=None, max_length=3)
     direction: Optional[list[ScalarInput]] = Field(default=None, max_length=3)
     plane_coeffs: Optional[list[ScalarInput]] = Field(default=None, max_length=4)
+    plane2_coeffs: Optional[list[ScalarInput]] = Field(default=None, max_length=4)
+    plane2_label: Optional[str] = Field(default=None, max_length=12)
+    line_point: Optional[str] = Field(default=None, max_length=12)
+    line_point_coords: Optional[list[ScalarInput]] = Field(default=None, max_length=3)
     radius: Optional[ScalarInput] = None
     center: Optional[str] = Field(default=None, max_length=12)
     surface_point: Optional[str] = Field(default=None, max_length=12)
@@ -103,9 +115,26 @@ class VectorOperationInput(BaseModel):
 class VectorSolveRequest(BaseModel):
     """Structured payload for `POST /api/vectors/solve` (supports both 2D & 3D)."""
 
+    dimension: Optional[Literal["2d", "3d", 2, 3]] = Field(
+        default=None,
+        description="Optional explicit dimension ('2d'/'3d' or 2/3); auto-detected when omitted.",
+    )
     points: dict[str, list[ScalarInput]] = Field(default_factory=dict)
     vectors: dict[str, list[ScalarInput]] = Field(default_factory=dict)
     operations: list[VectorOperationInput] = Field(..., min_length=1, max_length=MAX_VECTOR_OPS)
+
+    @field_validator("dimension", mode="before")
+    @classmethod
+    def _normalize_dimension(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            low = value.strip().lower()
+            if low in ("2d", "2"):
+                return 2
+            if low in ("3d", "3"):
+                return 3
+        return value
 
     @field_validator("points", "vectors")
     @classmethod
@@ -158,7 +187,7 @@ class VectorOCRResponse(BaseModel):
 
     status: Literal["ok"] = "ok"
     dimension: Literal[2, 3]
-    points: list[VectorOCRPoint] = Field(..., min_length=2, max_length=MAX_DEFINED_ITEMS)
+    points: list[VectorOCRPoint] = Field(default_factory=list, max_length=MAX_DEFINED_ITEMS)
     tasks: list[VectorOperationInput] = Field(default_factory=list, max_length=MAX_VECTOR_OPS)
     unsupported_questions: list[str] = Field(default_factory=list)
     notes: Optional[str] = None

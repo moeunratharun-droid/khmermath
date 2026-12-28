@@ -2229,6 +2229,62 @@ def vec3d_quadrilateral_type_explanation() -> tuple[str, str]:
     )
 
 
+def vec3d_unit_vector_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "វ៉ិចទ័រឯកតាមានទិសដៅដូចវ៉ិចទ័រដើម និងមានណមស្មើ 1 ដោយចែកវ៉ិចទ័រនឹងណមរបស់វា û = u / ||u|| (u ≠ 0)។",
+        "The unit vector shares the same direction with norm 1, computed by dividing the vector by its magnitude: û = u / ||u|| (u ≠ 0).",
+    )
+
+
+def vec3d_scalar_triple_product_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ផលគុណចម្រុះនៃបីវ៉ិចទ័រគឺ [u, v, w] = (u × v) · w ដែលស្មើនឹងដេទែមីណង់នៃកូអរដោនេវ៉ិចទ័រទាំងបី។",
+        "The scalar triple product [u, v, w] = (u × v) · w equals the 3×3 determinant of the three vectors.",
+    )
+
+
+def vec3d_parallelepiped_volume_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "មាឌប្រលេឡេពីប៉ែតដែលបង្កើតដោយបីវ៉ិចទ័រគឺ V = |(u × v) · w| ឯកតាមាឌ។",
+        "The volume of the parallelepiped spanned by three vectors is V = |(u × v) · w| cubic units.",
+    )
+
+
+def vec3d_plane_relation_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ប្រៀបធៀបវ៉ិចទ័រណរម៉ាល់ n₁ និង n₂៖ បើ n₁ × n₂ = 0 ប្លង់ស្របគ្នា (ឬត្រួតស៊ីគ្នា); បើ n₁ · n₂ = 0 ប្លង់កែងគ្នា។",
+        "Compare plane normals n₁ and n₂: if n₁ × n₂ = 0 the planes are parallel (or coincident); if n₁ · n₂ = 0 they are perpendicular.",
+    )
+
+
+def vec3d_point_to_line_distance_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ចម្ងាយពីចំណុច M ទៅបន្ទាត់ (d) កាត់តាម A និងមានវ៉ិចទ័រប្រាប់ទិស u គឺ d(M, d) = ||AM × u|| / ||u||។",
+        "The distance from point M to line (d) through A with direction u is d(M, d) = ||AM × u|| / ||u||.",
+    )
+
+
+def vec3d_parallel_planes_distance_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "សម្រាប់ប្លង់ស្របគ្នាពីរ ax + by + cz + d₁ = 0 និង ax + by + cz + d₂ = 0 ចម្ងាយរវាងវាគឺ d = |d₁ - d₂| / √(a² + b² + c²)។",
+        "For two parallel planes ax + by + cz + d₁ = 0 and ax + by + cz + d₂ = 0, the distance is d = |d₁ - d₂| / √(a² + b² + c²).",
+    )
+
+
+def vec3d_line_plane_intersection_explanation() -> tuple[str, str]:
+    # TODO: Needs MoEYS verification
+    return (
+        "ជំនួសសមីការប៉ារ៉ាម៉ែត្រនៃបន្ទាត់ (d) ទៅក្នុងសមីការប្លង់ (P) ដើម្បីរក t; បើ n · u = 0 បន្ទាត់ស្រប ឬស្ថិតក្នុងប្លង់។",
+        "Substitute the parametric equations of line (d) into plane (P) to solve for t; if n · u = 0 the line is parallel to or contained in the plane.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Batch 5B — Formula Probability (Grade 11–12 MoEYS & BacII)
 # ---------------------------------------------------------------------------
