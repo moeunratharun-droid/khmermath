@@ -20,7 +20,6 @@ import {
   type VectorOCRResponse,
   type VectorOperationInput,
   type VectorSolutionStep,
-  type VectorSolveRequest,
   type VectorSolveResponse,
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
@@ -29,10 +28,26 @@ import { ScanUploadCard } from "@/components/shared/ScanUploadCard";
 import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import {
+  VisualMathField,
+  type MathEditCommand,
+  type VisualMathFieldHandle,
+} from "@/components/function-study/VisualMathField";
+import { SmartDockedKeypad } from "@/components/function-study/SmartDockedKeypad";
+import {
   VectorOperationSheet,
   is3DOnlyVectorKind,
   type VectorDimension,
 } from "@/components/VectorOperationSheet";
+import {
+  buildVectorSolveRequest,
+  createEmptyDefaultPoints,
+  mapOcrResponseToVectorState,
+  nextUnusedPointLetter,
+  normalizeVectorHistorySnapshot,
+  resolveLineCartesianFallback,
+  type VectorPointRow,
+  type VectorTaskItem,
+} from "@/lib/vector3d";
 
 type VectorEntryTab = "manual" | "scan";
 
@@ -45,17 +60,7 @@ interface VectorWorkspaceProps {
   onSolvedHistory?: (entry: NewHistoryEntryInput) => void;
 }
 
-interface PointRow {
-  label: string;
-  x: string;
-  y: string;
-  z: string;
-}
-
-interface VectorTaskItem {
-  id: string;
-  op: VectorOperationInput;
-}
+type PointRow = VectorPointRow;
 
 interface WorkspaceSnapshot {
   dimension: VectorDimension;
@@ -81,22 +86,6 @@ function localizeVectorScanWarning(
   return cleaned;
 }
 
-const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-
-const POINT_COORD_PLACEHOLDERS: Record<string, { x: string; y: string; z: string }> = {
-  A: { x: "1", y: "-2", z: "0" },
-  B: { x: "-2", y: "0", z: "-1" },
-  C: { x: "-2", y: "-1", z: "2" },
-};
-
-function createDefaultPoints(): PointRow[] {
-  return [
-    { label: "A", x: "", y: "", z: "" },
-    { label: "B", x: "", y: "", z: "" },
-    { label: "C", x: "", y: "", z: "" },
-  ];
-}
-
 function createDefaultTasks(): VectorTaskItem[] {
   return [
     {
@@ -104,235 +93,6 @@ function createDefaultTasks(): VectorTaskItem[] {
       op: { kind: "point_vector", pairs: [["A", "B"], ["A", "C"]] },
     },
   ];
-}
-
-function nextUnusedLetter(used: string[]): string {
-  const usedSet = new Set(used);
-  for (const ch of ALPHABET) {
-    if (!usedSet.has(ch)) return ch;
-  }
-  return `P${used.length + 1}`;
-}
-
-function pickPoint(candidate: string | null | undefined, available: string[], fallbackIdx: number): string {
-  if (candidate && available.includes(candidate)) return candidate;
-  if (available.length === 0) return candidate || "A";
-  return available[Math.min(fallbackIdx, available.length - 1)];
-}
-
-function sanitizePairRef(ref: string | null | undefined, avail: string[], fbA = 0, fbB = 1): string {
-  const a = pickPoint(undefined, avail, fbA);
-  const b = pickPoint(undefined, avail, fbB);
-  if (!ref) return `${a}${b}`;
-  const m = ref.trim().match(/^([A-Z](?:_[0-9]+)?)([A-Z](?:_[0-9]+)?)$/);
-  if (!m) return `${a}${b}`;
-  return `${pickPoint(m[1], avail, fbA)}${pickPoint(m[2], avail, fbB)}`;
-}
-
-/**
- * Re-align point references inside a task against the current `pointLabels`
- * right before submission so removing a point never sends a stale label.
- */
-function sanitizeOpForPoints(
-  op: VectorOperationInput,
-  avail: string[]
-): VectorOperationInput {
-  const safePair = (pair: [string, string]): [string, string] => [
-    pickPoint(pair[0], avail, 0),
-    pickPoint(pair[1], avail, 1),
-  ];
-  const safeTriple = (pts: string[] | null | undefined): [string, string, string] => [
-    pickPoint(pts?.[0], avail, 0),
-    pickPoint(pts?.[1], avail, 1),
-    pickPoint(pts?.[2], avail, 2),
-  ];
-
-  switch (op.kind) {
-    case "point_vector": {
-      const pairs =
-        op.pairs && op.pairs.length > 0
-          ? op.pairs.map(safePair)
-          : op.from_pt && op.to_pt
-            ? [safePair([op.from_pt, op.to_pt])]
-            : [safePair(["A", "B"])];
-      return { kind: "point_vector", pairs };
-    }
-    case "magnitude": {
-      if (op.from_pt && op.to_pt) {
-        const [a, b] = safePair([op.from_pt, op.to_pt]);
-        return { kind: "magnitude", from_pt: a, to_pt: b };
-      }
-      return { kind: "magnitude", vec: sanitizePairRef(op.vec, avail) };
-    }
-    case "midpoint": {
-      const [a, b] = safePair([op.from_pt ?? "A", op.to_pt ?? "B"]);
-      return { kind: "midpoint", from_pt: a, to_pt: b, label: op.label || "I" };
-    }
-    case "linear_combination": {
-      const terms = (op.terms ?? []).map((tm) => ({
-        coeff: String(tm.coeff).trim() || "1",
-        vec: sanitizePairRef(tm.vec, avail),
-      }));
-      return { kind: "linear_combination", terms };
-    }
-    case "dot":
-    case "orthogonal":
-    case "angle":
-    case "cross": {
-      return {
-        kind: op.kind,
-        u: sanitizePairRef(op.u, avail, 0, 1),
-        v: sanitizePairRef(op.v, avail, 0, 2),
-      };
-    }
-    case "right_triangle": {
-      const verts = safeTriple(op.points);
-      const rawAt = op.at_vertex?.trim();
-      const atV =
-        !rawAt || rawAt.toLowerCase() === "auto"
-          ? null
-          : verts.includes(rawAt)
-            ? rawAt
-            : null;
-      return { kind: "right_triangle", points: verts, at_vertex: atV };
-    }
-    case "collinear":
-    case "triangle_area":
-    case "parallelogram_area": {
-      return { kind: op.kind, points: safeTriple(op.points) };
-    }
-    case "parallelogram_vertex": {
-      return {
-        kind: "parallelogram_vertex",
-        points: safeTriple(op.points),
-        label: op.label || nextUnusedLetter(avail),
-      };
-    }
-    case "plane_equation": {
-      if (op.points && op.points.length === 3 && !op.normal && !op.vec && !op.u) {
-        return {
-          kind: "plane_equation",
-          points: safeTriple(op.points),
-          label: op.label || "P",
-        };
-      }
-      const pt = pickPoint(op.point ?? op.points?.[0], avail, 0);
-      if (op.normal && op.normal.length === 3) {
-        return {
-          kind: "plane_equation",
-          point: pt,
-          normal: op.normal,
-          label: op.label || "P",
-        };
-      }
-      return {
-        kind: "plane_equation",
-        point: pt,
-        vec: sanitizePairRef(op.vec ?? op.u ?? (op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : undefined), avail),
-        label: op.label || "P",
-      };
-    }
-    case "line_equation": {
-      if ((op.from_pt && op.to_pt) || (op.points && op.points.length === 2 && !op.direction && !op.vec && !op.u)) {
-        const [a, b] = safePair([
-          op.from_pt ?? op.points?.[0] ?? "A",
-          op.to_pt ?? op.points?.[1] ?? "B",
-        ]);
-        return { kind: "line_equation", from_pt: a, to_pt: b, label: op.label || "d" };
-      }
-      const pt = pickPoint(op.point ?? op.points?.[0], avail, 0);
-      if (op.direction && op.direction.length >= 2) {
-        return {
-          kind: "line_equation",
-          point: pt,
-          direction: op.direction,
-          label: op.label || "d",
-        };
-      }
-      return {
-        kind: "line_equation",
-        point: pt,
-        vec: sanitizePairRef(op.vec ?? op.u, avail),
-        label: op.label || "d",
-      };
-    }
-    case "point_to_plane_distance": {
-      const pt = pickPoint(op.point ?? op.from_pt, avail, 0);
-      if (op.plane_coeffs && op.plane_coeffs.length === 4) {
-        return {
-          kind: "point_to_plane_distance",
-          point: pt,
-          plane_coeffs: op.plane_coeffs,
-          label: op.label || "P",
-        };
-      }
-      const verts = safeTriple(op.points);
-      return {
-        kind: "point_to_plane_distance",
-        point: pt,
-        points: verts,
-        label: op.label || verts.join(""),
-      };
-    }
-    case "sphere_equation": {
-      if (op.radius != null) {
-        return {
-          kind: "sphere_equation",
-          center: pickPoint(op.center ?? op.point ?? op.points?.[0], avail, 0),
-          radius: op.radius,
-          label: op.label || "S",
-        };
-      }
-      if (op.surface_point) {
-        return {
-          kind: "sphere_equation",
-          center: pickPoint(op.center ?? op.point, avail, 0),
-          surface_point: pickPoint(op.surface_point, avail, 1),
-          label: op.label || "S",
-        };
-      }
-      const [a, b] = safePair([
-        op.diameter?.[0] ?? op.points?.[0] ?? op.from_pt ?? "A",
-        op.diameter?.[1] ?? op.points?.[1] ?? op.to_pt ?? "B",
-      ]);
-      return {
-        kind: "sphere_equation",
-        diameter: [a, b],
-        label: op.label || "S",
-      };
-    }
-    case "triangle_type": {
-      return {
-        kind: "triangle_type",
-        points: safeTriple(op.points),
-        expected: op.expected ?? "auto",
-      };
-    }
-    case "coplanar":
-    case "tetrahedron_volume": {
-      return {
-        kind: op.kind,
-        points: [
-          pickPoint(op.points?.[0], avail, 0),
-          pickPoint(op.points?.[1], avail, 1),
-          pickPoint(op.points?.[2], avail, 2),
-          pickPoint(op.points?.[3], avail, 3),
-        ],
-      };
-    }
-    case "quadrilateral_type": {
-      return {
-        kind: "quadrilateral_type",
-        points: [
-          pickPoint(op.points?.[0], avail, 0),
-          pickPoint(op.points?.[1], avail, 1),
-          pickPoint(op.points?.[2], avail, 2),
-          pickPoint(op.points?.[3], avail, 3),
-        ],
-        expected: op.expected ?? "auto",
-      };
-    }
-  }
 }
 
 /**
@@ -355,8 +115,9 @@ function formatExamListRowSummary(
             : "";
       return pairs ? `${base}: ${pairs}` : base;
     }
-    case "magnitude": {
-      const seg = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.vec || "";
+    case "magnitude":
+    case "unit_vector": {
+      const seg = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.vec || op.u || "";
       return seg ? `${base}: ${seg}` : base;
     }
     case "midpoint": {
@@ -381,6 +142,14 @@ function formatExamListRowSummary(
       return `${base}: (${op.u ?? ""}, ${op.v ?? ""})`;
     case "cross":
       return `${base}: ${op.u ?? ""} × ${op.v ?? ""}`;
+    case "scalar_triple_product":
+      return op.u && op.v && op.w
+        ? `${base}: [${op.u}, ${op.v}, ${op.w}]`
+        : `${base}: ${(op.points ?? []).join(", ")}`;
+    case "parallelepiped_volume":
+      return op.u && op.v && op.w
+        ? `${base} (${op.u}, ${op.v}, ${op.w})`
+        : `${base} ${(op.points ?? []).join("")}`;
     case "right_triangle": {
       const tri = (op.points ?? []).join("");
       const at = op.at_vertex && op.at_vertex !== "auto" ? op.at_vertex : null;
@@ -412,6 +181,16 @@ function formatExamListRowSummary(
       const vRef = op.vec || op.u || (op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : "");
       return `${base} (${pt} ⊥ ${vRef})`;
     }
+    case "plane_relation": {
+      const p1 = op.label || "P";
+      const p2 = op.plane2_label || "Q";
+      return `${base}: (${p1}), (${p2})`;
+    }
+    case "parallel_planes_distance": {
+      const p1 = op.label || "P";
+      const p2 = op.plane2_label || "Q";
+      return `d((${p1}), (${p2}))`;
+    }
     case "line_equation": {
       if (op.from_pt && op.to_pt) {
         return `${base} (${op.from_pt}${op.to_pt})`;
@@ -432,6 +211,16 @@ function formatExamListRowSummary(
       }
       const pl = op.label || "P";
       return `d(${pt}, (${pl}))`;
+    }
+    case "point_to_line_distance": {
+      const pt = op.point || "M";
+      const ln = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.label || "d";
+      return `d(${pt}, (${ln}))`;
+    }
+    case "line_plane_intersection": {
+      const ln = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.label || "d";
+      const pl = op.points && op.points.length === 3 ? op.points.join("") : op.plane2_label || "P";
+      return `(${ln}) ∩ (${pl})`;
     }
     case "sphere_equation": {
       if (op.radius != null) {
@@ -466,7 +255,9 @@ function formatExamListRowSummary(
       return `${base} △${tri}`;
     }
     case "coplanar":
-      return `${base}: ${(op.points ?? []).join(", ")}`;
+      return op.u && op.v && op.w
+        ? `${base}: ${op.u}, ${op.v}, ${op.w}`
+        : `${base}: ${(op.points ?? []).join(", ")}`;
     case "tetrahedron_volume":
       return `${base} ${(op.points ?? []).join("")}`;
     case "quadrilateral_type": {
@@ -647,6 +438,45 @@ function formatOperationHeading(
     return language === "km"
       ? `ពិនិត្យភាពរួមប្លង់នៃ ${pts}`
       : `Check coplanarity of ${pts}`;
+  }
+  if (op.kind === "coplanar" && op.u && op.v && op.w) {
+    return language === "km"
+      ? `ពិនិត្យភាពរួមប្លង់នៃ ${op.u}, ${op.v}, ${op.w}`
+      : `Check coplanarity of ${op.u}, ${op.v}, ${op.w}`;
+  }
+  if (op.kind === "scalar_triple_product") {
+    return base;
+  }
+  if (op.kind === "parallelepiped_volume") {
+    return base;
+  }
+  if (op.kind === "plane_relation") {
+    const p1 = op.label || "P";
+    const p2 = op.plane2_label || "Q";
+    return language === "km"
+      ? `ពិនិត្យភាពស្រប / កែងរវាង (${p1}) និង (${p2})`
+      : `Plane relation between (${p1}) and (${p2})`;
+  }
+  if (op.kind === "parallel_planes_distance") {
+    const p1 = op.label || "P";
+    const p2 = op.plane2_label || "Q";
+    return language === "km"
+      ? `គណនាចម្ងាយរវាងប្លង់ (${p1}) និង (${p2})`
+      : `Distance between parallel planes (${p1}) and (${p2})`;
+  }
+  if (op.kind === "point_to_line_distance") {
+    const pt = op.point || "M";
+    const ln = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.label || "d";
+    return language === "km"
+      ? `គណនាចម្ងាយពី ${pt} ទៅបន្ទាត់ (${ln})`
+      : `Distance from ${pt} to line (${ln})`;
+  }
+  if (op.kind === "line_plane_intersection") {
+    const ln = op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : op.label || "d";
+    const pl = op.points && op.points.length === 3 ? op.points.join("") : op.plane2_label || "P";
+    return language === "km"
+      ? `រកចំណុចប្រសព្វរវាង (${ln}) និង (${pl})`
+      : `Intersection of line (${ln}) and plane (${pl})`;
   }
   if (op.kind === "tetrahedron_volume" && op.points && op.points.length === 4) {
     const tet = op.points.join("");
@@ -884,6 +714,51 @@ function partitionVectorSolution(
       if (maybeDot?.connector_km === "គេបាន" && maybeLens?.connector_km === "ហើយ") {
         expected += 2;
       }
+    } else if (op.kind === "unit_vector") {
+      const key = op.vec || op.u || (op.from_pt && op.to_pt ? `${op.from_pt}${op.to_pt}` : "");
+      expected = consumeImplicitPair(key) + 3;
+    } else if (op.kind === "scalar_triple_product" || op.kind === "parallelepiped_volume") {
+      if (op.u && op.v && op.w) {
+        expected += consumeImplicitPair(op.u) + consumeImplicitPair(op.v) + consumeImplicitPair(op.w);
+      } else if (op.points && op.points.length === 4) {
+        expected +=
+          consumeImplicitPair(`${op.points[0]}${op.points[1]}`) +
+          consumeImplicitPair(`${op.points[0]}${op.points[2]}`) +
+          consumeImplicitPair(`${op.points[0]}${op.points[3]}`);
+      }
+      expected += 3;
+    } else if (op.kind === "plane_relation") {
+      expected = 3;
+      const maybeExtra = bodySteps[idx + expected];
+      if (maybeExtra && maybeExtra.connector_km === "ដោយ") {
+        expected += 1;
+      }
+    } else if (op.kind === "point_to_line_distance") {
+      if (op.from_pt && op.to_pt && !op.direction && !op.vec && !op.u) {
+        expected += consumeImplicitPair(`${op.from_pt}${op.to_pt}`);
+      } else if (op.vec || op.u) {
+        expected += consumeImplicitPair(op.vec || op.u);
+      }
+      expected += 4;
+    } else if (op.kind === "parallel_planes_distance") {
+      expected = 2;
+      const maybeThird = bodySteps[idx + expected];
+      if (maybeThird && (maybeThird.connector_km === "តាមរូបមន្ត" || maybeThird.connector_km === "គេបាន")) {
+        expected += 2;
+        if (maybeThird.connector_km === "គេបាន") {
+          expected += 1;
+        }
+      }
+    } else if (op.kind === "line_plane_intersection") {
+      if (op.from_pt && op.to_pt && !op.direction && !op.vec && !op.u) {
+        expected += consumeImplicitPair(`${op.from_pt}${op.to_pt}`);
+      } else if (op.vec || op.u) {
+        expected += consumeImplicitPair(op.vec || op.u);
+      }
+      if (op.points && op.points.length === 3 && !op.plane_coeffs) {
+        expected += countThreePointPlaneSteps(op.points, idx + expected);
+      }
+      expected += 3;
     }
 
     const isLast = opIdx === submittedOps.length - 1;
@@ -891,9 +766,30 @@ function partitionVectorSolution(
     const slice = bodySteps.slice(idx, sliceEnd);
     idx = sliceEnd;
 
+    // For 3D lines with a zero direction component (`symmetric_latex == null`),
+    // append the backend's safe `cartesian_latex` cleanly as a KaTeX step.
+    const enrichedSlice = [...slice];
+    if (op.kind === "line_equation") {
+      const cartFallback = resolveLineCartesianFallback(response.results?.line_equation);
+      if (cartFallback) {
+        enrichedSlice.push({
+          step_number: enrichedSlice.length + 1,
+          formal_latex: `(${cartFallback.label}):\\; ${cartFallback.cartesianLatex}`,
+          formal_khmer_prefix: "នោះ",
+          connector_km: "នោះ",
+          connector_en: "Therefore",
+          inline_note_km: "សមីការកាដេស្យង់ (គ្មានការចែកនឹងសូន្យ)",
+          inline_note_en: "Cartesian form (zero-component safe)",
+          is_continuation: false,
+          explanation_km: "",
+          explanation_en: "",
+        });
+      }
+    }
+
     sections.push({
       title: formatOperationHeading(op, language),
-      steps: slice,
+      steps: enrichedSlice,
       conclusionLatex: conclusions[opIdx] ?? "",
     });
   }
@@ -977,28 +873,85 @@ export const VectorWorkspace = forwardRef<
     },
   });
   const [dimension, setDimension] = useState<VectorDimension>(3);
-  const [points, setPoints] = useState<PointRow[]>(createDefaultPoints);
+  const [points, setPoints] = useState<PointRow[]>(createEmptyDefaultPoints);
   const [tasks, setTasks] = useState<VectorTaskItem[]>(createDefaultTasks);
+
+  // Shared SmartDockedKeypad target binding for 2D/3D VisualMathField coordinate inputs
+  const fieldHandlesRef = useRef<Map<string, VisualMathFieldHandle>>(new Map());
+  const fieldContainersRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const activeFieldIdRef = useRef<string | null>(null);
+  const [activeFieldId, setActiveFieldId] = useState<string | null>(null);
+
+  const registerFieldHandle = useCallback(
+    (fieldId: string) => (handle: VisualMathFieldHandle | null) => {
+      if (handle) {
+        fieldHandlesRef.current.set(fieldId, handle);
+      } else {
+        fieldHandlesRef.current.delete(fieldId);
+      }
+    },
+    []
+  );
+
+  const registerFieldContainer = useCallback(
+    (fieldId: string) => (node: HTMLDivElement | null) => {
+      if (node) {
+        fieldContainersRef.current.set(fieldId, node);
+      } else {
+        fieldContainersRef.current.delete(fieldId);
+      }
+    },
+    []
+  );
+
+  const activateField = useCallback((fieldId: string) => {
+    activeFieldIdRef.current = fieldId;
+    setActiveFieldId(fieldId);
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        fieldContainersRef.current
+          .get(fieldId)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  }, []);
+
+  const closeKeypad = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (currentId) {
+      fieldHandlesRef.current.get(currentId)?.blur();
+    }
+    activeFieldIdRef.current = null;
+    setActiveFieldId(null);
+  }, []);
+
+  const handleKeypadInsert = useCallback((tpl: string) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.insert(tpl);
+  }, []);
+
+  const handleKeypadCommand = useCallback((cmd: MathEditCommand) => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.executeCommand(cmd);
+  }, []);
+
+  const handleKeypadClear = useCallback(() => {
+    const currentId = activeFieldIdRef.current;
+    if (!currentId) return;
+    fieldHandlesRef.current.get(currentId)?.clear();
+  }, []);
 
   useImperativeHandle(ref, () => ({
     restoreHistorySnapshot(payload: Record<string, unknown>) {
-      if (payload.dimension === 2 || payload.dimension === 3) {
-        setDimension(payload.dimension);
-      }
-      if (Array.isArray(payload.points)) {
-        setPoints(payload.points as PointRow[]);
-      }
-      if (Array.isArray(payload.tasks)) {
-        setTasks(payload.tasks as VectorTaskItem[]);
-      }
-      if (Array.isArray(payload.solvedOps)) {
-        setSolvedOps(payload.solvedOps as VectorOperationInput[]);
-      }
-      if (payload.response && typeof payload.response === "object") {
-        setResponse(payload.response as VectorSolveResponse);
-      } else {
-        setResponse(null);
-      }
+      const snap = normalizeVectorHistorySnapshot(payload);
+      closeKeypad();
+      setDimension(snap.dimension);
+      setPoints(snap.points);
+      setTasks(snap.tasks);
+      setSolvedOps(snap.solvedOps);
+      setResponse(snap.response);
       setEntryTab("manual");
       setErrorMessage(null);
     },
@@ -1061,6 +1014,7 @@ export const VectorWorkspace = forwardRef<
   }
 
   function handleDimensionChange(nextDim: VectorDimension) {
+    closeKeypad();
     setDimension(nextDim);
     setErrorMessage(null);
     if (nextDim === 2) {
@@ -1069,6 +1023,7 @@ export const VectorWorkspace = forwardRef<
   }
 
   function handleClear() {
+    closeKeypad();
     // Capture snapshot for one-tap Undo
     const snapshot: WorkspaceSnapshot = {
       dimension,
@@ -1089,7 +1044,7 @@ export const VectorWorkspace = forwardRef<
     }, 6000);
 
     setDimension(3);
-    setPoints(createDefaultPoints());
+    setPoints(createEmptyDefaultPoints());
     setTasks([]);
     setShowScanBanner(false);
     setScanUnsupportedQuestions([]);
@@ -1115,6 +1070,7 @@ export const VectorWorkspace = forwardRef<
   }
 
   function handleOpenAddSheet() {
+    closeKeypad();
     setEditingTaskId(null);
     setSheetSessionKey((k) => k + 1);
     setSheetOpen(true);
@@ -1122,6 +1078,7 @@ export const VectorWorkspace = forwardRef<
   }
 
   function handleOpenEditSheet(taskId: string) {
+    closeKeypad();
     setEditingTaskId(taskId);
     setSheetSessionKey((k) => k + 1);
     setSheetOpen(true);
@@ -1147,59 +1104,15 @@ export const VectorWorkspace = forwardRef<
 
   const applyScannedVectorData = useCallback(
     (data: VectorOCRResponse) => {
-      const dim: VectorDimension = data.dimension === 2 ? 2 : 3;
-      const mappedPoints: PointRow[] = data.points.map((pt) => ({
-        label: pt.label,
-        x: pt.x,
-        y: pt.y,
-        z: pt.z ?? "0",
-      }));
-      const labels = mappedPoints.map((p) => p.label);
-
-      const mappedTasks: VectorTaskItem[] = data.tasks
-        .filter((task) => !(dim === 2 && is3DOnlyVectorKind(task.kind)))
-        .slice(0, 16)
-        .map((op) => ({
-          id: nextTaskId(),
-          op: sanitizeOpForPoints(op, labels),
-        }));
-
-      if (mappedTasks.length === 0 && labels.length >= 2) {
-        mappedTasks.push({
-          id: nextTaskId(),
-          op: { kind: "point_vector", pairs: [[labels[0], labels[1]]] },
-        });
-      }
-
+      const mapped = mapOcrResponseToVectorState(data, nextTaskId);
+      closeKeypad();
       dismissUndoToast();
-      setDimension(dim);
-      setPoints(mappedPoints);
-      setTasks(mappedTasks);
-      setScanUnsupportedQuestions(data.unsupported_questions ?? []);
-
-      const nextWarningsKm: string[] =
-        data.warnings_km && data.warnings_km.length > 0
-          ? data.warnings_km
-          : data.notes_km
-            ? [data.notes_km]
-            : data.warnings && data.warnings.length > 0
-              ? data.warnings
-              : data.notes
-                ? [data.notes]
-                : [];
-      const nextWarningsEn: string[] =
-        data.warnings_en && data.warnings_en.length > 0
-          ? data.warnings_en
-          : data.notes_en
-            ? [data.notes_en]
-            : data.warnings && data.warnings.length > 0
-              ? data.warnings
-              : data.notes
-                ? [data.notes]
-                : [];
-
-      setScanWarningsKm(nextWarningsKm);
-      setScanWarningsEn(nextWarningsEn);
+      setDimension(mapped.dimension);
+      setPoints(mapped.points);
+      setTasks(mapped.tasks);
+      setScanUnsupportedQuestions(mapped.unsupportedQuestions);
+      setScanWarningsKm(mapped.warningsKm);
+      setScanWarningsEn(mapped.warningsEn);
       setShowScanBanner(true);
       setScanError(null);
       setErrorMessage(null);
@@ -1207,7 +1120,7 @@ export const VectorWorkspace = forwardRef<
       setSolvedOps([]);
       setEntryTab("manual");
     },
-    [nextTaskId]
+    [closeKeypad, nextTaskId]
   );
 
   const handleScanFile = useCallback(
@@ -1274,7 +1187,7 @@ export const VectorWorkspace = forwardRef<
 
   function handleAddPoint() {
     if (points.length >= 16) return;
-    const nextLabel = nextUnusedLetter(pointLabels);
+    const nextLabel = nextUnusedPointLetter(pointLabels);
     setPoints((prev) => [...prev, { label: nextLabel, x: "", y: "", z: "" }]);
     setErrorMessage(null);
   }
@@ -1297,31 +1210,16 @@ export const VectorWorkspace = forwardRef<
   }
 
   async function handleSolve() {
-    const activeOps = tasks
-      .filter((item) => !(dimension === 2 && is3DOnlyVectorKind(item.op.kind)))
-      .map((item) => sanitizeOpForPoints(item.op, pointLabels));
-
-    if (activeOps.length === 0) {
-      setErrorMessage(t.vecNoOpsError);
+    closeKeypad();
+    const built = buildVectorSolveRequest({ dimension, points, tasks });
+    if (!built.ok) {
+      setErrorMessage(
+        built.reason === "no_ops" ? t.vecNoOpsError : t.vecInvalidCoordError
+      );
       return;
     }
 
-    const pointsPayload: Record<string, string[]> = {};
-    for (const pt of points) {
-      const xs = pt.x.trim();
-      const ys = pt.y.trim();
-      const zs = pt.z.trim();
-      if (!xs || !ys || (dimension === 3 && !zs)) {
-        setErrorMessage(t.vecInvalidCoordError);
-        return;
-      }
-      pointsPayload[pt.label] = dimension === 3 ? [xs, ys, zs] : [xs, ys];
-    }
-
-    const payload: VectorSolveRequest = {
-      points: pointsPayload,
-      operations: activeOps,
-    };
+    const { request: payload, activeOps } = built;
 
     setErrorMessage(null);
     setIsSolving(true);
@@ -1524,11 +1422,16 @@ export const VectorWorkspace = forwardRef<
     );
   }
 
+  const keypadOpen =
+    activeFieldId !== null && entryTab === "manual" && response === null && !sheetOpen;
+
   return (
     <>
       <div
         {...entrySwipeHandlers}
-        className="mx-auto flex w-full max-w-[460px] flex-col gap-3.5"
+        className={`mx-auto flex w-full max-w-[460px] flex-col gap-3.5 ${
+          keypadOpen ? "pb-[290px]" : ""
+        }`}
       >
         {/* Underline Method Tabs (shared across all 5 workspaces) */}
         <UnderlineTabBar
@@ -1659,31 +1562,18 @@ export const VectorWorkspace = forwardRef<
                 />
               )}
 
-              {/* Top Controls Row: 3D/2D Toggle (Left) + Bare Borderless Clear Trash Icon (Right) */}
-              <div className="flex items-center justify-between gap-2">
-                <div
-                  role="group"
-                  aria-label="Vector dimension"
-                  className="inline-flex rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-0.5"
-                >
-                  {([3, 2] as VectorDimension[]).map((dim) => {
-                    const active = dimension === dim;
-                    return (
-                      <button
-                        key={dim}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleDimensionChange(dim)}
-                        className={`min-h-[44px] min-w-[46px] rounded-lg px-3 text-xs font-bold transition-colors sm:min-h-[36px] ${
-                          active
-                            ? "bg-[#0075ff] text-[#ffffff] dark:bg-[#ffffff] dark:text-[#000000]"
-                            : "text-[var(--fh-muted)] hover:text-[var(--fh-text)]"
-                        }`}
-                      >
-                        {dim}D
-                      </button>
-                    );
-                  })}
+              {/* Top Controls Row: Flat 2D / 3D Underline Switch (Left) + Bare Borderless Clear Trash Icon (Right) */}
+              <div className="flex items-end justify-between gap-3">
+                <div className="min-w-[140px] flex-1">
+                  <UnderlineTabBar
+                    ariaLabel="Vector dimension"
+                    activeId={dimension === 2 ? "2d" : "3d"}
+                    onSelect={(next) => handleDimensionChange(next === "2d" ? 2 : 3)}
+                    tabs={[
+                      { id: "2d", label: "2D" },
+                      { id: "3d", label: "3D" },
+                    ]}
+                  />
                 </div>
 
                 {/* Clear Option B: Bare Borderless Trash Icon (>=44px tap target) */}
@@ -1779,17 +1669,17 @@ export const VectorWorkspace = forwardRef<
                 </div>
               )}
 
-              {/* Points Input Section (`ចំណុច`) */}
-              <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3.5">
+              {/* Flat Points Input Section (`ចំណុច`) — VisualMathField wired to SmartDockedKeypad */}
+              <section className="flex flex-col gap-2 border-b border-[var(--fh-border)] pb-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
+                  <h2 className="khmer-safe text-xs font-bold leading-normal text-[var(--fh-text)]">
                     {t.vecPointsHeading} ({dimension}D)
                   </h2>
                   <button
                     type="button"
                     onClick={handleAddPoint}
                     disabled={points.length >= 16}
-                    className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-3 text-xs font-bold text-[var(--fh-text)] transition-colors hover:border-[#0075ff] disabled:opacity-40 sm:min-h-[34px] dark:hover:border-[#ffffff]"
+                    className="khmer-safe inline-flex min-h-[44px] items-center rounded-xl px-2.5 text-xs font-bold leading-normal text-[#0075ff] transition-colors hover:bg-[#0075ff]/5 disabled:opacity-40 sm:min-h-[36px] dark:text-[#ffffff] dark:hover:bg-[#ffffff]/10"
                   >
                     {t.vecAddPointButton}
                   </button>
@@ -1806,64 +1696,50 @@ export const VectorWorkspace = forwardRef<
                   <span className="w-9 shrink-0" />
                 </div>
 
-                {/* Editable Point Rows */}
+                {/* Editable Point Rows (empty by default, hide placeholder on focus, SmartDockedKeypad wired) */}
                 <div className="flex flex-col gap-2">
                   {points.map((pt) => {
-                    const ph = POINT_COORD_PLACEHOLDERS[pt.label] ?? {
-                      x: "0",
-                      y: "0",
-                      z: "0",
-                    };
+                    const axes: Array<"x" | "y" | "z"> =
+                      dimension === 3 ? ["x", "y", "z"] : ["x", "y"];
                     return (
-                    <div key={pt.label} className="flex items-center gap-1.5">
-                      <span className="w-6 shrink-0 text-center text-sm font-bold text-[var(--fh-text)]">
-                        {pt.label}
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="text"
-                        value={pt.x}
-                        onChange={(e) =>
-                          handlePointCoordChange(pt.label, "x", e.target.value)
-                        }
-                        aria-label={`${pt.label} x`}
-                        placeholder={ph.x}
-                        className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                      />
-                      <input
-                        type="text"
-                        inputMode="text"
-                        value={pt.y}
-                        onChange={(e) =>
-                          handlePointCoordChange(pt.label, "y", e.target.value)
-                        }
-                        aria-label={`${pt.label} y`}
-                        placeholder={ph.y}
-                        className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                      />
-                      {dimension === 3 && (
-                        <input
-                          type="text"
-                          inputMode="text"
-                          value={pt.z}
-                          onChange={(e) =>
-                            handlePointCoordChange(pt.label, "z", e.target.value)
-                          }
-                          aria-label={`${pt.label} z`}
-                          placeholder={ph.z}
-                          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePoint(pt.label)}
-                        disabled={points.length <= 2}
-                        aria-label={`${t.vecRemovePointLabel} ${pt.label}`}
-                        className="flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-xs text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 disabled:opacity-25 dark:hover:text-red-400"
-                      >
-                        ✕
-                      </button>
-                    </div>
+                      <div key={pt.label} className="flex items-center gap-1.5">
+                        <span className="w-6 shrink-0 text-center text-sm font-bold text-[var(--fh-text)]">
+                          {pt.label}
+                        </span>
+                        {axes.map((axis) => {
+                          const fieldId = `pt:${pt.label}:${axis}`;
+                          return (
+                            <div
+                              key={fieldId}
+                              ref={registerFieldContainer(fieldId)}
+                              className="min-w-0 flex-1"
+                            >
+                              <VisualMathField
+                                ref={registerFieldHandle(fieldId)}
+                                value={pt[axis]}
+                                placeholder={axis}
+                                ariaLabel={`${pt.label} ${axis}`}
+                                isActive={activeFieldId === fieldId}
+                                showClearButton={false}
+                                onActivate={() => activateField(fieldId)}
+                                onChange={(val) =>
+                                  handlePointCoordChange(pt.label, axis, val)
+                                }
+                                onSubmit={() => void handleSolve()}
+                              />
+                            </div>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePoint(pt.label)}
+                          disabled={points.length <= 2}
+                          aria-label={`${t.vecRemovePointLabel} ${pt.label}`}
+                          className="flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-xs text-[var(--fh-muted)] transition-colors hover:bg-[var(--fh-elevated)] hover:text-red-600 disabled:opacity-25 dark:hover:text-red-400"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1965,7 +1841,19 @@ export const VectorWorkspace = forwardRef<
           )}
       </div>
 
-      {/* 60fps 21-Operation Bottom Sheet Picker */}
+      {/* Shared SmartDockedKeypad for 2D/3D VisualMathField coordinate entry */}
+      <SmartDockedKeypad
+        mode={keypadOpen ? "math" : null}
+        lastMode="math"
+        language={language}
+        onInsertMath={handleKeypadInsert}
+        onMathCommand={handleKeypadCommand}
+        onClearMath={handleKeypadClear}
+        onInsertDomainToken={() => {}}
+        onDone={closeKeypad}
+      />
+
+      {/* 60fps 28-Operation Bottom Sheet Picker */}
       <VectorOperationSheet
         isOpen={sheetOpen}
         sessionKey={sheetSessionKey}

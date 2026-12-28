@@ -15,13 +15,20 @@ import type {
   VectorOperationInput,
   VectorOperationKind,
 } from "@/lib/api";
+import {
+  THREE_D_ONLY_VECTOR_KINDS,
+  is3DOnlyVectorKind,
+  type VectorDimension,
+} from "@/lib/vector3d";
 
-export type VectorDimension = 3 | 2;
+export { THREE_D_ONLY_VECTOR_KINDS, is3DOnlyVectorKind, type VectorDimension };
 type CategoryId = "basic" | "products" | "geometry" | "space";
 type PlaneMode = "three_points" | "point_normal" | "point_vec";
 type LineMode = "two_points" | "point_dir" | "point_vec";
 type DistanceMode = "coeffs" | "three_points";
 type SphereMode = "center_radius" | "center_point" | "diameter";
+type TripleInputMode = "four_points" | "three_vectors";
+type LineDistMode = "two_points" | "point_dir";
 type TriangleExpected = "equilateral" | "isosceles" | "right_isosceles" | "auto";
 type QuadExpected = "parallelogram" | "rectangle" | "rhombus" | "square" | "auto";
 
@@ -31,22 +38,9 @@ interface TermDraft {
   to: string;
 }
 
-export const THREE_D_ONLY_KINDS = new Set<VectorOperationKind>([
-  "cross",
-  "plane_equation",
-  "point_to_plane_distance",
-  "sphere_equation",
-  "coplanar",
-  "tetrahedron_volume",
-]);
-
-export function is3DOnlyVectorKind(kind: VectorOperationKind): boolean {
-  return THREE_D_ONLY_KINDS.has(kind);
-}
-
 const CATEGORY_OPS: Record<CategoryId, VectorOperationKind[]> = {
-  basic: ["point_vector", "magnitude", "midpoint", "linear_combination"],
-  products: ["dot", "orthogonal", "angle", "cross"],
+  basic: ["point_vector", "magnitude", "unit_vector", "midpoint", "linear_combination"],
+  products: ["dot", "orthogonal", "angle", "cross", "scalar_triple_product"],
   geometry: [
     "right_triangle",
     "triangle_type",
@@ -58,11 +52,16 @@ const CATEGORY_OPS: Record<CategoryId, VectorOperationKind[]> = {
   ],
   space: [
     "plane_equation",
+    "plane_relation",
     "line_equation",
     "point_to_plane_distance",
+    "point_to_line_distance",
+    "parallel_planes_distance",
+    "line_plane_intersection",
     "sphere_equation",
     "coplanar",
     "tetrahedron_volume",
+    "parallelepiped_volume",
   ],
 };
 
@@ -170,11 +169,15 @@ function VectorSheetForm({
   });
 
   const [singlePair, setSinglePair] = useState<[string, string]>(() => {
-    if (initialOp?.kind === "magnitude" || initialOp?.kind === "midpoint") {
+    if (
+      initialOp?.kind === "magnitude" ||
+      initialOp?.kind === "midpoint" ||
+      initialOp?.kind === "unit_vector"
+    ) {
       if (initialOp.from_pt && initialOp.to_pt) {
         return [pickPoint(initialOp.from_pt, pointLabels, 0), pickPoint(initialOp.to_pt, pointLabels, 1)];
       }
-      if (initialOp.vec) return splitPairRef(initialOp.vec, pointLabels);
+      if (initialOp.vec || initialOp.u) return splitPairRef(initialOp.vec || initialOp.u, pointLabels);
     }
     return [p0, p1];
   });
@@ -436,7 +439,9 @@ function VectorSheetForm({
       initialOp &&
       (initialOp.kind === "coplanar" ||
         initialOp.kind === "tetrahedron_volume" ||
-        initialOp.kind === "quadrilateral_type") &&
+        initialOp.kind === "quadrilateral_type" ||
+        initialOp.kind === "scalar_triple_product" ||
+        initialOp.kind === "parallelepiped_volume") &&
       initialOp.points &&
       initialOp.points.length === 4
     ) {
@@ -448,6 +453,67 @@ function VectorSheetForm({
       ];
     }
     return [p0, p1, p2, p3];
+  });
+
+  // Update 2B: 3-vector mode (`w` third vector), secondary plane (`plane2_coeffs`), line-point & intersection
+  const [tripleInputMode, setTripleInputMode] = useState<TripleInputMode>(() => {
+    if (
+      initialOp &&
+      (initialOp.kind === "coplanar" ||
+        initialOp.kind === "scalar_triple_product" ||
+        initialOp.kind === "parallelepiped_volume") &&
+      initialOp.u &&
+      initialOp.v &&
+      initialOp.w
+    ) {
+      return "three_vectors";
+    }
+    return "four_points";
+  });
+  const [vecPair3, setVecPair3] = useState<[string, string]>(() => {
+    if (initialOp?.w) {
+      return splitPairRef(initialOp.w, pointLabels, 0, 3);
+    }
+    return [p0, p3];
+  });
+  const [plane2Coeffs, setPlane2Coeffs] = useState<[string, string, string, string]>(() => {
+    if (initialOp?.plane2_coeffs && initialOp.plane2_coeffs.length === 4) {
+      return [
+        String(initialOp.plane2_coeffs[0]),
+        String(initialOp.plane2_coeffs[1]),
+        String(initialOp.plane2_coeffs[2]),
+        String(initialOp.plane2_coeffs[3]),
+      ];
+    }
+    return ["", "", "", ""];
+  });
+  const [lineDistMode, setLineDistMode] = useState<LineDistMode>(() => {
+    if (
+      (initialOp?.kind === "point_to_line_distance" ||
+        initialOp?.kind === "line_plane_intersection") &&
+      (initialOp.direction || initialOp.line_point || initialOp.line_point_coords)
+    ) {
+      return "point_dir";
+    }
+    return "two_points";
+  });
+  const [lineAnchorPt, setLineAnchorPt] = useState<string>(() =>
+    pickPoint(
+      initialOp?.line_point ?? initialOp?.from_pt,
+      pointLabels,
+      pointLabels.length > 1 ? 1 : 0
+    )
+  );
+  const [lpiPlaneMode, setLpiPlaneMode] = useState<DistanceMode>(() => {
+    if (
+      initialOp?.kind === "line_plane_intersection" &&
+      initialOp.points &&
+      initialOp.points.length === 3 &&
+      !initialOp.plane_coeffs
+    ) {
+      return "three_points";
+    }
+    return "coeffs";
   });
 
   const categories: Array<{ id: CategoryId; label: string }> = [
@@ -603,12 +669,12 @@ function VectorSheetForm({
       return;
     }
 
-    if (kind === "magnitude") {
+    if (kind === "magnitude" || kind === "unit_vector") {
       const [a, b] = [
         pickPoint(singlePair[0], pointLabels, 0),
         pickPoint(singlePair[1], pointLabels, 1),
       ];
-      onSave({ kind: "magnitude", from_pt: a, to_pt: b });
+      onSave({ kind, from_pt: a, to_pt: b });
       return;
     }
 
@@ -808,7 +874,18 @@ function VectorSheetForm({
       return;
     }
 
-    if (kind === "coplanar" || kind === "tetrahedron_volume") {
+    if (
+      kind === "coplanar" ||
+      kind === "scalar_triple_product" ||
+      kind === "parallelepiped_volume"
+    ) {
+      if (tripleInputMode === "three_vectors") {
+        const u1 = `${pickPoint(vecPair1[0], pointLabels, 0)}${pickPoint(vecPair1[1], pointLabels, 1)}`;
+        const v1 = `${pickPoint(vecPair2[0], pointLabels, 0)}${pickPoint(vecPair2[1], pointLabels, 2)}`;
+        const w1 = `${pickPoint(vecPair3[0], pointLabels, 0)}${pickPoint(vecPair3[1], pointLabels, 3)}`;
+        onSave({ kind, u: u1, v: v1, w: w1 });
+        return;
+      }
       const verts: [string, string, string, string] = [
         pickPoint(quadPts[0], pointLabels, 0),
         pickPoint(quadPts[1], pointLabels, 1),
@@ -816,6 +893,106 @@ function VectorSheetForm({
         pickPoint(quadPts[3], pointLabels, 3),
       ];
       onSave({ kind, points: verts });
+      return;
+    }
+
+    if (kind === "tetrahedron_volume") {
+      const verts: [string, string, string, string] = [
+        pickPoint(quadPts[0], pointLabels, 0),
+        pickPoint(quadPts[1], pointLabels, 1),
+        pickPoint(quadPts[2], pointLabels, 2),
+        pickPoint(quadPts[3], pointLabels, 3),
+      ];
+      onSave({ kind, points: verts });
+      return;
+    }
+
+    if (kind === "plane_relation" || kind === "parallel_planes_distance") {
+      const c1 = distCoeffs.map((s) => s.trim());
+      const c2 = plane2Coeffs.map((s) => s.trim());
+      if (c1.some((s) => !s) || c2.some((s) => !s)) {
+        setFormError(t.vecInvalidCoordError);
+        return;
+      }
+      onSave({
+        kind,
+        plane_coeffs: c1,
+        plane2_coeffs: c2,
+        label: "P",
+        plane2_label: "Q",
+      });
+      return;
+    }
+
+    if (kind === "point_to_line_distance") {
+      const pt = pickPoint(distPoint, pointLabels, 0);
+      if (lineDistMode === "two_points") {
+        const [a, b] = [
+          pickPoint(lineTwoPts[0], pointLabels, 0),
+          pickPoint(lineTwoPts[1], pointLabels, 1),
+        ];
+        onSave({ kind, point: pt, from_pt: a, to_pt: b, label: "d" });
+        return;
+      }
+      const dirVals = lineDir.map((s) => s.trim());
+      if (dirVals.some((s) => !s)) {
+        setFormError(t.vecInvalidCoordError);
+        return;
+      }
+      onSave({
+        kind,
+        point: pt,
+        line_point: pickPoint(lineAnchorPt, pointLabels, 1),
+        direction: dirVals,
+        label: "d",
+      });
+      return;
+    }
+
+    if (kind === "line_plane_intersection") {
+      let planePart: Partial<VectorOperationInput>;
+      if (lpiPlaneMode === "coeffs") {
+        const c1 = distCoeffs.map((s) => s.trim());
+        if (c1.some((s) => !s)) {
+          setFormError(t.vecInvalidCoordError);
+          return;
+        }
+        planePart = { plane_coeffs: c1, plane2_label: "P" };
+      } else {
+        const pts: [string, string, string] = [
+          pickPoint(distPlanePts[0], pointLabels, 0),
+          pickPoint(distPlanePts[1], pointLabels, 1),
+          pickPoint(distPlanePts[2], pointLabels, 2),
+        ];
+        planePart = { points: pts, plane2_label: pts.join("") };
+      }
+
+      if (lineDistMode === "two_points") {
+        const [a, b] = [
+          pickPoint(lineTwoPts[0], pointLabels, 0),
+          pickPoint(lineTwoPts[1], pointLabels, 1),
+        ];
+        onSave({
+          kind,
+          from_pt: a,
+          to_pt: b,
+          label: "d",
+          ...planePart,
+        });
+        return;
+      }
+      const dirVals = lineDir.map((s) => s.trim());
+      if (dirVals.some((s) => !s)) {
+        setFormError(t.vecInvalidCoordError);
+        return;
+      }
+      onSave({
+        kind,
+        line_point: pickPoint(lineAnchorPt, pointLabels, 0),
+        direction: dirVals,
+        label: "d",
+        ...planePart,
+      });
       return;
     }
 
@@ -966,8 +1143,8 @@ function VectorSheetForm({
             </div>
           )}
 
-          {/* 2. Magnitude / 3. Midpoint */}
-          {(kind === "magnitude" || kind === "midpoint") && (
+          {/* 2. Magnitude / Unit Vector / 3. Midpoint */}
+          {(kind === "magnitude" || kind === "unit_vector" || kind === "midpoint") && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
                 {t.vecOpLabels[kind]}
@@ -1407,13 +1584,291 @@ function VectorSheetForm({
             </div>
           )}
 
-          {/* 19–20. Coplanar & Tetrahedron Volume (3D) */}
-          {(kind === "coplanar" || kind === "tetrahedron_volume") && (
+          {/* 19. Coplanar, Scalar Triple Product & Parallelepiped Volume (3D: 4 Points or 3 Vectors) */}
+          {(kind === "coplanar" ||
+            kind === "scalar_triple_product" ||
+            kind === "parallelepiped_volume") && (
+            <div className="flex flex-col gap-3">
+              {renderSubModePills(
+                [
+                  {
+                    id: "four_points" as TripleInputMode,
+                    label: language === "km" ? "៤ ចំណុច (A, B, C, D)" : "4 Points (A, B, C, D)",
+                  },
+                  {
+                    id: "three_vectors" as TripleInputMode,
+                    label: language === "km" ? "៣ វ៉ិចទ័រ (u, v, w)" : "3 Vectors (u, v, w)",
+                  },
+                ],
+                tripleInputMode,
+                setTripleInputMode
+              )}
+              {tripleInputMode === "four_points" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
+                    {t.vecPointsLabel}
+                  </span>
+                  {renderQuadPicker(quadPts, setQuadPts, t.vecPointsLabel)}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                      {language === "km" ? "វ៉ិចទ័រទី ១ (u)" : "Vector 1 (u)"}
+                    </span>
+                    {renderPairPicker(vecPair1, setVecPair1, "Vector u")}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                      {language === "km" ? "វ៉ិចទ័រទី ២ (v)" : "Vector 2 (v)"}
+                    </span>
+                    {renderPairPicker(vecPair2, setVecPair2, "Vector v")}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                      {language === "km" ? "វ៉ិចទ័រទី ៣ (w)" : "Vector 3 (w)"}
+                    </span>
+                    {renderPairPicker(vecPair3, setVecPair3, "Vector w")}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 20. Tetrahedron Volume (3D) */}
+          {kind === "tetrahedron_volume" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="khmer-safe text-xs font-bold text-[var(--fh-text)]">
                 {t.vecOpLabels[kind]}
               </span>
               {renderQuadPicker(quadPts, setQuadPts, t.vecPointsLabel)}
+            </div>
+          )}
+
+          {/* 22–23. Plane Relation & Parallel Planes Distance (3D) */}
+          {(kind === "plane_relation" || kind === "parallel_planes_distance") && (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                  (P): ax + by + cz + d = 0
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["a₁", "b₁", "c₁", "d₁"] as const).map((lbl, idx) => (
+                    <input
+                      key={lbl}
+                      type="text"
+                      inputMode="text"
+                      value={distCoeffs[idx]}
+                      onChange={(e) => {
+                        const next: [string, string, string, string] = [...distCoeffs];
+                        next[idx] = e.target.value;
+                        setDistCoeffs(next);
+                        setFormError(null);
+                      }}
+                      placeholder={lbl}
+                      aria-label={`Plane P ${lbl}`}
+                      className="min-h-[44px] min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                  (Q): a₂x + b₂y + c₂z + d₂ = 0
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["a₂", "b₂", "c₂", "d₂"] as const).map((lbl, idx) => (
+                    <input
+                      key={lbl}
+                      type="text"
+                      inputMode="text"
+                      value={plane2Coeffs[idx]}
+                      onChange={(e) => {
+                        const next: [string, string, string, string] = [...plane2Coeffs];
+                        next[idx] = e.target.value;
+                        setPlane2Coeffs(next);
+                        setFormError(null);
+                      }}
+                      placeholder={lbl}
+                      aria-label={`Plane Q ${lbl}`}
+                      className="min-h-[44px] min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 24. Point-to-Line Distance (3D) */}
+          {kind === "point_to_line_distance" && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                  {language === "km" ? "ចំណុច M" : "Point M"}
+                </span>
+                {renderPointSelect(
+                  pickPoint(distPoint, pointLabels, 0),
+                  setDistPoint,
+                  "Target point M"
+                )}
+              </div>
+              {renderSubModePills(
+                [
+                  {
+                    id: "two_points" as LineDistMode,
+                    label: language === "km" ? "បន្ទាត់កាត់តាម ២ ចំណុច" : "Line through 2 points",
+                  },
+                  {
+                    id: "point_dir" as LineDistMode,
+                    label: language === "km" ? "ចំណុច + វ៉ិចទ័រប្រាប់ទិស" : "Point + Direction u",
+                  },
+                ],
+                lineDistMode,
+                setLineDistMode
+              )}
+              {lineDistMode === "two_points" ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                    {language === "km" ? "បន្ទាត់ (d)" : "Line (d)"}
+                  </span>
+                  {renderPairPicker(lineTwoPts, setLineTwoPts, "Line points")}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                      {language === "km" ? "ចំណុចលើបន្ទាត់ (A)" : "Point on line (A)"}
+                    </span>
+                    {renderPointSelect(
+                      pickPoint(lineAnchorPt, pointLabels, 1),
+                      setLineAnchorPt,
+                      "Line anchor point"
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(["a", "b", "c"] as const).map((lbl, idx) => (
+                      <input
+                        key={lbl}
+                        type="text"
+                        inputMode="text"
+                        value={lineDir[idx]}
+                        onChange={(e) => {
+                          const next: [string, string, string] = [...lineDir];
+                          next[idx] = e.target.value;
+                          setLineDir(next);
+                          setFormError(null);
+                        }}
+                        placeholder={`u_${lbl}`}
+                        aria-label={`Direction ${lbl}`}
+                        className="min-h-[44px] min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 25. Line-Plane Intersection (3D) */}
+          {kind === "line_plane_intersection" && (
+            <div className="flex flex-col gap-3">
+              {renderSubModePills(
+                [
+                  {
+                    id: "two_points" as LineDistMode,
+                    label: language === "km" ? "បន្ទាត់ (២ ចំណុច)" : "Line (2 points)",
+                  },
+                  {
+                    id: "point_dir" as LineDistMode,
+                    label: language === "km" ? "បន្ទាត់ (ចំណុច + u)" : "Line (Point + u)",
+                  },
+                ],
+                lineDistMode,
+                setLineDistMode
+              )}
+              {lineDistMode === "two_points" ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                    {language === "km" ? "បន្ទាត់ (d)" : "Line (d)"}
+                  </span>
+                  {renderPairPicker(lineTwoPts, setLineTwoPts, "Line points")}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                      {language === "km" ? "ចំណុចលើបន្ទាត់" : "Line point"}
+                    </span>
+                    {renderPointSelect(
+                      pickPoint(lineAnchorPt, pointLabels, 0),
+                      setLineAnchorPt,
+                      "Line anchor point"
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(["a", "b", "c"] as const).map((lbl, idx) => (
+                      <input
+                        key={lbl}
+                        type="text"
+                        inputMode="text"
+                        value={lineDir[idx]}
+                        onChange={(e) => {
+                          const next: [string, string, string] = [...lineDir];
+                          next[idx] = e.target.value;
+                          setLineDir(next);
+                          setFormError(null);
+                        }}
+                        placeholder={`u_${lbl}`}
+                        aria-label={`Direction ${lbl}`}
+                        className="min-h-[44px] min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {renderSubModePills(
+                [
+                  {
+                    id: "coeffs" as DistanceMode,
+                    label: language === "km" ? "ប្លង់ (ax+by+cz+d=0)" : "Plane (a, b, c, d)",
+                  },
+                  {
+                    id: "three_points" as DistanceMode,
+                    label: language === "km" ? "ប្លង់ (៣ ចំណុច)" : "Plane (3 points)",
+                  },
+                ],
+                lpiPlaneMode,
+                setLpiPlaneMode
+              )}
+              {lpiPlaneMode === "coeffs" ? (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["a", "b", "c", "d"] as const).map((lbl, idx) => (
+                    <input
+                      key={lbl}
+                      type="text"
+                      inputMode="text"
+                      value={distCoeffs[idx]}
+                      onChange={(e) => {
+                        const next: [string, string, string, string] = [...distCoeffs];
+                        next[idx] = e.target.value;
+                        setDistCoeffs(next);
+                        setFormError(null);
+                      }}
+                      placeholder={lbl}
+                      aria-label={`Plane ${lbl}`}
+                      className="min-h-[44px] min-w-0 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-canvas)] px-2 text-center font-mono text-sm text-[var(--fh-text)] focus:border-[#0075ff] focus:outline-none dark:focus:border-[#ffffff]"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="khmer-safe text-xs font-semibold text-[var(--fh-muted)]">
+                    {language === "km" ? "ប្លង់កាត់តាម" : "Plane through"}
+                  </span>
+                  {renderTriplePicker(distPlanePts, setDistPlanePts, "Plane point")}
+                </div>
+              )}
             </div>
           )}
 

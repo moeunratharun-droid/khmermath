@@ -264,6 +264,13 @@ export interface UiStrings {
     coplanar: string;
     tetrahedron_volume: string;
     quadrilateral_type: string;
+    unit_vector: string;
+    scalar_triple_product: string;
+    parallelepiped_volume: string;
+    plane_relation: string;
+    point_to_line_distance: string;
+    parallel_planes_distance: string;
+    line_plane_intersection: string;
   };
   // Function Study (Batch 6B)
   fsManualTab: string;
@@ -661,9 +668,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       point_to_plane_distance: "ចម្ងាយពីចំណុចទៅប្លង់",
       sphere_equation: "សមីការស្វ៊ែរ",
       triangle_type: "ប្រភេទត្រីកោណ",
-      coplanar: "រួមប្លង់ (៤ ចំណុច)",
+      coplanar: "រួមប្លង់ (៤ ចំណុច / ៣ វ៉ិចទ័រ)",
       tetrahedron_volume: "មាឌតេត្រាអែត",
       quadrilateral_type: "ប្រភេទចតុកោណ",
+      unit_vector: "វ៉ិចទ័រឯកតា",
+      scalar_triple_product: "ផលគុណចម្រុះ",
+      parallelepiped_volume: "មាឌប្រលេឡេពីប៉ែត",
+      plane_relation: "ភាពស្រប / កែងនៃប្លង់",
+      point_to_line_distance: "ចម្ងាយពីចំណុចទៅបន្ទាត់",
+      parallel_planes_distance: "ចម្ងាយរវាងប្លង់ស្របគ្នា",
+      line_plane_intersection: "ចំណុចប្រសព្វបន្ទាត់ និងប្លង់",
     },
     fsManualTab: "វាយបញ្ចូលផ្ទាល់",
     fsScanTab: "ស្កេនលំហាត់",
@@ -1061,9 +1075,16 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
       point_to_plane_distance: "Point-to-Plane Distance",
       sphere_equation: "Sphere Equation",
       triangle_type: "Triangle Type",
-      coplanar: "Coplanar (4 Points)",
+      coplanar: "Coplanar (4 Points / 3 Vectors)",
       tetrahedron_volume: "Tetrahedron Volume",
       quadrilateral_type: "Quadrilateral Type",
+      unit_vector: "Unit Vector",
+      scalar_triple_product: "Scalar Triple Product",
+      parallelepiped_volume: "Parallelepiped Volume",
+      plane_relation: "Plane Relation (∥ / ⊥)",
+      point_to_line_distance: "Point-to-Line Distance",
+      parallel_planes_distance: "Parallel Planes Distance",
+      line_plane_intersection: "Line–Plane Intersection",
     },
     fsManualTab: "Manual Input",
     fsScanTab: "Scan Problem",

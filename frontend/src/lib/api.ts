@@ -820,7 +820,14 @@ export type VectorOperationKind =
   | "triangle_type"
   | "coplanar"
   | "tetrahedron_volume"
-  | "quadrilateral_type";
+  | "quadrilateral_type"
+  | "unit_vector"
+  | "scalar_triple_product"
+  | "parallelepiped_volume"
+  | "plane_relation"
+  | "point_to_line_distance"
+  | "parallel_planes_distance"
+  | "line_plane_intersection";
 
 export type VectorExpectedShape =
   | "equilateral"
@@ -841,6 +848,7 @@ export interface VectorOperationInput {
   vec?: string | null;
   u?: string | null;
   v?: string | null;
+  w?: string | null;
   terms?: VectorLinearCombinationTerm[] | null;
   points?: string[] | null;
   at_vertex?: string | null;
@@ -850,6 +858,10 @@ export interface VectorOperationInput {
   normal?: VectorScalarInput[] | null;
   direction?: VectorScalarInput[] | null;
   plane_coeffs?: VectorScalarInput[] | null;
+  plane2_coeffs?: VectorScalarInput[] | null;
+  plane2_label?: string | null;
+  line_point?: string | null;
+  line_point_coords?: VectorScalarInput[] | null;
   radius?: VectorScalarInput | null;
   center?: string | null;
   surface_point?: string | null;
@@ -859,6 +871,7 @@ export interface VectorOperationInput {
 }
 
 export interface VectorSolveRequest {
+  dimension?: "2d" | "3d" | 2 | 3;
   points: Record<string, VectorScalarInput[]>;
   vectors?: Record<string, VectorScalarInput[]>;
   operations: VectorOperationInput[];
@@ -1109,7 +1122,23 @@ export async function scanVectorProblem(
     }
 
     const data = raw as VectorOCRResponse;
-    if (data.status !== "ok" || !Array.isArray(data.points) || data.points.length < 2) {
+    const hasStandalone3DTask =
+      Array.isArray(data.tasks) &&
+      data.tasks.some(
+        (task) =>
+          task &&
+          (task.kind === "plane_relation" ||
+            task.kind === "parallel_planes_distance" ||
+            task.kind === "line_plane_intersection" ||
+            task.kind === "point_to_plane_distance" ||
+            task.kind === "point_to_line_distance") &&
+          (Array.isArray(task.plane_coeffs) || Array.isArray(task.line_point_coords))
+      );
+    if (
+      data.status !== "ok" ||
+      !Array.isArray(data.points) ||
+      (data.points.length < 2 && !hasStandalone3DTask)
+    ) {
       return {
         ok: false,
         httpStatus: 422,
