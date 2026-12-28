@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { MathDisplay } from "@/components/MathDisplay";
 import { OcrScanPreviewCard } from "@/components/OcrScanPreviewCard";
+import { ScanUploadCard } from "@/components/shared/ScanUploadCard";
 import { UnderlineTabBar } from "@/components/UnderlineTabBar";
 import { useSwipeTabs } from "@/lib/useSwipeNavigation";
 import type { NewHistoryEntryInput } from "@/lib/solveHistory";
@@ -956,16 +957,8 @@ export const ComplexWorkspace = forwardRef<
             }}
             onDragLeave={() => setIsDragOver(false)}
             onDrop={handleDrop}
-            className={`rounded-2xl border bg-[var(--fh-surface)] p-4 transition-colors ${
-              isDragOver
-                ? "border-[#0075ff] dark:border-[#ffffff]"
-                : "border-[var(--fh-border)]"
-            }`}
+            className="flex flex-col gap-3"
           >
-            <h2 className="khmer-safe text-base font-bold text-[var(--fh-text)]">
-              {t.complexScanHeading}
-            </h2>
-
             {/* Hidden Native Inputs */}
             <input
               ref={cameraInputRef}
@@ -984,26 +977,24 @@ export const ComplexWorkspace = forwardRef<
             />
 
             {scanPreviewUrl && (
-              <div className="mt-3">
-                <OcrScanPreviewCard
-                  language={language}
-                  previewUrl={scanPreviewUrl}
-                  altText={t.complexScanHeading}
-                  isScanning={isScanning}
-                  onRetake={() => cameraInputRef.current?.click()}
-                  onReplace={() => uploadInputRef.current?.click()}
-                  onRemove={() => {
-                    setScanPreviewUrl(null);
-                    setScanError(null);
-                  }}
-                />
-              </div>
+              <OcrScanPreviewCard
+                language={language}
+                previewUrl={scanPreviewUrl}
+                altText={t.complexScanHeading}
+                isScanning={isScanning}
+                onRetake={() => cameraInputRef.current?.click()}
+                onReplace={() => uploadInputRef.current?.click()}
+                onRemove={() => {
+                  setScanPreviewUrl(null);
+                  setScanError(null);
+                }}
+              />
             )}
 
             {isScanning ? (
               <div
                 role="status"
-                className="khmer-safe mt-3.5 flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
+                className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-bold leading-normal text-[var(--fh-text)]"
               >
                 <span
                   aria-hidden="true"
@@ -1012,56 +1003,17 @@ export const ComplexWorkspace = forwardRef<
                 <span>{t.complexScanReadingStatus}</span>
               </div>
             ) : !scanPreviewUrl ? (
-              <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0075ff] px-4 py-2 text-sm font-bold leading-normal text-[#ffffff] transition-opacity hover:opacity-90 dark:bg-[#F4F4F5] dark:text-[#09090B]"
-                >
-                  <svg
-                    className="h-4 w-4 shrink-0"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-                    <circle cx="12" cy="13" r="3" />
-                  </svg>
-                  <span>{t.fsScanTakePhotoButton}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => uploadInputRef.current?.click()}
-                  className="khmer-safe flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] px-4 py-2 text-sm font-semibold leading-normal text-[var(--fh-text)] transition-colors hover:border-[#0075ff] dark:hover:border-[#ffffff]"
-                >
-                  <svg
-                    className="h-4 w-4 shrink-0"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                    <circle cx="9" cy="9" r="2" />
-                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-                  </svg>
-                  <span>{t.fsScanUploadPhotoButton}</span>
-                </button>
-              </div>
+              <ScanUploadCard
+                language={language}
+                onSelectPhoto={() => uploadInputRef.current?.click()}
+                isDragOver={isDragOver}
+              />
             ) : null}
 
             {!isScanning && scanError && (
               <div
                 role="alert"
-                className="mt-3.5 rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
+                className="rounded-xl border border-[var(--fh-border)] bg-[var(--fh-elevated)] p-3.5"
               >
                 <p className="khmer-safe text-xs font-medium text-[var(--fh-text)]">
                   {scanError}
